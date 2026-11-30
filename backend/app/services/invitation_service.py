@@ -103,7 +103,7 @@ def create_invitation(db: Session, user_id, request):
         codigo=codigo,
         rol_familiar=invitation.rol_familiar,
         parentesco=invitation.parentesco,
-        expira_en=invitation.expira_en,
+        expira_en=_ensure_utc(invitation.expira_en),
         usado=False,
     )
 
@@ -137,7 +137,7 @@ def get_invitation(db: Session, user_id, invitation_id):
         codigo=invitation.codigo,
         rol_familiar=invitation.rol_familiar,
         parentesco=invitation.parentesco,
-        expira_en=invitation.expira_en,
+        expira_en=_ensure_utc(invitation.expira_en),
         usado=invitation.usado,
     )
 

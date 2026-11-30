@@ -187,9 +187,9 @@ lectura fuera de la ventana; admin cierra el mes y desaparecen banner/push.
 
 ### Mobile for User Story 3
 
-- [ ] T074 [US3] Crear `frontend-mobile/app/(app)/movements/[id].tsx` (edición, borrado con deshacer, solo lectura).
-- [ ] T075 [P] [US3] Crear `frontend-mobile/components/finance/MonthCloseBanner.tsx` y añadir los métodos de mes a `frontend-mobile/lib/api.ts`.
-- [ ] T076 [P] [US3] `frontend-mobile/__tests__/movement-edit.test.tsx`.
+- [x] T074 [US3] Crear `frontend-mobile/app/(app)/movements/[id].tsx` (edición, borrado con deshacer, solo lectura).
+- [x] T075 [P] [US3] Crear `frontend-mobile/components/finance/MonthCloseBanner.tsx` y añadir los métodos de mes a `frontend-mobile/lib/api.ts`.
+- [x] T076 [P] [US3] `frontend-mobile/__tests__/movement-edit.test.tsx`.
 
 **Checkpoint**: US1–US3 funcionales de forma independiente.
 
@@ -224,9 +224,9 @@ un integrante crea un producto con sugerencia anti-duplicados y filtra por él.
 
 ### Mobile for User Story 4
 
-- [ ] T087 [US4] Crear `frontend-mobile/app/(app)/movements/categories.tsx` + `frontend-mobile/components/finance/CategoryManager.tsx` (solo admin).
-- [ ] T088 [P] [US4] Crear `frontend-mobile/components/finance/ProductField.tsx` e integrarlo en `MovementForm`; añadir métodos de categorías/productos a `frontend-mobile/lib/api.ts`.
-- [ ] T089 [P] [US4] `frontend-mobile/__tests__/category-manager.test.tsx`.
+- [x] T087 [US4] Crear `frontend-mobile/app/(app)/movements/categories.tsx` + `frontend-mobile/components/finance/CategoryManager.tsx` (solo admin).
+- [x] T088 [P] [US4] Crear `frontend-mobile/components/finance/ProductField.tsx` e integrarlo en `MovementForm`; añadir métodos de categorías/productos a `frontend-mobile/lib/api.ts`.
+- [x] T089 [P] [US4] `frontend-mobile/__tests__/category-manager.test.tsx`.
 
 **Checkpoint**: catálogo completo y de gestión independiente.
 
@@ -273,8 +273,8 @@ categoría archivada, aparece la notificación que lleva a reasignar.
 
 - [x] T098 [US6] Crear `frontend-web/lib/finance/offline-queue.ts`: cola en `localStorage` (`kitho.finance.queue.v1`), `client_id` UUID, estados `pending`/`syncing`/`orphan`, backoff y sincronización con el evento `online` según `contracts/offline-sync.md`; aislada por `user_id`.
 - [x] T099 [US6] Integrar la cola en `MovementForm` (guardar offline) y en `MovementList`/`MonthTotals` (marca de pendiente) de web; crear notificación local de huérfano y bloqueo de edición/borrado sin red.
-- [ ] T100 [US6] Crear `frontend-mobile/lib/finance/offline-queue.ts` con `@react-native-async-storage/async-storage` y `expo-network` (mismo contrato).
-- [ ] T101 [US6] Integrar la cola en `frontend-mobile/components/finance/MovementForm.tsx`, `frontend-mobile/app/(app)/(tabs)/movements.tsx` y `frontend-mobile/app/(app)/movements/[id].tsx` (pendiente, huérfano, bloqueo sin red).
+- [x] T100 [US6] Crear `frontend-mobile/lib/finance/offline-queue.ts` con `@react-native-async-storage/async-storage` y `expo-network` (mismo contrato).
+- [x] T101 [US6] Integrar la cola en `frontend-mobile/components/finance/MovementForm.tsx`, `frontend-mobile/app/(app)/(tabs)/movements.tsx` y `frontend-mobile/app/(app)/movements/[id].tsx` (pendiente, huérfano, bloqueo sin red).
 
 **Checkpoint**: registro offline con paridad web/móvil.
 
@@ -291,7 +291,7 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 ### Tests for User Story 7
 
 - [x] T102 [P] [US7] `backend/tests/test_notifications.py`: bandeja, marcar leída/read-all, badge; registro/borrado de push token; creación idempotente de `month_close` (unique por familia/usuario/tipo/period); solo admins reciben avisos.
-- [ ] T103 [P] [US7] `frontend-web/__tests__/notifications.test.tsx` y `frontend-mobile/__tests__/notifications.test.tsx`: bandeja, badge y apertura de huérfano hacia la edición.
+- [x] T103 [P] [US7] `frontend-web/__tests__/notifications.test.tsx` y `frontend-mobile/__tests__/notifications.test.tsx`: bandeja, badge y apertura de huérfano hacia la edición.
 
 ### Backend for User Story 7
 
@@ -303,8 +303,8 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 ### Web and Mobile for User Story 7
 
 - [x] T108 [US7] Crear `frontend-web/app/(app)/notifications/page.tsx`: bandeja que mezcla avisos del servidor y pendientes/huérfanos locales, badge de no leídas y enlace del huérfano a la edición; añadir el badge a la navegación.
-- [ ] T109 [US7] Crear `frontend-mobile/app/(app)/notifications.tsx` y `frontend-mobile/lib/finance/push.ts` (`expo-notifications`/`expo-device`: permiso, registro de token, apertura de la pantalla correspondiente).
-- [ ] T110 [P] [US7] Añadir a `frontend-web/lib/api.ts` y `frontend-mobile/lib/api.ts` los métodos de notificaciones y push tokens.
+- [x] T109 [US7] Crear `frontend-mobile/app/(app)/notifications.tsx` y `frontend-mobile/lib/finance/push.ts` (`expo-notifications`/`expo-device`: permiso, registro de token, apertura de la pantalla correspondiente).
+- [x] T110 [P] [US7] Añadir a `frontend-web/lib/api.ts` y `frontend-mobile/lib/api.ts` los métodos de notificaciones y push tokens.
 
 **Checkpoint**: todas las historias funcionales de forma independiente.
 
@@ -314,11 +314,11 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 
 **Purpose**: métricas, accesibilidad, i18n, deriva de tokens y validación end-to-end.
 
-- [ ] T111 [P] Instrumentar las métricas de FR-051 sin PII (entrada/éxito/abandono del alta y sincronización offline): crear `frontend-web/lib/analytics.ts` y `frontend-mobile/lib/analytics.ts` con un emisor delgado y añadir los eventos finance a `specs/003-ux-audit/metrics.md`.
-- [ ] T112 [P] Verificar paridad i18n es/en sin claves sin traducir: ejecutar `node scripts/generate-shared.mjs` y `node scripts/check-shared.mjs`.
+- [x] T111 [P] Instrumentar las métricas de FR-051 sin PII (entrada/éxito/abandono del alta y sincronización offline): crear `frontend-web/lib/analytics.ts` y `frontend-mobile/lib/analytics.ts` con un emisor delgado y añadir los eventos finance a `specs/003-ux-audit/metrics.md`.
+- [x] T112 [P] Verificar paridad i18n es/en sin claves sin traducir: ejecutar `node scripts/generate-shared.mjs` y `node scripts/check-shared.mjs`.
 - [ ] T113 [P] Barrido de accesibilidad: `jest-axe` en todas las pantallas nuevas de web y revisión de foco/teclado en el flujo principal; comprobar 375/768/1024/1440 px y texto grande.
-- [ ] T114 Ejecutar `node scripts/check-ui.mjs` y corregir cualquier valor visual fuera de tokens o icono/color no permitido.
-- [ ] T115 Ejecutar las suites completas: `docker compose exec backend pytest`; en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test`; resolver fallos.
+- [x] T114 Ejecutar `node scripts/check-ui.mjs` y corregir cualquier valor visual fuera de tokens o icono/color no permitido.
+- [x] T115 Ejecutar las suites completas: `docker compose exec backend pytest`; en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test`; resolver fallos.
 - [ ] T116 Validar los escenarios de `specs/004-registro-gastos-ingresos/quickstart.md` end-to-end (semilla, alta, historial, gracia/cierre, catálogo, Home, offline, notificaciones).
 - [x] T117 Actualizar `specs/003-ux-audit/decision-day-one.md` y `specs/003-ux-audit/audit.md` con el cambio de copy (finanzas ya no "en camino") y cerrar el hallazgo correspondiente.
 

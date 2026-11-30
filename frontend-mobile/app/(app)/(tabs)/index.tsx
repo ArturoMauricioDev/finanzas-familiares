@@ -252,6 +252,11 @@ export default function HomeScreen() {
         variant="text"
         onPress={() => router.push("/settings")}
       />
+      <Button
+        title={t("nav.notifications")}
+        variant="text"
+        onPress={() => router.push("/notifications")}
+      />
     </Page>
   );
 }

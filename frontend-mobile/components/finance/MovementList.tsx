@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../providers/LocaleProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -16,11 +16,13 @@ function MovementRow({
   currency,
   locale,
   showAuthor,
+  onSelect,
 }: {
   movement: Movement;
   currency: string;
   locale: string;
   showAuthor: boolean;
+  onSelect?: (movement: Movement) => void;
 }) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -29,8 +31,9 @@ function MovementRow({
   const author = movement.author?.nombre_visualizacion ?? t("common.noName");
 
   return (
-    <View
+    <Pressable
       accessible
+      accessibilityRole={onSelect ? "button" : undefined}
       accessibilityLabel={[
         movement.category.nombre,
         movement.product?.nombre,
@@ -40,6 +43,7 @@ function MovementRow({
       ]
         .filter(Boolean)
         .join(", ")}
+      onPress={onSelect ? () => onSelect(movement) : undefined}
       style={styles.row}
     >
       <View style={[styles.iconWrap, { backgroundColor: colors.surfaceContainerHigh }]}>
@@ -75,7 +79,7 @@ function MovementRow({
         {isIncome ? "+" : "−"}
         {formatMoney(movement.monto, currency, locale)}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -84,6 +88,7 @@ export function MovementList({
   currency,
   locale,
   showAuthor = false,
+  onSelect,
   emptyTitle,
   emptyDescription,
   emptyAction,
@@ -92,6 +97,7 @@ export function MovementList({
   currency: string;
   locale: string;
   showAuthor?: boolean;
+  onSelect?: (movement: Movement) => void;
   emptyTitle: string;
   emptyDescription: string;
   emptyAction?: ReactNode;
@@ -123,6 +129,7 @@ export function MovementList({
               currency={currency}
               locale={locale}
               showAuthor={showAuthor}
+              onSelect={onSelect}
             />
           ))}
         </View>

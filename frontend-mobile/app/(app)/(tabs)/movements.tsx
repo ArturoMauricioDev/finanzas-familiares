@@ -5,18 +5,22 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../../../components/providers/LocaleProvider";
 import { useTheme } from "../../../components/providers/ThemeProvider";
+import { MonthCloseBanner } from "../../../components/finance/MonthCloseBanner";
 import { MonthTotals } from "../../../components/finance/MonthTotals";
 import { MovementList } from "../../../components/finance/MovementList";
 import {
+  Badge,
   Button,
   Chip,
   ErrorMessage,
   IconButton,
+  InlineBanner,
   Loading,
   Page,
   SearchField,
 } from "../../../components/ui";
 import { useAuthGuard } from "../../../hooks/useAuthGuard";
+import { useOfflineSync } from "../../../hooks/useOfflineSync";
 import { api, ApiError, refreshSession } from "../../../lib/api";
 import {
   errorDescriptorText,
@@ -127,6 +131,8 @@ export default function MovementsScreen() {
     }
   }, [ready, session, loadFamily, loadCategories]);
 
+  const { pending, orphans, syncing, flush } = useOfflineSync(loadMovements);
+
   useEffect(() => {
     if (ready && session) {
       void loadMovements();
@@ -142,6 +148,7 @@ export default function MovementsScreen() {
 
   const periodLabel = formatPeriodLabel(period, formatLocale);
   const currency = family?.family.moneda_local;
+  const isAdmin = session.user.role === "admin";
   const goNew = () => router.push("/movements/new");
 
   return (
@@ -159,13 +166,53 @@ export default function MovementsScreen() {
 
       {currency ? (
         <>
+          <MonthCloseBanner isAdmin={isAdmin} onClosed={() => void loadMovements()} />
+
+          {pending > 0 || orphans > 0 ? (
+            <InlineBanner
+              message={t(syncing ? "finance.offline.syncRunning" : "finance.offline.pending")}
+              action={
+                <Button
+                  title={t("common.retry")}
+                  variant="text"
+                  onPress={() => void flush()}
+                />
+              }
+            />
+          ) : null}
+
           <View style={styles.headingRow}>
             <Text style={[typeStyle("titleLarge"), styles.period, { color: colors.onSurface }]}>
               {periodLabel}
             </Text>
+            {data && !data.editable ? (
+              <Badge label={t("finance.months.closedBadge")} tone="neutral" />
+            ) : null}
             <IconButton label={t("finance.history.emptyAction")} tone="primary" onPress={goNew}>
               <Plus color={colors.primary} size={24} />
             </IconButton>
+          </View>
+
+          <View style={styles.links}>
+            {isAdmin ? (
+              <Button
+                title={t("finance.categories.title")}
+                variant="text"
+                onPress={() => router.push("/movements/categories")}
+              />
+            ) : null}
+            <Button
+              title={t("nav.notifications")}
+              variant="text"
+              onPress={() => router.push("/notifications")}
+            />
+            {orphans > 0 ? (
+              <Button
+                title={t("finance.offline.orphanTitle")}
+                variant="text"
+                onPress={() => router.push("/notifications")}
+              />
+            ) : null}
           </View>
 
           {data ? (
@@ -230,6 +277,7 @@ export default function MovementsScreen() {
               currency={currency}
               locale={formatLocale}
               showAuthor={data.scope === "family"}
+              onSelect={(movement) => router.push(`/movements/${movement.id}`)}
               emptyTitle={t("finance.history.emptyTitle")}
               emptyDescription={t("finance.history.emptyBody")}
               emptyAction={
@@ -253,6 +301,12 @@ const styles = StyleSheet.create({
   period: {
     flex: 1,
     textTransform: "capitalize",
+  },
+  links: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing[2],
   },
   filters: {
     flexDirection: "row",

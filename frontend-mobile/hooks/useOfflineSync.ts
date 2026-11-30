@@ -24,7 +24,9 @@ export function useOfflineSync(onSynced?: () => void) {
   const [syncing, setSyncing] = useState(false);
 
   const onSyncedRef = useRef(onSynced);
-  onSyncedRef.current = onSynced;
+  useEffect(() => {
+    onSyncedRef.current = onSynced;
+  }, [onSynced]);
 
   useEffect(() => {
     let active = true;

@@ -22,6 +22,8 @@ import {
   toErrorDescriptor,
   type ErrorDescriptor,
 } from "../../lib/errors";
+import { isOnline } from "../../lib/finance/connectivity";
+import { enqueue } from "../../lib/finance/offline-queue";
 import {
   buildMonthMatrix,
   formatFullDate,
@@ -32,8 +34,6 @@ import {
   weekdayLabels,
   type CalendarCell,
 } from "../../lib/finance/dates";
-import { isOnline } from "../../lib/finance/connectivity";
-import { enqueue } from "../../lib/finance/offline-queue";
 import {
   evaluateExpression,
   hasPendingOperation,
@@ -48,10 +48,18 @@ import { AmountKeypad } from "./AmountKeypad";
 import { CategoryGrid } from "./CategoryGrid";
 import { ProductField } from "./ProductField";
 
+export interface MovementDraft {
+  tipo: MovementType;
+  monto: string;
+  fecha: string;
+  nota?: string | null;
+}
+
 export interface MovementFormProps {
   currency: string;
   locale?: string;
   initial?: Movement | null;
+  draft?: MovementDraft | null;
   readOnly?: boolean;
   onSaved?: (movement: Movement) => void;
   onDone?: () => void;
@@ -201,26 +209,60 @@ function DatePickerDialog({
   );
 }
 
-export function MovementForm({ currency, locale, onSaved, onDone }: MovementFormProps) {
+export function MovementForm({
+  currency,
+  locale,
+  initial = null,
+  draft = null,
+  readOnly = false,
+  onSaved,
+  onDone,
+  onCancel,
+}: MovementFormProps) {
   const { t, formatLocale } = useI18n();
   const { colors } = useTheme();
   const resolvedLocale = locale ?? formatLocale;
 
-  const [tipo, setTipo] = useState<MovementType>("expense");
+  const [tipo, setTipo] = useState<MovementType>(initial?.tipo ?? draft?.tipo ?? "expense");
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [categoriesError, setCategoriesError] = useState<ErrorDescriptor | null>(null);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [expression, setExpression] = useState("");
-  const [fecha, setFecha] = useState(todayISO());
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    initial?.category.id ?? null,
+  );
+  const [expression, setExpression] = useState(initial?.monto ?? draft?.monto ?? "");
+  const [fecha, setFecha] = useState(initial?.fecha ?? draft?.fecha ?? todayISO());
   const [dateOpen, setDateOpen] = useState(false);
-  const [product, setProduct] = useState("");
-  const [note, setNote] = useState("");
+  const [product, setProduct] = useState(initial?.product?.nombre ?? "");
+  const [note, setNote] = useState(initial?.nota ?? draft?.nota ?? "");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
+
+  const trackedSave = useRef(false);
+  const hasAmount = useRef(false);
+  const initialTipo = useRef(tipo);
+
+  useEffect(() => {
+    hasAmount.current = expression.length > 0;
+  }, [expression]);
+
+  useEffect(() => {
+    if (initial) return;
+    track("movement_entry_start", { platform: "mobile", tipo: initialTipo.current });
+    return () => {
+      if (!trackedSave.current) {
+        track("movement_entry_abandon", {
+          platform: "mobile",
+          has_amount: hasAmount.current,
+        });
+      }
+    };
+    // Entry/abandon are measured once per visit, not per state change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadCategories = useCallback(async (nextTipo: MovementType) => {
     setLoadingCategories(true);
@@ -265,7 +307,24 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
     setFieldError(null);
   };
 
+  const queueOffline = async (payload: Omit<MovementInput, "client_id">): Promise<boolean> => {
+    const session = await getSession();
+    if (!session?.user.id) return false;
+    await enqueue(session.user.id, payload);
+    trackedSave.current = true;
+    track("movement_entry_success", {
+      platform: "mobile",
+      tipo: payload.tipo,
+      used_product: Boolean(payload.product_id),
+      used_calculator: /[+-]/.test(expression),
+    });
+    setDuplicateOpen(false);
+    setSavedMessage(t("finance.offline.savedLocally"));
+    return true;
+  };
+
   const save = async (allowDuplicate: boolean) => {
+    if (readOnly) return;
     const validation = validate();
     if (validation) {
       setFieldError(validation);
@@ -275,8 +334,24 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
     setFieldError(null);
     setSaveError(null);
     setSavedMessage(null);
+
+    const base = {
+      tipo,
+      monto: toApiAmount(amountValue),
+      category_id: selectedCategoryId as string,
+      fecha,
+      nota: note.trim() || null,
+      allow_duplicate: allowDuplicate || undefined,
+    };
+
     setSaving(true);
     try {
+      const online = await isOnline();
+      if (!online && !initial) {
+        await queueOffline({ ...base, product_id: null });
+        return;
+      }
+
       let productId: string | null = null;
       const trimmedProduct = product.trim();
       if (tipo === "expense" && trimmedProduct && selectedCategoryId) {
@@ -284,30 +359,35 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
         productId = created.id;
       }
 
-      const movement = await api.createMovement({
-        tipo,
-        monto: toApiAmount(amountValue),
-        category_id: selectedCategoryId as string,
-        product_id: productId,
-        fecha,
-        nota: note.trim() || null,
-        allow_duplicate: allowDuplicate || undefined,
-      });
+      const payload: MovementInput = { ...base, product_id: productId };
+      const movement = initial
+        ? await api.updateMovement(initial.id, payload)
+        : await api.createMovement(payload);
 
+      trackedSave.current = true;
+      track("movement_entry_success", {
+        platform: "mobile",
+        tipo,
+        used_product: Boolean(productId),
+        used_calculator: /[+-]/.test(expression),
+      });
       setDuplicateOpen(false);
       setSavedMessage(t("finance.new.saved"));
       onSaved?.(movement);
     } catch (err) {
+      const networkFailure = err instanceof ApiError && err.status === 0;
+      if (!initial && networkFailure && (await queueOffline({ ...base, product_id: null }))) {
+        return;
+      }
       const duplicate =
+        !allowDuplicate &&
         err instanceof ApiError &&
         (err.code === "duplicate_movement" ||
           err.messageKey === "errors.details.duplicateMovement");
       if (duplicate) {
         setDuplicateOpen(true);
       } else {
-        setSaveError(
-          errorDescriptorText(toErrorDescriptor(err), t, t("errors.status.0")),
-        );
+        setSaveError(errorDescriptorText(toErrorDescriptor(err), t, t("errors.status.0")));
       }
     } finally {
       setSaving(false);
@@ -315,6 +395,7 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
   };
 
   const changeTipo = (next: string) => {
+    if (readOnly) return;
     const nextTipo = next as MovementType;
     if (nextTipo === tipo) return;
     setTipo(nextTipo);
@@ -365,7 +446,10 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
           <CategoryGrid
             categories={categories}
             selectedId={selectedCategoryId}
-            onSelect={setSelectedCategoryId}
+            onSelect={(id) => {
+              if (readOnly) return;
+              setSelectedCategoryId(id);
+            }}
             label={t("finance.new.chooseCategory")}
             emptyLabel={t("finance.categories.empty")}
           />
@@ -385,7 +469,12 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
 
           <AmountKeypad
             expression={expression}
-            onChange={setExpression}
+            onChange={(next) => {
+              if (readOnly) return;
+              setExpression(next);
+              setFieldError(null);
+              setSavedMessage(null);
+            }}
             onConfirm={handleConfirmAmount}
             currency={currency}
             locale={resolvedLocale}
@@ -393,7 +482,7 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
             equalsLabel={t("finance.new.calculator.equals")}
             confirmLabel={t("finance.new.calculator.confirm")}
             clearLabel={t("finance.new.calculator.clear")}
-            disabled={saving}
+            disabled={saving || readOnly}
             confirmDisabled={!amountValid}
           />
 
@@ -402,6 +491,7 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
           <Button
             title={`${t("finance.new.date")}: ${dateLabel}`}
             variant="secondary"
+            disabled={readOnly}
             onPress={() => setDateOpen(true)}
             accessibilityLabel={`${t("finance.new.date")}: ${dateLabel}`}
           />
@@ -414,12 +504,11 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
           </View>
 
           {tipo === "expense" ? (
-            <Field
-              label={t("finance.new.product")}
-              placeholder={t("finance.new.productPlaceholder")}
+            <ProductField
+              categoryId={selectedCategoryId}
               value={product}
-              maxLength={80}
-              onChangeText={setProduct}
+              disabled={saving || readOnly}
+              onChange={setProduct}
             />
           ) : null}
 
@@ -428,24 +517,36 @@ export function MovementForm({ currency, locale, onSaved, onDone }: MovementForm
             placeholder={t("finance.new.notePlaceholder")}
             value={note}
             maxLength={280}
+            editable={!readOnly}
             onChangeText={setNote}
           />
 
           {saveError ? <ErrorMessage message={saveError} /> : null}
           {savedMessage ? <SuccessMessage message={savedMessage} /> : null}
 
-          <Button
-            title={t("finance.new.save")}
-            loading={saving}
-            disabled={saving}
-            onPress={() => void save(false)}
-          />
+          {!readOnly ? (
+            <Button
+              title={initial ? t("common.save") : t("finance.new.save")}
+              loading={saving}
+              disabled={saving}
+              onPress={() => void save(false)}
+            />
+          ) : null}
 
           {savedMessage && onDone ? (
             <Button
               title={t("finance.home.seeAll")}
               variant="secondary"
               onPress={onDone}
+            />
+          ) : null}
+
+          {onCancel && !readOnly ? (
+            <Button
+              title={t("common.cancel")}
+              variant="text"
+              disabled={saving}
+              onPress={onCancel}
             />
           ) : null}
         </Card>
