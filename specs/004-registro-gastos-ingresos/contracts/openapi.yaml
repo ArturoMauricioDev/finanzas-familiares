@@ -1,0 +1,421 @@
+# API Contracts: Registro de ingresos y gastos por categorías
+
+Base path: `/api/v1`
+Auth: Bearer JWT (propio). Todas las rutas exigen membresía **activa**.
+La familia y el rol se derivan de la membresía del usuario autenticado; no se reciben en el path.
+
+Reglas comunes:
+
+- Montos como string decimal (`"1234.50"`) en JSON; el backend usa `NUMERIC(12,2)`.
+- Fechas de movimiento en formato `YYYY-MM-DD`; períodos en `YYYY-MM`.
+- `detail` de error puede ser string (compatibilidad) u objeto `{ code, message, meta }`.
+- Todo cálculo de período, ventana de gracia y permisos lo decide el backend.
+
+---
+
+## Categories
+
+### GET /categories
+
+Lista las categorías de la familia. Por defecto solo las activas.
+
+**Query**: `tipo` (`expense|income`, opcional), `include_archived` (`bool`, default `false`).
+
+**Response 200**
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "tipo": "expense",
+      "nombre": "Alimentación",
+      "icono": "utensils",
+      "color_rol": "primary",
+      "orden": 0,
+      "seed_key": "food",
+      "archived_at": null,
+      "product_count": 3
+    }
+  ]
+}
+```
+
+**Errors**: `401` no autenticado.
+
+### POST /categories
+
+Crea una categoría. **Solo admin**.
+
+**Request**
+```json
+{
+  "tipo": "expense",
+  "nombre": "Niñera",
+  "icono": "more-horizontal",
+  "color_rol": "tertiary",
+  "orden": 12
+}
+```
+
+**Response 201**: la categoría creada (mismo esquema que el listado, `seed_key: null`).
+
+**Errors**: `403 admin_only` (no admin); `409 category_duplicate` (nombre normalizado repetido en la
+familia y tipo); `422` nombre vacío, icono/color fuera del catálogo o tipo inválido.
+
+### PATCH /categories/{category_id}
+
+Renombra o reordena una categoría. **Solo admin**.
+
+**Request** (campos opcionales)
+```json
+{ "nombre": "Casa", "icono": "home", "color_rol": "secondary", "orden": 3 }
+```
+
+**Response 200**: la categoría actualizada. Renombrar no altera movimientos históricos (el nombre se
+resuelve por `category_id`).
+
+**Errors**: `403 admin_only`; `404 category_not_found`; `409 category_duplicate`; `422` icono/color
+fuera del catálogo.
+
+### POST /categories/{category_id}/archive
+
+Archiva una categoría (borrado lógico). **Solo admin**.
+
+**Response 200**
+```json
+{ "id": "uuid", "archived_at": "2026-11-30T12:00:00Z" }
+```
+
+Notas: la categoría deja de ofrecerse en el alta, pero los movimientos existentes la conservan y
+siguen contando en totales. Un segundo archivo es idempotente.
+
+**Errors**: `403 admin_only`; `404 category_not_found`.
+
+### GET /categories/{category_id}/products
+
+Lista/sugiere productos de una categoría, ordenados por uso reciente.
+
+**Query**: `q` (texto libre, opcional; se normaliza ignorando mayúsculas y acentos), `limit`
+(default `20`).
+
+**Response 200**
+```json
+{
+  "items": [
+    { "id": "uuid", "category_id": "uuid", "nombre": "Leche entera", "created_by": "uuid" }
+  ]
+}
+```
+
+**Errors**: `404 category_not_found`; `422 category_not_expense` si la categoría es de ingreso.
+
+### POST /categories/{category_id}/products
+
+Crea un producto al vuelo o devuelve el existente equivalente. **Cualquier integrante**.
+
+**Request**
+```json
+{ "nombre": "Leche entera" }
+```
+
+**Response 201** si se crea; **200** si ya existía uno equivalente (normalizado igual).
+
+**Errors**: `404 category_not_found`; `409 category_archived`; `422 category_not_expense`, nombre
+vacío o demasiado largo.
+
+---
+
+## Movements
+
+### GET /movements
+
+Historial del mes, agrupado y filtrable. La visibilidad depende del rol (ver FR-019/FR-020).
+
+**Query**:
+
+| Param | Tipo | Notas |
+|-------|------|-------|
+| `period` | `YYYY-MM` | Default: mes corriente |
+| `category_id` | uuid | Opcional |
+| `product_id` | uuid | Opcional |
+| `author_user_id` | uuid | **Solo admin**; ignorado/rechazado para miembros |
+| `q` | string | Busca en nota y nombre de producto |
+| `page` | int | Default `1` |
+| `page_size` | int | Default `50`, max `200` |
+
+**Response 200**
+```json
+{
+  "period": "2026-11",
+  "scope": "own",
+  "editable": true,
+  "totals": {
+    "income": "5000.00",
+    "expense": "1234.50",
+    "balance": "3765.50"
+  },
+  "family_totals": {
+    "income": "8000.00",
+    "expense": "2100.00",
+    "balance": "5900.00"
+  },
+  "days": [
+    {
+      "date": "2026-11-30",
+      "income": "0.00",
+      "expense": "1234.50",
+      "items": [
+        {
+          "id": "uuid",
+          "tipo": "expense",
+          "monto": "1234.50",
+          "category": { "id": "uuid", "nombre": "Alimentación", "icono": "utensils" },
+          "product": { "id": "uuid", "nombre": "Leche entera" },
+          "fecha": "2026-11-30",
+          "nota": "compra semanal",
+          "author": { "user_id": "uuid", "nombre_visualizacion": "Ana" },
+          "pending_sync": false
+        }
+      ]
+    }
+  ],
+  "page": 1,
+  "page_size": 50,
+  "total_items": 1
+}
+```
+
+Notas: para un miembro, `scope = "own"`, `totals` es su subtotal y `family_totals` es el consolidado
+de la familia. Para un admin, `scope = "family"`, `totals` es el consolidado y `family_totals` va
+igual (o `null`). `pending_sync` lo completa el cliente con su cola local; el servidor lo devuelve
+siempre `false`.
+
+**Errors**: `401`; `422 period_invalid`; `403 author_filter_forbidden` si un miembro envía
+`author_user_id`.
+
+### GET /movements/summary
+
+Resumen para Home.
+
+**Query**: `period` (default mes corriente).
+
+**Response 200**
+```json
+{
+  "period": "2026-11",
+  "scope": "own",
+  "editable": true,
+  "balance": "3765.50",
+  "income": "5000.00",
+  "expense": "1234.50",
+  "by_category": [
+    { "category_id": "uuid", "nombre": "Alimentación", "icono": "utensils", "tipo": "expense", "total": "900.00" }
+  ],
+  "family_totals": { "income": "8000.00", "expense": "2100.00", "balance": "5900.00" },
+  "last_movement": {
+    "id": "uuid",
+    "tipo": "expense",
+    "monto": "120.00",
+    "category": { "id": "uuid", "nombre": "Transporte" },
+    "fecha": "2026-11-30"
+  }
+}
+```
+
+**Errors**: `401`; `422 period_invalid`.
+
+### GET /movements/{movement_id}
+
+Detalle de un movimiento. Un miembro solo accede a los propios.
+
+**Response 200**: el movimiento con `category`, `product`, `author`, `created_at`, `updated_at`,
+`deleted_at`.
+
+**Errors**: `403 forbidden_movement` (miembro sobre movimiento ajeno); `404 movement_not_found`.
+
+### POST /movements
+
+Crea un movimiento. Idempotente si llega `client_id`.
+
+**Request**
+```json
+{
+  "tipo": "expense",
+  "monto": "1234.50",
+  "category_id": "uuid",
+  "product_id": "uuid|null",
+  "fecha": "2026-11-30",
+  "nota": "compra semanal",
+  "client_id": "uuid|null",
+  "allow_duplicate": false
+}
+```
+
+**Response 201** con el movimiento creado.
+**Response 200** con el movimiento existente si `client_id` ya fue registrado (reintento offline).
+
+**Errors**:
+- `409 period_closed` — el período no es editable; `meta.period`.
+- `409 category_not_available` — categoría inexistente o archivada; `meta.client_id` si vino.
+- `409 duplicate_movement` — coincidencia (familia, fecha, monto, categoría) y `allow_duplicate=false`;
+  `meta.movement_id`.
+- `422` monto ≤ 0, más de 2 decimales, fecha futura, producto en ingreso, producto de otra categoría,
+  o `nota` demasiado larga.
+
+### PATCH /movements/{movement_id}
+
+Edita un movimiento dentro de la ventana vigente.
+
+**Request**: campos editables (`tipo`, `monto`, `category_id`, `product_id`, `fecha`, `nota`).
+
+**Response 200**: el movimiento actualizado.
+
+**Errors**: `403 forbidden_movement`; `404 movement_not_found`; `409 period_closed`;
+`409 category_not_available`; `409 duplicate_movement`; `422` validaciones del alta.
+
+### DELETE /movements/{movement_id}
+
+Mueve el movimiento a la papelera (`deleted_at`). No cuenta en totales.
+
+**Response 200**
+```json
+{ "id": "uuid", "deleted_at": "2026-11-30T12:00:00Z", "restorable": true }
+```
+
+**Errors**: `403 forbidden_movement`; `404 movement_not_found`; `409 period_closed`.
+
+### POST /movements/{movement_id}/restore
+
+Deshace la eliminación mientras el período siga editable.
+
+**Response 200**: el movimiento restaurado.
+
+**Errors**: `404 movement_not_found`; `409 period_closed`; `409 not_deleted`.
+
+---
+
+## Months
+
+### GET /months
+
+Estado de edición de los períodos (para el historial y el banner).
+
+**Query**: `from` y `to` (`YYYY-MM`, opcional; default: mes anterior y corriente).
+
+**Response 200**
+```json
+{
+  "items": [
+    { "period": "2026-10", "editable": true, "closed": false, "grace_ends_on": "2026-11-07", "can_close": true },
+    { "period": "2026-11", "editable": true, "closed": false, "grace_ends_on": null, "can_close": false }
+  ]
+}
+```
+
+Notas: `grace_ends_on` solo aplica al mes anterior; `can_close` es `true` para admin durante la
+gracia del mes anterior no cerrado.
+
+### POST /months/{period}/close
+
+**Cierre de mes** manual. **Solo admin**, solo el mes anterior dentro de la gracia.
+
+**Response 200**
+```json
+{ "period": "2026-10", "closed": true, "closed_by": "uuid", "closed_at": "2026-11-03T15:00:00Z" }
+```
+
+Un segundo intento es idempotente: devuelve el cierre existente sin error visible.
+
+**Errors**: `403 admin_only`; `409 period_not_closable` (no es el mes anterior, o la gracia venció).
+
+---
+
+## Notifications
+
+### GET /notifications
+
+Bandeja de avisos del usuario.
+
+**Query**: `unread_only` (`bool`), `page`, `page_size`.
+
+**Response 200**
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "type": "month_close",
+      "period": "2026-10",
+      "payload": { "family_name": "Familia Pérez" },
+      "read_at": null,
+      "created_at": "2026-11-01T09:00:00Z"
+    }
+  ],
+  "unread_count": 1,
+  "page": 1,
+  "page_size": 20,
+  "total_items": 1
+}
+```
+
+Notas: los avisos **locales** (movimiento huérfano/pendiente) no viajan aquí; el cliente los mezcla
+en la bandeja y los cuenta en el badge.
+
+### POST /notifications/{notification_id}/read
+
+Marca un aviso como leído.
+
+**Response 200**: `{ "id": "uuid", "read_at": "2026-11-03T16:00:00Z" }`.
+
+**Errors**: `404 notification_not_found` (ajena o inexistente).
+
+### POST /notifications/read-all
+
+Marca todas las notificaciones del usuario como leídas.
+
+**Response 200**: `{ "updated": 3, "unread_count": 0 }`.
+
+### POST /notifications/push-tokens
+
+Registra/actualiza el token push del dispositivo.
+
+**Request**
+```json
+{ "token": "ExponentPushToken[xxxx]", "platform": "android" }
+```
+
+**Response 200**: `{ "id": "uuid", "token": "ExponentPushToken[xxxx]", "platform": "android" }`.
+Si el token ya existe, se reasigna al usuario actual.
+
+**Errors**: `422` token vacío o plataforma inválida.
+
+### DELETE /notifications/push-tokens/{token}
+
+Elimina el token (cierre de sesión o desinstalación).
+
+**Response 204**: sin contenido.
+
+---
+
+## Error object
+
+Cuando el error es estructurado:
+
+```json
+{
+  "detail": {
+    "code": "category_not_available",
+    "message": "La categoría ya no está disponible.",
+    "meta": { "client_id": "uuid" }
+  }
+}
+```
+
+Códigos usados en esta feature: `admin_only`, `forbidden_movement`,
+`author_filter_forbidden`, `category_duplicate`, `category_archived`,
+`category_not_expense`, `category_not_found`, `category_not_available`,
+`duplicate_movement`, `movement_not_found`, `period_invalid`, `period_closed`,
+`period_not_closable`, `not_deleted`, `notification_not_found`.
+
+Las claves i18n asociadas viven en `shared/errors/error-keys.json` y se regeneran con
+`node scripts/generate-shared.mjs`.

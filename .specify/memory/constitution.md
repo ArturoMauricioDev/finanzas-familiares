@@ -1,14 +1,15 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.1.0
-- Modified principles: I. Naturaleza y Alcance del Proyecto (se incorpora Kitho como nombre canónico del producto)
+- Version change: 1.1.0 → 1.2.0 (MINOR)
+- Bump rationale: se amplía materialmente una regla de dominio (ventana de edición y cierre mensual)
+  sin eliminar principios ni invalidar datos ni contratos existentes; no requiere migración de datos.
+- Modified principles: III. Reglas de Dominio y Lógica de Negocio (cierre temporal y edición)
 - Added principles: none
-- Added sections:
-  - Identidad de Marca y Nomenclatura
+- Added sections: none
 - Modified sections:
-  - Flujo de Desarrollo y Puertas de Calidad (validación de marca)
-  - Governance (versión y fecha de enmienda)
+  - Restricciones Adicionales (inmutabilidad del Cierre Mensual)
 - Removed sections: none
+- Governance: sin cambios de procedimiento; la enmienda sigue el proceso de aprobación vigente.
 - Follow-up TODOs: none
 -->
 
@@ -74,9 +75,12 @@ y aseguran reproducibilidad del sistema financiero.
   1. Emitir una **alerta de monto excedido** al usuario y al administrador.
   2. Activar un flujo guiado de **reajuste presupuestario** para redistribuir fondos de otras
      categorías o reajustar el balance y sanear el exceso.
-- **Cierre temporal y edición**: el usuario creador puede editar o eliminar sus transacciones
-  únicamente dentro del mes corriente. Las transacciones de meses pasados quedan en estado de
-  **"Cierre Mensual" (solo lectura)** para proteger la integridad histórica.
+- **Cierre temporal y edición**: el usuario creador puede editar o eliminar sus transacciones dentro
+  del **mes corriente** y, además, durante los **primeros 7 días del mes siguiente** (ventana de
+  gracia) para el mes inmediatamente anterior. Un administrador puede ejecutar el **Cierre de mes**
+  de forma anticipada, que bloquea el período de inmediato para todo el grupo familiar. Agotada la
+  ventana de gracia o ejecutado el Cierre de mes, las transacciones quedan en estado de **"Cierre
+  Mensual" (solo lectura)** para proteger la integridad histórica.
 
 **Razón**: estas reglas definen el comportamiento financiero esencial del producto y su
 alteración comprometería la confianza, la privacidad y la trazabilidad de los datos familiares.
@@ -147,7 +151,9 @@ documentación.
 - La moneda definida al crear el Grupo Familiar es única y aplica a todos los registros del grupo.
 - El aislamiento por Grupo Familiar y la autorización por rol DEBEN aplicarse en el backend,
   independientemente de lo que muestre la interfaz.
-- Las transacciones en estado "Cierre Mensual" son inmutables.
+- Las transacciones en estado "Cierre Mensual" son inmutables. Un período pasa a ese estado al vencer
+  la ventana de gracia de 7 días del mes siguiente o al ejecutarse el **Cierre de mes** manual, lo que
+  ocurra primero.
 - Ninguna funcionalidad puede introducir dependencias o integraciones que contradigan los
   No-Objetivos del Principio IV.
 - La persistencia y los cálculos financieros DEBEN preservar la semántica ACID de PostgreSQL y la
@@ -182,4 +188,4 @@ documentación.
   reportar el conflicto y solicitar la actualización de la especificación; no DEBE implementar la
   excepción.
 
-**Version**: 1.1.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-11-04
+**Version**: 1.2.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-11-30
