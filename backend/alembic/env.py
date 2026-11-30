@@ -7,7 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 from app.db.base import Base
-from app.models import family, invitation, membership, user
+from app.models import category, family, invitation, membership, monthly_close, movement, notification, user
 
 sys.path.insert(0, dirname(dirname(abspath(__file__))))
 

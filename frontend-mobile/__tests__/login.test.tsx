@@ -89,11 +89,13 @@ beforeEach(() => {
 });
 
 describe("native Google sign-in login", () => {
-  it("explains the promise and what comes later before asking for an account", async () => {
+  it("explains the promise with real finance features before asking for an account", async () => {
     await render(<LoginScreen />);
 
-    expect(screen.getByText(/El lugar de tu familia para organizarse/)).toBeTruthy();
-    expect(screen.getAllByText(/en camino/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/El lugar de tu familia para organizarse y registrar sus gastos e ingresos/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/en camino/i)).toBeNull();
     expect(screen.getByText(/No publicamos nada en tu nombre/)).toBeTruthy();
   });
 

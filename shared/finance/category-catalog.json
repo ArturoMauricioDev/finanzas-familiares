@@ -1,0 +1,40 @@
+{
+  "icons": [
+    "home",
+    "utensils",
+    "car",
+    "heart-pulse",
+    "book-open",
+    "gamepad-2",
+    "zap",
+    "shopping-bag",
+    "repeat",
+    "paw-print",
+    "briefcase",
+    "sparkles",
+    "tag",
+    "rotate-ccw",
+    "gift",
+    "more-horizontal"
+  ],
+  "colorRoles": ["primary", "secondary", "tertiary", "error", "success", "warning"],
+  "seed": [
+    { "seedKey": "food", "tipo": "expense", "nombre": "Alimentación", "icono": "utensils", "colorRol": "primary", "orden": 0 },
+    { "seedKey": "home", "tipo": "expense", "nombre": "Hogar", "icono": "home", "colorRol": "secondary", "orden": 1 },
+    { "seedKey": "transport", "tipo": "expense", "nombre": "Transporte", "icono": "car", "colorRol": "tertiary", "orden": 2 },
+    { "seedKey": "health", "tipo": "expense", "nombre": "Salud", "icono": "heart-pulse", "colorRol": "error", "orden": 3 },
+    { "seedKey": "education", "tipo": "expense", "nombre": "Educación", "icono": "book-open", "colorRol": "primary", "orden": 4 },
+    { "seedKey": "leisure", "tipo": "expense", "nombre": "Ocio", "icono": "gamepad-2", "colorRol": "secondary", "orden": 5 },
+    { "seedKey": "services", "tipo": "expense", "nombre": "Servicios", "icono": "zap", "colorRol": "tertiary", "orden": 6 },
+    { "seedKey": "shopping", "tipo": "expense", "nombre": "Compras", "icono": "shopping-bag", "colorRol": "primary", "orden": 7 },
+    { "seedKey": "subscriptions", "tipo": "expense", "nombre": "Suscripciones", "icono": "repeat", "colorRol": "secondary", "orden": 8 },
+    { "seedKey": "pets", "tipo": "expense", "nombre": "Mascotas", "icono": "paw-print", "colorRol": "tertiary", "orden": 9 },
+    { "seedKey": "other_expense", "tipo": "expense", "nombre": "Otros", "icono": "more-horizontal", "colorRol": "secondary", "orden": 10 },
+    { "seedKey": "salary", "tipo": "income", "nombre": "Salario", "icono": "briefcase", "colorRol": "success", "orden": 0 },
+    { "seedKey": "freelance", "tipo": "income", "nombre": "Freelance/Extra", "icono": "sparkles", "colorRol": "success", "orden": 1 },
+    { "seedKey": "sales", "tipo": "income", "nombre": "Ventas", "icono": "tag", "colorRol": "success", "orden": 2 },
+    { "seedKey": "refunds", "tipo": "income", "nombre": "Reembolsos", "icono": "rotate-ccw", "colorRol": "success", "orden": 3 },
+    { "seedKey": "gifts", "tipo": "income", "nombre": "Regalos", "icono": "gift", "colorRol": "success", "orden": 4 },
+    { "seedKey": "other_income", "tipo": "income", "nombre": "Otros", "icono": "more-horizontal", "colorRol": "success", "orden": 5 }
+  ]
+}

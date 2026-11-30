@@ -1,4 +1,4 @@
-import { Home, User, Users, type LucideIcon } from "lucide-react-native";
+import { Home, User, Users, Wallet, type LucideIcon } from "lucide-react-native";
 
 export interface TabItem {
   name: string;
@@ -13,6 +13,12 @@ export const tabItems: TabItem[] = [
     href: "/",
     labelKey: "nav.home",
     icon: Home,
+  },
+  {
+    name: "movements",
+    href: "/movements",
+    labelKey: "finance.nav.movements",
+    icon: Wallet,
   },
   {
     name: "family/members",

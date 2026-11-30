@@ -18,6 +18,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("../lib/session", () => ({
   clearSession: jest.fn(),
+  getSession: jest.fn(() => null),
 }));
 
 const mockClearSession = clearSession as jest.MockedFunction<typeof clearSession>;
@@ -37,26 +38,32 @@ beforeEach(() => {
 });
 
 describe("web navigation", () => {
-  it("defines four destinations and three primary tabs", () => {
+  it("defines five destinations and four primary tabs", () => {
     expect(navItems.map((item) => item.href)).toEqual([
       "/",
+      "/movements",
       "/family/members",
       "/profile",
       "/settings",
     ]);
     expect(primaryNavItems.map((item) => item.href)).toEqual([
       "/",
+      "/movements",
       "/family/members",
       "/profile",
     ]);
     expect(primaryNavItems.some((item) => item.href === "/settings")).toBe(false);
   });
 
-  it("renders the expanded sidebar with all four destinations", () => {
+  it("renders the expanded sidebar with all five destinations", () => {
     render(<Sidebar />);
 
-    expect(screen.getAllByRole("link")).toHaveLength(4);
+    expect(screen.getAllByRole("link")).toHaveLength(5);
     expect(screen.getByRole("link", { name: "Ajustes" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("link", { name: "Movimientos" })).toHaveAttribute(
+      "href",
+      "/movements",
+    );
   });
 
   it("marks the current destination with aria-current", () => {
@@ -68,14 +75,18 @@ describe("web navigation", () => {
 
   it("renders the medium rail with all destinations", () => {
     render(<NavigationRail />);
-    expect(screen.getAllByRole("link")).toHaveLength(4);
+    expect(screen.getAllByRole("link")).toHaveLength(5);
   });
 
   it("keeps settings out of the compact bottom tabs", () => {
     render(<BottomNavigation />);
 
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(4);
     expect(screen.queryByRole("link", { name: "Ajustes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Movimientos" })).toHaveAttribute(
+      "href",
+      "/movements",
+    );
   });
 });
 

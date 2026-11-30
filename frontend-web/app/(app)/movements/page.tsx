@@ -1,0 +1,348 @@
+"use client";
+
+import { Lock, Plus, Tags } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { MovementList } from "@/components/finance/MovementList";
+import { MonthCloseBanner } from "@/components/finance/MonthCloseBanner";
+import { MonthTotals } from "@/components/finance/MonthTotals";
+import { useI18n } from "@/components/providers/LocaleProvider";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorMessage,
+  InlineBanner,
+  Loading,
+  Page,
+  SearchField,
+  Select,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { errorText } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
+import type { Category, FamilyDetail, MovementListResponse, Product } from "@/lib/types";
+import { useAuthGuard } from "@/hooks/useAuthGuard";
+import { useOfflineSync } from "@/hooks/useOfflineSync";
+
+function currentPeriod(): string {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60_000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 7);
+}
+
+function shiftPeriod(period: string, delta: number): string {
+  const [year, month] = period.split("-").map(Number);
+  const date = new Date(year, month - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export default function MovementsPage() {
+  const router = useRouter();
+  const { t, formatLocale } = useI18n();
+  const { session, ready } = useAuthGuard(true);
+
+  const [family, setFamily] = useState<FamilyDetail | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [period, setPeriod] = useState(currentPeriod);
+  const [categoryId, setCategoryId] = useState("");
+  const [productId, setProductId] = useState("");
+  const [authorUserId, setAuthorUserId] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(50);
+
+  const [data, setData] = useState<MovementListResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const isAdmin = session?.user.role === "admin";
+
+  const loadContext = useCallback(async () => {
+    try {
+      const [familyData, categoryData] = await Promise.all([api.getFamily(), api.listCategories()]);
+      setFamily(familyData);
+      setCategories(categoryData.items);
+    } catch {
+      // The list itself surfaces the actionable error; context is best-effort.
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!categoryId) {
+      setProducts([]);
+      setProductId("");
+      return;
+    }
+    void api
+      .listProducts(categoryId)
+      .then((result) => {
+        if (!cancelled) setProducts(result.items);
+      })
+      .catch(() => {
+        if (!cancelled) setProducts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [categoryId]);
+
+  const loadMovements = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api.listMovements({
+        period,
+        categoryId: categoryId || undefined,
+        productId: productId || undefined,
+        authorUserId: authorUserId || undefined,
+        q: query || undefined,
+        limit,
+      });
+      setData(result);
+    } catch (err) {
+      setError(errorText(err, t, t("common.errorUnexpected")));
+    } finally {
+      setLoading(false);
+    }
+  }, [period, categoryId, productId, authorUserId, query, limit, t]);
+
+  useEffect(() => {
+    if (ready && session) void loadContext();
+  }, [ready, session, loadContext]);
+
+  const { pending, orphans, syncing, flush } = useOfflineSync(loadMovements);
+
+  useEffect(() => {
+    if (ready && session) void loadMovements();
+  }, [ready, session, loadMovements]);
+
+  const categoryOptions = useMemo(
+    () => [
+      { value: "", label: t("finance.history.allCategories") },
+      ...categories.map((category) => ({ value: category.id, label: category.nombre })),
+    ],
+    [categories, t],
+  );
+
+  const productOptions = useMemo(
+    () => [
+      { value: "", label: t("finance.history.allProducts") },
+      ...products.map((product) => ({ value: product.id, label: product.nombre })),
+    ],
+    [products, t],
+  );
+
+  const authorOptions = useMemo(
+    () => [
+      { value: "", label: t("finance.history.allAuthors") },
+      ...(family?.members ?? []).map((member) => ({
+        value: member.user_id,
+        label: member.nombre_visualizacion ?? t("common.noName"),
+      })),
+    ],
+    [family, t],
+  );
+
+  if (!ready || !session) return <Loading />;
+
+  const currency = family?.family.moneda_local ?? "MXN";
+  const periodLabel = formatDate(`${period}-01T00:00:00`, formatLocale, {
+    month: "long",
+    year: "numeric",
+  });
+  const isEmpty = data !== null && data.days.length === 0;
+
+  return (
+    <Page
+      title={t("finance.history.title")}
+      subtitle={t("finance.history.subtitle")}
+      actions={
+        <>
+          {isAdmin ? (
+            <Button variant="text" onClick={() => router.push("/movements/categories")}>
+              <Tags aria-hidden="true" className="h-4 w-4" />
+              {t("finance.categories.title")}
+            </Button>
+          ) : null}
+          <Button onClick={() => router.push("/movements/new")}>
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            {t("finance.new.title")}
+          </Button>
+        </>
+      }
+    >
+      <MonthCloseBanner
+        isAdmin={isAdmin}
+        onClosed={() => {
+          void loadMovements();
+        }}
+      />
+
+      {pending > 0 || orphans > 0 ? (
+        <InlineBanner
+          action={
+            <Button size="sm" variant="text" onClick={() => void flush()}>
+              {t("common.retry")}
+            </Button>
+          }
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge tone={syncing ? "primary" : "warning"}>
+              {t(syncing ? "finance.offline.syncRunning" : "finance.offline.pending")}: {pending}
+            </Badge>
+            {orphans > 0 ? (
+              <button
+                type="button"
+                className="min-h-10 text-body-small text-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                onClick={() => router.push("/notifications")}
+              >
+                {t("finance.offline.orphanTitle")}
+              </button>
+            ) : null}
+          </span>
+        </InlineBanner>
+      ) : null}
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button variant="text" size="sm" onClick={() => setPeriod(shiftPeriod(period, -1))}>
+            ‹ {formatDate(`${shiftPeriod(period, -1)}-01T00:00:00`, formatLocale, { month: "long" })}
+          </Button>
+          <div className="flex items-center gap-2">
+            <h2 className="text-title-large capitalize text-on-surface">{periodLabel}</h2>
+            {data && !data.editable ? <Badge tone="neutral">{t("finance.months.closedBadge")}</Badge> : null}
+          </div>
+          <Button
+            variant="text"
+            size="sm"
+            onClick={() => setPeriod(shiftPeriod(period, 1))}
+            disabled={period >= currentPeriod()}
+          >
+            {formatDate(`${shiftPeriod(period, 1)}-01T00:00:00`, formatLocale, { month: "long" })} ›
+          </Button>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Select
+            label={t("finance.history.filterCategory")}
+            value={categoryId}
+            options={categoryOptions}
+            onChange={(event) => {
+              setCategoryId(event.target.value);
+              setProductId("");
+              setLimit(50);
+            }}
+          />
+          <Select
+            label={t("finance.history.filterProduct")}
+            value={productId}
+            options={productOptions}
+            disabled={!categoryId}
+            hint={!categoryId ? t("finance.history.filterCategory") : undefined}
+            onChange={(event) => {
+              setProductId(event.target.value);
+              setLimit(50);
+            }}
+          />
+          {isAdmin ? (
+            <Select
+              label={t("finance.history.filterAuthor")}
+              value={authorUserId}
+              options={authorOptions}
+              onChange={(event) => {
+                setAuthorUserId(event.target.value);
+                setLimit(50);
+              }}
+            />
+          ) : null}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setQuery(searchInput.trim());
+              setLimit(50);
+            }}
+          >
+            <SearchField
+              label={t("finance.history.search")}
+              placeholder={t("finance.history.search")}
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+          </form>
+        </div>
+      </Card>
+
+      <ErrorMessage
+        message={error}
+        action={
+          <Button size="sm" variant="text" onClick={() => void loadMovements()}>
+            {t("common.retry")}
+          </Button>
+        }
+      />
+
+      {data && !data.editable ? (
+        <InlineBanner>
+          <span className="flex items-center gap-2">
+            <Lock aria-hidden="true" className="h-4 w-4" />
+            {t("finance.edit.readOnlyBody")}
+          </span>
+        </InlineBanner>
+      ) : null}
+
+      {loading && !data ? <Loading message={t("app.loading")} /> : null}
+
+      {data && !isEmpty ? (
+        <>
+          <MonthTotals
+            totals={data.totals}
+            familyTotals={data.family_totals}
+            scope={data.scope}
+            currency={currency}
+            locale={formatLocale}
+            labels={{
+              income: t("finance.history.income"),
+              expense: t("finance.history.expense"),
+              balance: t("finance.history.balance"),
+              ownTotals: t("finance.history.ownTotals"),
+              familyTotals: t("finance.history.familyTotals"),
+            }}
+          />
+          <Card>
+            <MovementList
+              days={data.days}
+              currency={currency}
+              locale={formatLocale}
+              dayTotalLabel={t("finance.history.dayTotal")}
+              onSelect={(movement) => router.push(`/movements/${movement.id}`)}
+            />
+            {data.has_more ? (
+              <div className="mt-4">
+                <Button variant="tonal" onClick={() => setLimit((value) => value + 50)}>
+                  {t("finance.history.loadMore")}
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+        </>
+      ) : null}
+
+      {data && isEmpty ? (
+        <EmptyState
+          title={t("finance.history.emptyTitle")}
+          description={t("finance.history.emptyBody")}
+          action={
+            <Button onClick={() => router.push("/movements/new")}>
+              {t("finance.history.emptyAction")}
+            </Button>
+          }
+        />
+      ) : null}
+    </Page>
+  );
+}

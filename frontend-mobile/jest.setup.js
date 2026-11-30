@@ -81,3 +81,46 @@ jest.mock("expo-clipboard", () => ({
   setStringAsync: jest.fn(async () => true),
   getStringAsync: jest.fn(async () => ""),
 }));
+
+jest.mock("expo-network", () => ({
+  getNetworkStateAsync: jest.fn(async () => ({
+    isConnected: true,
+    isInternetReachable: true,
+    type: "WIFI",
+  })),
+  addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
+  NetworkStateType: { NONE: "NONE", WIFI: "WIFI", CELLULAR: "CELLULAR", UNKNOWN: "UNKNOWN" },
+}));
+
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn(async () => ({ status: "granted" })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: "granted" })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ data: "ExponentPushToken[test]" })),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+}));
+
+jest.mock("expo-device", () => ({
+  isDevice: true,
+  deviceName: "test-device",
+}));
+
+jest.mock("@react-native-async-storage/async-storage", () => {
+  const store = new Map();
+  return {
+    getItem: jest.fn(async (key) => store.get(key) ?? null),
+    setItem: jest.fn(async (key, value) => {
+      store.set(key, value);
+    }),
+    removeItem: jest.fn(async (key) => {
+      store.delete(key);
+    }),
+    clear: jest.fn(async () => {
+      store.clear();
+    }),
+    __clear: () => store.clear(),
+  };
+});

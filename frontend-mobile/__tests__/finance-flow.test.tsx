@@ -1,0 +1,174 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+
+import { MovementForm } from "../components/finance/MovementForm";
+import { ApiError, api } from "../lib/api";
+import type { Category, Movement } from "../lib/types";
+
+import { renderWithProviders } from "./helpers/renderWithProviders";
+
+jest.mock("expo-localization", () => ({
+  getLocales: () => [{ languageCode: "es", regionCode: "ES" }],
+}));
+
+jest.mock("../lib/api", () => {
+  const actual = jest.requireActual("../lib/api");
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      listCategories: jest.fn(),
+      createMovement: jest.fn(),
+      createProduct: jest.fn(),
+    },
+  };
+});
+
+const mockedApi = api as jest.Mocked<typeof api>;
+
+const expenseCategory: Category = {
+  id: "cat-food",
+  tipo: "expense",
+  nombre: "Alimentación",
+  icono: "utensils",
+  color_rol: "primary",
+  orden: 0,
+  seed_key: "food",
+  archived_at: null,
+  product_count: 0,
+};
+
+const savedMovement: Movement = {
+  id: "mov-1",
+  tipo: "expense",
+  monto: "4600.00",
+  category: { id: "cat-food", nombre: "Alimentación", icono: "utensils" },
+  product: null,
+  fecha: "2026-11-30",
+  nota: null,
+  author: { user_id: "user-1", nombre_visualizacion: "Ana" },
+  client_id: null,
+  created_at: "2026-11-30T10:00:00Z",
+  updated_at: "2026-11-30T10:00:00Z",
+  deleted_at: null,
+};
+
+async function typeAmount(digits: string[]) {
+  for (const digit of digits) {
+    await fireEvent.press(screen.getByRole("button", { name: digit }));
+  }
+}
+
+async function openCategory() {
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Alimentación" }));
+}
+
+async function enterChainedAmount() {
+  await typeAmount(["2", "5", "0", "0"]);
+  await fireEvent.press(screen.getByRole("button", { name: "+" }));
+  await typeAmount(["1", "3", "0", "0"]);
+  await fireEvent.press(screen.getByRole("button", { name: "+" }));
+  await typeAmount(["8", "0", "0"]);
+}
+
+describe("mobile finance flow (US1)", () => {
+  beforeEach(() => {
+    mockedApi.listCategories.mockReset();
+    mockedApi.createMovement.mockReset();
+    mockedApi.createProduct.mockReset();
+    mockedApi.listCategories.mockResolvedValue({ items: [expenseCategory] });
+    mockedApi.createMovement.mockResolvedValue(savedMovement);
+  });
+
+  it("records a chained expense and confirms locally", async () => {
+    const onSaved = jest.fn();
+    const onDone = jest.fn();
+    await renderWithProviders(
+      <MovementForm currency="MXN" locale="es-MX" onSaved={onSaved} onDone={onDone} />,
+    );
+
+    await openCategory();
+    await enterChainedAmount();
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar movimiento" }));
+
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+
+    expect(mockedApi.createMovement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: "expense",
+        monto: "4600.00",
+        category_id: "cat-food",
+        product_id: null,
+        nota: null,
+      }),
+    );
+    expect(screen.getByText("Movimiento guardado.")).toBeTruthy();
+    expect(onSaved).toHaveBeenCalledWith(savedMovement);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Ver movimientos" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains that the amount must be greater than zero", async () => {
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await openCategory();
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar movimiento" }));
+
+    expect(screen.getByText("El monto debe ser mayor que cero.")).toBeTruthy();
+    expect(mockedApi.createMovement).not.toHaveBeenCalled();
+  });
+
+  it("warns about a duplicate without blocking and resends allowing it", async () => {
+    mockedApi.createMovement
+      .mockRejectedValueOnce(
+        new ApiError(409, "errors.details.duplicateMovement", "Ya existe un movimiento."),
+      )
+      .mockResolvedValueOnce(savedMovement);
+
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await openCategory();
+    await enterChainedAmount();
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar movimiento" }));
+
+    await waitFor(() => expect(screen.getByText("Posible duplicado")).toBeTruthy());
+    expect(screen.getByText(/Ya existe un movimiento con el mismo día/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar igual" }));
+
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(2));
+    expect(mockedApi.createMovement.mock.calls[1][0]).toMatchObject({
+      monto: "4600.00",
+      allow_duplicate: true,
+    });
+    await waitFor(() => expect(screen.getByText("Movimiento guardado.")).toBeTruthy());
+  });
+
+  it("hides the product field for income", async () => {
+    const incomeCategory: Category = {
+      ...expenseCategory,
+      id: "cat-salary",
+      tipo: "income",
+      nombre: "Salario",
+      icono: "briefcase",
+      color_rol: "success",
+      seed_key: "salary",
+    };
+    mockedApi.listCategories.mockResolvedValue({ items: [incomeCategory] });
+
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await fireEvent.press(screen.getByRole("tab", { name: "Ingresos" }));
+
+    await waitFor(() => expect(mockedApi.listCategories).toHaveBeenCalledWith({ tipo: "income" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Salario" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Salario" }));
+
+    expect(screen.queryByText("Producto (opcional)")).toBeNull();
+  });
+});

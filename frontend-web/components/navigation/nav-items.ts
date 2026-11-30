@@ -1,4 +1,4 @@
-import { Home, Settings, User, Users, type LucideIcon } from "lucide-react";
+import { Home, Settings, User, Users, Wallet, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -13,6 +13,12 @@ export const navItems: NavItem[] = [
     labelKey: "nav.home",
     icon: Home,
     match: (pathname) => pathname === "/",
+  },
+  {
+    href: "/movements",
+    labelKey: "finance.nav.movements",
+    icon: Wallet,
+    match: (pathname) => pathname.startsWith("/movements"),
   },
   {
     href: "/family/members",
@@ -34,5 +40,7 @@ export const navItems: NavItem[] = [
   },
 ];
 
-export const primaryNavItems = navItems.slice(0, 3);
+export const primaryNavItems = navItems.filter((item) =>
+  ["/", "/movements", "/family/members", "/profile"].includes(item.href),
+);
 export const webNavItems = navItems;

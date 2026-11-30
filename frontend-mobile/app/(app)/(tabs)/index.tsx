@@ -5,11 +5,12 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../../../components/providers/LocaleProvider";
 import { useTheme } from "../../../components/providers/ThemeProvider";
+import { HomeSummaryCard } from "../../../components/finance/HomeSummaryCard";
 import { Badge, Button, Card, ErrorMessage, Loading, Page } from "../../../components/ui";
 import { api, ApiError, refreshSession } from "../../../lib/api";
 import { errorDescriptorText, toErrorDescriptor, type ErrorDescriptor } from "../../../lib/errors";
 import { clearSession } from "../../../lib/session";
-import type { FamilyDetail } from "../../../lib/types";
+import type { FamilyDetail, MovementSummaryResponse } from "../../../lib/types";
 import { useAuthGuard } from "../../../hooks/useAuthGuard";
 import { shape, spacing } from "../../../lib/generated/tokens";
 import { typeStyle } from "../../../lib/ui-styles";
@@ -22,12 +23,15 @@ interface ChecklistStep {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, formatLocale } = useI18n();
   const { colors } = useTheme();
   const { session, ready } = useAuthGuard(true);
   const [family, setFamily] = useState<FamilyDetail | null>(null);
   const [error, setError] = useState<ErrorDescriptor | null>(null);
   const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<MovementSummaryResponse | null>(null);
+  const [summaryError, setSummaryError] = useState<ErrorDescriptor | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
 
   const handleError = useCallback(
     async (err: unknown) => {
@@ -66,11 +70,40 @@ export default function HomeScreen() {
     }
   }, [handleError]);
 
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      setSummary(await api.getMovementSummary());
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        await handleError(err);
+        return;
+      }
+      if (err instanceof ApiError && err.status === 403) {
+        const reconciled = await refreshSession();
+        if (!reconciled) {
+          await clearSession();
+          router.replace("/auth/login");
+          return;
+        }
+        if (reconciled.needs_family_setup) {
+          router.replace("/family/select");
+          return;
+        }
+      }
+      setSummaryError(toErrorDescriptor(err));
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [handleError, router]);
+
   useEffect(() => {
     if (ready && session) {
       void loadFamily();
+      void loadSummary();
     }
-  }, [ready, session, loadFamily]);
+  }, [ready, session, loadFamily, loadSummary]);
 
   const memberCount = family ? family.member_count || family.members.length : 0;
   const currentMember = family?.members.find((member) => member.user_id === session?.user.id);
@@ -193,14 +226,15 @@ export default function HomeScreen() {
       ) : null}
 
       {family ? (
-        <Card>
-          <Text style={[typeStyle("titleLarge"), { color: colors.onSurface }]}>
-            {t("dashboard.financeSoonTitle")}
-          </Text>
-          <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
-            {t("dashboard.financeSoonBody")}
-          </Text>
-        </Card>
+        <HomeSummaryCard
+          summary={summary}
+          currency={family.family.moneda_local}
+          locale={formatLocale}
+          loading={summaryLoading}
+          error={summaryError}
+          onRetry={() => void loadSummary()}
+          onSeeAll={() => router.push("/movements")}
+        />
       ) : null}
 
       <Button

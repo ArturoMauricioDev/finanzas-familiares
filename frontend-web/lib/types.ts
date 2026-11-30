@@ -95,3 +95,126 @@ export interface FamilyLifecycleResponse {
   family_id?: string | null;
   tokens?: Tokens;
 }
+
+// --- Finance (spec 004) ---------------------------------------------------
+
+export type MovementType = "expense" | "income";
+
+export interface Category {
+  id: string;
+  tipo: MovementType;
+  nombre: string;
+  icono: string;
+  color_rol: string;
+  orden: number;
+  seed_key: string | null;
+  archived_at: string | null;
+  product_count: number;
+}
+
+export interface Product {
+  id: string;
+  category_id: string;
+  nombre: string;
+}
+
+export interface CategoryBrief {
+  id: string;
+  nombre: string;
+  icono: string;
+}
+
+export interface AuthorBrief {
+  user_id: string;
+  nombre_visualizacion: string | null;
+}
+
+export interface Movement {
+  id: string;
+  tipo: MovementType;
+  monto: string;
+  category: CategoryBrief;
+  product: { id: string; nombre: string } | null;
+  fecha: string;
+  nota: string | null;
+  author: AuthorBrief;
+  client_id: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface MovementTotals {
+  income: string;
+  expense: string;
+  balance: string;
+}
+
+export interface MovementDay {
+  fecha: string;
+  totals: MovementTotals;
+  movements: Movement[];
+}
+
+export interface MovementListResponse {
+  period: string;
+  scope: "family" | "self";
+  editable: boolean;
+  days: MovementDay[];
+  totals: MovementTotals;
+  family_totals: MovementTotals;
+  total_count: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface CategoryBreakdown {
+  category: CategoryBrief;
+  income: string;
+  expense: string;
+  total: string;
+}
+
+export interface MovementSummaryResponse {
+  period: string;
+  scope: "family" | "self";
+  editable: boolean;
+  totals: MovementTotals;
+  family_totals: MovementTotals;
+  by_category: CategoryBreakdown[];
+  last_movement: Movement | null;
+}
+
+export interface MonthStatus {
+  period: string;
+  editable: boolean;
+  closed: boolean;
+  grace_ends_on: string | null;
+  can_close: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: string;
+  period: string | null;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationListResponse {
+  items: NotificationItem[];
+  unread_count: number;
+}
+
+export interface MovementInput {
+  tipo: MovementType;
+  monto: string;
+  category_id: string;
+  product_id?: string | null;
+  fecha: string;
+  nota?: string | null;
+  client_id?: string;
+  allow_duplicate?: boolean;
+}

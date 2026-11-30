@@ -22,5 +22,15 @@ services:
     env_file:
       - .env
 
+  scheduler:
+    build: ./backend
+    command: python -m app.jobs.scheduler
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - db
+    env_file:
+      - .env
+
 volumes:
   postgres_data:

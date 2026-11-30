@@ -33,7 +33,14 @@
     "Family could not be created due to a conflict": "errors.details.familyConflict",
     "Invitation could not be completed due to a conflict": "errors.details.invitationConflict",
     "Missing NEXT_PUBLIC_API_URL": "errors.details.missingWebApiUrl",
-    "Missing EXPO_PUBLIC_API_URL": "errors.details.missingMobileApiUrl"
+    "Missing EXPO_PUBLIC_API_URL": "errors.details.missingMobileApiUrl",
+    "Solo quien administra puede hacer esto.": "errors.details.adminOnly",
+    "Solo quien registró el movimiento o un administrador puede modificarlo.": "errors.details.forbiddenMovement",
+    "La categoría ya no está disponible.": "errors.details.categoryNotAvailable",
+    "La categoría no corresponde al tipo de movimiento.": "errors.details.categoryNotAvailable",
+    "El producto no pertenece a la categoría.": "errors.details.productNotAvailable",
+    "El mes ya está cerrado.": "errors.details.periodClosed",
+    "Ya existe un movimiento con el mismo día, monto y categoría.": "errors.details.duplicateMovement"
   },
   "statuses": {
     "0": "errors.status.0",

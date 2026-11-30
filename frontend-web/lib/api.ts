@@ -8,12 +8,21 @@ import {
   type SessionState,
 } from "./session";
 import type {
+  Category,
   FamilyCreateResponse,
   FamilyDetail,
   FamilyLifecycleResponse,
   FamilyRole,
   Invitation,
   JoinInvitationResponse,
+  MonthStatus,
+  Movement,
+  MovementInput,
+  MovementListResponse,
+  MovementSummaryResponse,
+  MovementType,
+  NotificationListResponse,
+  Product,
   SessionResponse,
   TokenResponse,
   UserResponse,
@@ -271,6 +280,152 @@ export const api = {
 
   removeMember(userId: string): Promise<{ success: boolean }> {
     return request<{ success: boolean }>(`/families/me/members/${userId}`, {
+      method: "DELETE",
+    });
+  },
+
+  listCategories(params?: {
+    tipo?: MovementType;
+    includeArchived?: boolean;
+  }): Promise<{ items: Category[] }> {
+    const search = new URLSearchParams();
+    if (params?.tipo) search.set("tipo", params.tipo);
+    if (params?.includeArchived) search.set("include_archived", "true");
+    const qs = search.toString();
+    return request<{ items: Category[] }>(`/categories${qs ? `?${qs}` : ""}`);
+  },
+
+  createCategory(payload: {
+    tipo: MovementType;
+    nombre: string;
+    icono: string;
+    color_rol: string;
+  }): Promise<Category> {
+    return request<Category>("/categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateCategory(
+    categoryId: string,
+    payload: { nombre?: string; icono?: string; color_rol?: string },
+  ): Promise<Category> {
+    return request<Category>(`/categories/${categoryId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  archiveCategory(categoryId: string): Promise<Category> {
+    return request<Category>(`/categories/${categoryId}/archive`, { method: "POST" });
+  },
+
+  listProducts(categoryId: string, q?: string): Promise<{ items: Product[] }> {
+    const search = new URLSearchParams();
+    if (q) search.set("q", q);
+    const qs = search.toString();
+    return request<{ items: Product[] }>(
+      `/categories/${categoryId}/products${qs ? `?${qs}` : ""}`,
+    );
+  },
+
+  createProduct(categoryId: string, nombre: string): Promise<Product> {
+    return request<Product>(`/categories/${categoryId}/products`, {
+      method: "POST",
+      body: JSON.stringify({ nombre }),
+    });
+  },
+
+  listMovements(params?: {
+    period?: string;
+    categoryId?: string;
+    productId?: string;
+    authorUserId?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<MovementListResponse> {
+    const search = new URLSearchParams();
+    if (params?.period) search.set("period", params.period);
+    if (params?.categoryId) search.set("category_id", params.categoryId);
+    if (params?.productId) search.set("product_id", params.productId);
+    if (params?.authorUserId) search.set("author_user_id", params.authorUserId);
+    if (params?.q) search.set("q", params.q);
+    if (params?.limit !== undefined) search.set("limit", String(params.limit));
+    if (params?.offset !== undefined) search.set("offset", String(params.offset));
+    const qs = search.toString();
+    return request<MovementListResponse>(`/movements${qs ? `?${qs}` : ""}`);
+  },
+
+  getMovementSummary(period?: string): Promise<MovementSummaryResponse> {
+    const qs = period ? `?period=${encodeURIComponent(period)}` : "";
+    return request<MovementSummaryResponse>(`/movements/summary${qs}`);
+  },
+
+  getMovement(movementId: string): Promise<Movement> {
+    return request<Movement>(`/movements/${movementId}`);
+  },
+
+  createMovement(payload: MovementInput): Promise<Movement> {
+    return request<Movement>("/movements", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateMovement(movementId: string, payload: Partial<MovementInput>): Promise<Movement> {
+    return request<Movement>(`/movements/${movementId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteMovement(movementId: string): Promise<void> {
+    return request<void>(`/movements/${movementId}`, { method: "DELETE" });
+  },
+
+  restoreMovement(movementId: string): Promise<Movement> {
+    return request<Movement>(`/movements/${movementId}/restore`, { method: "POST" });
+  },
+
+  listMonths(count = 2): Promise<{ items: MonthStatus[] }> {
+    return request<{ items: MonthStatus[] }>(`/months?count=${count}`);
+  },
+
+  closeMonth(period: string): Promise<MonthStatus> {
+    return request<MonthStatus>(`/months/${encodeURIComponent(period)}/close`, {
+      method: "POST",
+    });
+  },
+
+  listNotifications(): Promise<NotificationListResponse> {
+    return request<NotificationListResponse>("/notifications");
+  },
+
+  markNotificationRead(notificationId: string): Promise<NotificationListResponse["items"][number]> {
+    return request<NotificationListResponse["items"][number]>(
+      `/notifications/${notificationId}/read`,
+      { method: "POST" },
+    );
+  },
+
+  markAllNotificationsRead(): Promise<NotificationListResponse> {
+    return request<NotificationListResponse>("/notifications/read-all", { method: "POST" });
+  },
+
+  registerPushToken(payload: {
+    token: string;
+    platform: "web" | "ios" | "android";
+  }): Promise<{ id: string; token: string; platform: string }> {
+    return request<{ id: string; token: string; platform: string }>(
+      "/notifications/push-tokens",
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  },
+
+  deletePushToken(token: string): Promise<void> {
+    return request<void>(`/notifications/push-tokens/${encodeURIComponent(token)}`, {
       method: "DELETE",
     });
   },

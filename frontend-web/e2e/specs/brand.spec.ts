@@ -44,8 +44,12 @@ test.describe("Marca y metadatos", () => {
     await expect(settings.locator("body")).not.toContainText("Finanzas Familiares");
   });
 
-  test("las finanzas se anuncian como próximas, no como disponibles", async ({ openAs }) => {
+  test("las finanzas ya no se anuncian como próximas", async ({ openAs }) => {
     const page = await openAs("admin", { path: "/" });
-    await expect(page.getByRole("heading", { name: "Finanzas en camino" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Resumen del mes" })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("Finanzas en camino");
+
+    const login = await openAs(null, { path: "/auth/login" });
+    await expect(login.locator("body")).not.toContainText("en camino");
   });
 });

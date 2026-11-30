@@ -580,3 +580,20 @@ Cierre de los hallazgos de `/speckit.converge` (Phase 12 de `tasks.md`):
   es idempotente: la segunda solicitud sin sesión válida responde `401`. Contrato nuevo: migración
   `007` (`userstatusenum` + columnas) y endpoint de borrado con cuerpo vacío.
 
+
+### Actualización spec 004 (2026-11-30) · las finanzas dejan de estar "en camino"
+
+La spec 004 activa el registro de gastos e ingresos, el historial del mes, el cierre de mes y las
+notificaciones. En el mismo cambio se corrige el copy que las anunciaba como futuras:
+
+- `app.description` (es/en): «Kitho ayuda a tu familia a organizarse y a llevar las cuentas claras
+  en un solo lugar».
+- `auth.subtitle`: «El lugar de tu familia para organizarse y registrar sus gastos e ingresos».
+- `welcome.pointFinance`: «Registra gastos e ingresos y consulta el mes en un solo lugar».
+- Se eliminan `dashboard.financeSoonTitle` y `dashboard.financeSoonBody`.
+- Home reemplaza la tarjeta «Finanzas en camino» por el resumen real (`getMovementSummary`):
+  balance, desglose por categoría y último movimiento, con el alcance por rol.
+- Se anuncian sin prometer presupuestos ni recurrencias (siguen fuera de alcance).
+
+Verificación: `node scripts/check-shared.mjs`, tests de login en web y móvil y `brand.spec.ts`
+(comprueba que la palabra «en camino» ya no aparece en login ni en Home).

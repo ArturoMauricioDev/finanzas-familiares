@@ -145,14 +145,18 @@ beforeEach(() => {
 });
 
 describe("web onboarding flows", () => {
-  it("explains the promise and what comes later before asking for an account", () => {
+  it("explains the promise with real finance features before asking for an account", () => {
     render(<LoginPage />);
 
     expect(
-      screen.getByText("El lugar de tu familia para organizarse. Finanzas y presupuestos, en camino."),
+      screen.getByText(
+        "El lugar de tu familia para organizarse y registrar sus gastos e ingresos.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Finanzas y presupuestos, en camino")).toBeInTheDocument();
-    expect(screen.getAllByText(/en camino/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("Registra gastos e ingresos y consulta el mes en un solo lugar"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/en camino/i)).not.toBeInTheDocument();
     expect(
       screen.getByText("Entras con tu cuenta de Google. No publicamos nada en tu nombre."),
     ).toBeInTheDocument();

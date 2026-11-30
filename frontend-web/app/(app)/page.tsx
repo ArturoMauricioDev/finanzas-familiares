@@ -4,6 +4,7 @@ import { CheckCircle2, Circle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { MonthSummary } from "@/components/finance/MonthSummary";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { Badge, Button, Card, ErrorMessage, Loading, Page } from "@/components/ui";
 import { api, ApiError, refreshSession } from "@/lib/api";
@@ -193,14 +194,7 @@ export default function HomePage() {
         </Card>
       ) : null}
 
-      {family ? (
-        <Card variant="filled">
-          <h2 className="text-title-large text-on-surface">{t("dashboard.financeSoonTitle")}</h2>
-          <p className="mt-2 text-body-medium text-on-surface-variant">
-            {t("dashboard.financeSoonBody")}
-          </p>
-        </Card>
-      ) : null}
+      {family ? <MonthSummary currency={family.family.moneda_local} /> : null}
 
       <div className="flex flex-wrap gap-2">
         <Button variant="tonal" onClick={() => router.push("/family/members")}>

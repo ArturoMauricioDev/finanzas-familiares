@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_IDS: Optional[str] = None
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8081"
     INVITATION_LINK_BASE: str = "http://localhost:3000/invite"
+    APP_TIMEZONE: str = "UTC"
+    EXPO_PUSH_URL: str = "https://exp.host/--/api/v2/push/send"
 
     class Config:
         env_file = ".env"

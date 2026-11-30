@@ -1,0 +1,418 @@
+---
+
+description: "Task list for 004-registro-gastos-ingresos"
+---
+
+# Tasks: Registro de ingresos y gastos por categorías
+
+**Input**: Design documents from `/home/toor/finanzas-familiares/specs/004-registro-gastos-ingresos/`
+
+**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7), `research.md`, `data-model.md`, `contracts/`,
+`quickstart.md`, `.specify/memory/constitution.md` (v1.2.0), `.opencode/skills/kitho-ux/SKILL.md`.
+
+**Tests**: Incluidos. El plan (`Testing and Quality Gates`), el DoD de UI (`docs/ux-playbook.md` §10) y
+FR-052/SC-010 exigen `pytest`, `lint`, `typecheck`, `test` y `jest-axe` en verde.
+
+**Organization**: Tareas agrupadas por historia de usuario para implementación y prueba independientes.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: paralelizable (archivos distintos, sin dependencias pendientes)
+- **[Story]**: US1…US7 (solo en fases de historia)
+- Rutas absolutas de proyecto relativas a la raíz del repo
+
+## Path Conventions
+
+Multi-proyecto: `backend/` (FastAPI), `frontend-web/` (Next.js 15), `frontend-mobile/` (Expo SDK 58),
+`shared/` (i18n, errores, catálogo) y `design-tokens/`.
+
+---
+
+## Phase 1: Setup (Shared Infrastructure)
+
+**Purpose**: dependencias, configuración, catálogo compartido y regeneración de artefactos.
+
+- [x] T001 Añadir `apscheduler==3.10.*` a `backend/requirements.txt`.
+- [x] T002 [P] Añadir a `frontend-mobile/package.json` las dependencias `@react-native-async-storage/async-storage`, `expo-network`, `expo-notifications`, `expo-device` con las versiones compatibles de Expo SDK 58 (`npx expo install`).
+- [x] T003 [P] Añadir a `backend/app/core/config.py` las settings `APP_TIMEZONE: str = "UTC"` y `EXPO_PUSH_URL: str = "https://exp.host/--/api/v2/push/send"`.
+- [x] T004 [P] Crear `shared/finance/category-catalog.json` con el catálogo visual cerrado: claves de icono permitidas (`home`, `utensils`, `car`, `heart-pulse`, `book-open`, `gamepad-2`, `zap`, `shopping-bag`, `repeat`, `paw-print`, `briefcase`, `sparkles`, `tag`, `rotate-ccw`, `gift`, `more-horizontal`), roles de color permitidos (`primary`, `secondary`, `tertiary`, `error`, `success`, `warning`) y la seed completa: gastos `food`/Alimentación/`utensils`, `home`/Hogar/`home`, `transport`/Transporte/`car`, `health`/Salud/`heart-pulse`, `education`/Educación/`book-open`, `leisure`/Ocio/`gamepad-2`, `services`/Servicios/`zap`, `shopping`/Compras/`shopping-bag`, `subscriptions`/Suscripciones/`repeat`, `pets`/Mascotas/`paw-print`, `other_expense`/Otros/`more-horizontal`; ingresos `salary`/Salario/`briefcase`, `freelance`/Freelance-Extra/`sparkles`, `sales`/Ventas/`tag`, `refunds`/Reembolsos/`rotate-ccw`, `gifts`/Regalos/`gift`, `other_income`/Otros/`more-horizontal`.
+- [x] T005 [P] Añadir a `shared/errors/error-keys.json` los códigos `admin_only`, `forbidden_movement`, `author_filter_forbidden`, `category_duplicate`, `category_archived`, `category_not_expense`, `category_not_found`, `category_not_available`, `duplicate_movement`, `movement_not_found`, `period_invalid`, `period_closed`, `period_not_closable`, `not_deleted`, `notification_not_found` con sus claves `errors.details.*`.
+- [x] T006 [P] Añadir los textos `finance.*` completos a `shared/i18n/es.json` y `shared/i18n/en.json`: `finance.nav.movements`, pestañas Gastos/Ingresos, rejilla, teclado (dígitos, `+`, `-`, `=`, confirmar), fecha `Hoy`/calendario, producto, nota, estados (carga, vacío, error+reintento, sin permiso, éxito, offline/pendiente), historial (totales ingresos/gastos/balance, subtotal por día, filtros, buscar), catálogo (crear/renombrar/archivar, semilla, solo admin), cierre de mes (banner, confirmación, solo lectura), notificaciones (bandeja, badge, cierre de mes, pendiente/huérfano) y los `errors.details.*` de T005.
+- [x] T007 Añadir el servicio `scheduler` a `docker-compose.yml` (mismo `build: ./backend`, `command: python -m app.jobs.scheduler`, `depends_on: db`, `env_file: .env`).
+- [x] T008 Ejecutar `node scripts/generate-shared.mjs` y verificar que se regeneran `frontend-web/lib/i18n/messages.generated.ts`, `frontend-mobile/lib/i18n/messages.generated.ts` y los catálogos de errores (depende de T004, T005, T006).
+
+**Checkpoint**: infraestructura y copy compartido listos.
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: persistencia, período/ventana, membresía, errores estructurados y lectura de categorías.
+**⚠️ CRITICAL**: ninguna historia puede empezar hasta completar esta fase.
+
+- [x] T009 [P] Crear `backend/app/models/category.py` con `Category` (`id` UUID PK; `family_id` FK `families.id` not null on delete cascade; `tipo` Enum `expense|income` not null; `nombre` String(60) not null no vacío; `nombre_normalizado` String(60) not null; `icono` String(40) not null; `color_rol` String(30) not null default `primary`; `orden` Integer not null default 0; `seed_key` String(40) nullable; `archived_at` DateTime(tz) nullable; `created_at`/`updated_at` not null default now con on update) y `Product` (`id` UUID PK; `family_id` FK not null; `category_id` FK `categories.id` not null on delete restrict; `nombre` String(80) not null no vacío; `nombre_normalizado` String(80) not null; `created_by` FK `users.id` not null; `created_at` not null default now). Incluir `UNIQUE (family_id, seed_key)` parcial donde `seed_key IS NOT NULL`, `UNIQUE (family_id, tipo, nombre_normalizado)`, `UNIQUE (category_id, nombre_normalizado)` e índices `(family_id, tipo, archived_at)`, `(family_id, category_id)`, `(family_id, nombre_normalizado)`.
+- [x] T010 [P] Crear `backend/app/models/movement.py` con `MovementType` (`expense`, `income`) y `Movement` (`id` UUID PK; `family_id` FK not null on delete cascade; `author_user_id` FK `users.id` not null; `tipo` Enum not null; `monto` Numeric(12,2) not null con `CHECK (monto > 0)`; `category_id` FK not null on delete restrict; `product_id` FK `products.id` nullable on delete restrict; `fecha` Date not null; `nota` String(280) nullable; `client_id` UUID nullable; `created_at`/`updated_at` not null default now con on update; `deleted_at` DateTime(tz) nullable). Incluir `UNIQUE (family_id, client_id)` parcial donde `client_id IS NOT NULL`, el constraint que impide `product_id` en `tipo = 'income'`, e índices `(family_id, fecha DESC)`, `(family_id, category_id, fecha)`, `(family_id, author_user_id, fecha)`, `(family_id, product_id, fecha)`.
+- [x] T011 [P] Crear `backend/app/models/monthly_close.py` con `MonthlyClose` (`id` UUID PK; `family_id` FK not null on delete cascade; `period` String(7) `YYYY-MM` not null; `closed_by` FK `users.id` not null; `closed_at` DateTime(tz) not null default now; `origin` Enum(`manual`) not null default `manual`) con `UNIQUE (family_id, period)`.
+- [x] T012 [P] Crear `backend/app/models/notification.py` con `NotificationType` (`month_close`) y `Notification` (`id` UUID PK; `family_id` FK not null; `user_id` FK `users.id` not null on delete cascade; `type` Enum not null; `period` String(7) nullable; `payload` JSONB not null default `{}`; `read_at` DateTime(tz) nullable; `pushed_at` DateTime(tz) nullable; `created_at` not null default now) con `UNIQUE (family_id, user_id, type, period)` e índice `(user_id, read_at, created_at DESC)`; y `PushToken` (`id` UUID PK; `user_id` FK not null on delete cascade; `token` String(255) not null unique; `platform` Enum(`web`,`ios`,`android`) not null; `created_at`/`updated_at`) con índice `(user_id)`.
+- [x] T013 Registrar las nuevas entidades en `backend/app/models/__init__.py` (importar `Category`, `Product`, `Movement`, `MonthlyClose`, `Notification`, `PushToken`) para que Alembic las descubra.
+- [x] T014 Crear `backend/app/core/period.py` con helpers en `APP_TIMEZONE`: `period_of(fecha) -> "YYYY-MM"`, `current_period()`, `previous_period()`, `grace_end(period)`, `is_editable(db, family_id, period)` (mes corriente o mes anterior con día local ≤ 7 y sin `MonthlyClose`) y `can_close(db, family_id, period, role)` (admin, mes anterior, dentro de la gracia, sin cierre).
+- [x] T015 Añadir a `backend/app/core/deps.py` la dependencia `require_active_membership` que resuelve `user_id`, `family_id` y `role` desde la membresía activa y devuelve `403 userWithoutFamily` si no existe.
+- [x] T016 Extender `backend/app/core/errors.py` para aceptar `detail` como objeto `{code, message, meta}` sin romper la compatibilidad con `detail` string; añadir helper `finance_error(status_code, code, message, meta=None)`.
+- [x] T017 [P] Crear `backend/app/services/category_seed.py` con la lista de la seed (11 gastos + 6 ingresos de T004) y una función `seed_family_categories(db, family_id)` idempotente por `seed_key`.
+- [x] T018 [P] Crear `backend/app/schemas/category.py` con `CategoryRead` (`id`, `tipo`, `nombre`, `icono`, `color_rol`, `orden`, `seed_key`, `archived_at`, `product_count`) y `CategoryListResponse`.
+- [x] T019 Implementar `category_service.list_categories(db, family_id, tipo=None, include_archived=False)` en `backend/app/services/category_service.py`, con conteo de productos activos y orden por `orden`/`nombre`.
+- [x] T020 Crear `backend/app/api/v1/categories.py` con `GET /categories` (usa `require_active_membership`) y registrarlo en `backend/app/main.py` con `prefix="/api/v1"`, `tags=["finance"]`.
+- [x] T021 Crear `backend/alembic/versions/008_finance_catalog_movements.py`: enums, tablas en orden `categories`, `products`, `movements`, `monthly_closes`, `notifications`, `push_tokens`, índices/constraints, y seed idempotente (`INSERT ... ON CONFLICT DO NOTHING` sobre `(family_id, seed_key)`) para todas las familias activas; `downgrade` elimina tablas en orden inverso.
+- [x] T022 Sembrar categorías en `backend/app/services/family_service.create_family` dentro de la misma transacción que crea familia y membresía admin (usa `seed_family_categories` de T017).
+- [x] T023 [P] Crear `backend/tests/test_period.py`: `period_of`/`current_period`/`grace_end`/`is_editable`/`can_close` en límites (día 7 editable, día 8 no, mes anterior sin cierre, mes cerrado).
+- [x] T024 [P] Crear `backend/tests/test_categories.py` (parte seed/listado): familia nueva recibe 11+6 categorías; la migración no duplica (`seed_key`); `GET /categories` filtra por `tipo` y excluye archivadas; aislamiento por familia.
+
+**Checkpoint**: base lista — las historias pueden comenzar.
+
+---
+
+## Phase 3: User Story 1 - Registrar un gasto o un ingreso en segundos (Priority: P1) 🎯 MVP
+
+**Goal**: alta rápida con pestañas Gastos/Ingresos, rejilla de categorías, calculadora encadenable,
+fecha `Hoy` con calendario, producto opcional y aviso de duplicado.
+
+**Independent Test**: abrir Movimientos → **+** → Gastos → categoría → `2500 + 1300 + 800` → `✓`;
+el movimiento aparece en el historial y los totales del día cambian.
+
+### Tests for User Story 1
+
+- [x] T025 [P] [US1] `backend/tests/test_movements.py`: alta válida, monto `0`/negativo, más de 2 decimales, fecha futura, producto en ingreso, producto de otra categoría, idempotencia por `client_id` (segundo POST devuelve `200`) y `409 duplicate_movement`.
+- [x] T026 [P] [US1] `frontend-web/__tests__/amount-keypad.test.tsx` + `frontend-web/__tests__/money.test.ts`: encadenado `+`/`-`, estado `=`/`✓`, resultado ≤ 0 bloqueado, formato de 2 decimales con moneda de familia.
+- [x] T027 [P] [US1] `frontend-mobile/__tests__/amount-keypad.test.tsx` + `frontend-mobile/__tests__/money.test.ts`: misma lógica de calculadora y formato.
+
+### Backend for User Story 1
+
+- [x] T028 [P] [US1] Crear `backend/app/schemas/movement.py` con `MovementCreate`: `tipo` Enum `expense|income`, `monto` `condecimal(max_digits=12, decimal_places=2, gt=0)`, `category_id` UUID, `product_id` UUID|None, `fecha` date, `nota` String(280)|None, `client_id` UUID|None, `allow_duplicate` bool = False; validador de `fecha <= hoy` (en `APP_TIMEZONE`) y de producto solo en gastos.
+- [x] T029 [US1] Implementar `movement_service.create_movement` en `backend/app/services/movement_service.py`: verifica `is_editable` (`409 period_closed`), categoría activa y del mismo `tipo` (`409 category_not_available`), producto perteneciente a la categoría y solo gastos, autor desde el JWT, idempotencia por `client_id` y detección de duplicado (familia+fecha+monto+categoría activa) → `409 duplicate_movement` salvo `allow_duplicate`.
+- [x] T030 [US1] Añadir `POST /movements` a `backend/app/api/v1/movements.py` y registrar el router en `backend/app/main.py`; respuesta `201` (o `200` si `client_id` repetido).
+- [x] T031 [US1] Añadir `MovementRead` (con `category`, `product`, `author`, `created_at`, `updated_at`, `deleted_at`) a `backend/app/schemas/movement.py` y usarlo en las respuestas.
+
+### Web for User Story 1
+
+- [x] T032 [P] [US1] Añadir tipos finance (`Movement`, `MovementType`, `Category`, `Product`) a `frontend-web/lib/types.ts`.
+- [x] T033 [P] [US1] Añadir a `frontend-web/lib/api.ts` los métodos `listCategories`, `createMovement` y `getMovement` usando el manejo de errores existente (`ApiError`).
+- [x] T034 [P] [US1] Crear `frontend-web/lib/finance/money.ts` (parseo/validación de 2 decimales y formateo con `Intl.NumberFormat` + locale + moneda de familia).
+- [x] T035 [P] [US1] Crear `frontend-web/lib/finance/categories.ts` que mapea las claves del catálogo (`shared/finance/category-catalog.json`) a iconos `lucide-react` y a roles de color de `tokens.json`.
+- [x] T036 [P] [US1] Crear `frontend-web/components/finance/CategoryGrid.tsx`: rejilla de categorías con icono y nombre, estado seleccionado expuesto (`aria-selected`/`aria-pressed`, no solo color), touch ≥ 44, navegable por teclado.
+- [x] T037 [P] [US1] Crear `frontend-web/components/finance/AmountKeypad.tsx`: dígitos, `+`, `-`, botón que muestra `=` con operación pendiente y `✓` sin ella, encadenable, operable por teclado, `role`/live region para el monto.
+- [x] T038 [US1] Crear `frontend-web/components/finance/MovementForm.tsx`: pestañas **Gastos**/**Ingresos** (estado de pestaña expuesto), `CategoryGrid`, `AmountKeypad`, botón de fecha `Hoy` con calendario (bloquea futuro), `ProductField` opcional solo en gastos, nota, acción primaria Guardar, confirmación local junto al control, aviso no bloqueante de duplicado y los 8 estados de la matriz.
+- [x] T039 [US1] Crear `frontend-web/app/(app)/movements/new/page.tsx` que usa `useAuthGuard`, `MovementForm` y navega al historial tras guardar.
+- [x] T040 [P] [US1] `frontend-web/__tests__/finance-flow.test.tsx`: flujo de alta con RTL + `jest-axe` sin violaciones (pestañas, rejilla, teclado, guardado).
+
+### Mobile for User Story 1
+
+- [x] T041 [P] [US1] Añadir tipos finance a `frontend-mobile/lib/types.ts`.
+- [x] T042 [P] [US1] Añadir a `frontend-mobile/lib/api.ts` los métodos `listCategories`, `createMovement` y `getMovement`.
+- [x] T043 [P] [US1] Crear `frontend-mobile/lib/finance/money.ts` (mismo contrato que web).
+- [x] T044 [P] [US1] Crear `frontend-mobile/lib/finance/categories.ts` (iconos `lucide-react-native` y roles de color).
+- [x] T045 [P] [US1] Crear `frontend-mobile/components/finance/CategoryGrid.tsx` (equivalente con accesibilidad y touch ≥ 44).
+- [x] T046 [P] [US1] Crear `frontend-mobile/components/finance/AmountKeypad.tsx` (teclado propio, no `TextInput` numérico, para controlar `+`/`-`/`=`/`✓`).
+- [x] T047 [US1] Crear `frontend-mobile/components/finance/MovementForm.tsx` con la misma estructura y estados que web.
+- [x] T048 [US1] Crear `frontend-mobile/app/(app)/movements/new.tsx` con `useAuthGuard` móvil y navegación tras guardar.
+- [x] T049 [P] [US1] `frontend-mobile/__tests__/finance-flow.test.tsx`: alta, tabulación, teclado y confirmación.
+
+**Checkpoint**: US1 funcional y probable de forma independiente (MVP).
+
+---
+
+## Phase 4: User Story 2 - Consultar el historial del mes con totales (Priority: P2)
+
+**Goal**: mes completo agrupado por día con subtotales, totales ingresos/gastos/balance, filtros por
+categoría/producto/autor, búsqueda por texto y visibilidad por rol.
+
+**Independent Test**: con movimientos registrados, ver totales del mes, agrupado por día, filtro por
+categoría y búsqueda; miembro ve lo propio + consolidado aparte, admin ve toda la familia.
+
+### Tests for User Story 2
+
+- [x] T050 [P] [US2] `backend/tests/test_movement_visibility.py`: miembro solo ve los propios + `family_totals`; admin ve todos y filtra por `author_user_id`; `scope` correcto; totales = suma de movimientos (SC-007).
+- [x] T051 [P] [US2] `frontend-web/__tests__/movement-list.test.tsx`: agrupado por día con subtotal, filtros, búsqueda, estado vacío y `jest-axe`.
+
+### Backend for User Story 2
+
+- [x] T052 [P] [US2] Añadir a `backend/app/schemas/movement.py` los esquemas de listado/summary (`MovementListResponse` con `days[]`, `totals`, `family_totals`, `scope`, `editable`, paginación; `MovementSummaryResponse` con `by_category` y `last_movement`).
+- [x] T053 [US2] Implementar `movement_service.list_movements` en `backend/app/services/movement_service.py`: filtro por `period`, `category_id`, `product_id`, `author_user_id` (solo admin), `q` (nota/producto), paginación; agrupa por día con subtotales; calcula `totals`/`family_totals` con `SUM` SQL sobre `NUMERIC` excluyendo `deleted_at`.
+- [x] T054 [US2] Implementar `movement_service.get_movement` (detalle con permiso de autor o admin → `403 forbidden_movement`) y `movement_service.summary` (`by_category`, `last_movement`, `scope` por rol).
+- [x] T055 [US2] Añadir `GET /movements`, `GET /movements/summary` y `GET /movements/{movement_id}` a `backend/app/api/v1/movements.py`.
+
+### Web for User Story 2
+
+- [x] T056 [US2] Añadir la entrada **Movimientos** a `frontend-web/components/navigation/nav-items.ts` (href `/movements`, `labelKey: "finance.nav.movements"`, icono Lucide `Wallet`, `match` por `startsWith`).
+- [x] T057 [P] [US2] Añadir a `frontend-web/lib/api.ts` `listMovements` y `getMovementSummary` (depende de T033).
+- [x] T058 [P] [US2] Crear `frontend-web/components/finance/MonthTotals.tsx`: totales ingresos/gastos/balance con live region (`role="status"`) y desglose consolidado de familia aparte para miembros.
+- [x] T059 [P] [US2] Crear `frontend-web/components/finance/MovementList.tsx`: agrupado por día con subtotal, filas con categoría/icono, producto, nota, autor y marca de pendiente.
+- [x] T060 [US2] Crear `frontend-web/app/(app)/movements/page.tsx`: `MonthTotals`, `MovementList`, filtro por categoría y producto, búsqueda, selector de autor (admin), estados vacío/carga/error con reintento y paginación.
+
+### Mobile for User Story 2
+
+- [x] T061 [US2] Añadir la pestaña **Movimientos** a `frontend-mobile/components/navigation/BottomTabs.tsx` (y `frontend-mobile/lib/navigation.ts`) y crear `frontend-mobile/app/(app)/(tabs)/movements.tsx` con el historial equivalente.
+- [x] T062 [P] [US2] Añadir a `frontend-mobile/lib/api.ts` `listMovements` y `getMovementSummary` (depende de T042).
+- [x] T063 [P] [US2] Crear `frontend-mobile/components/finance/MonthTotals.tsx` y `frontend-mobile/components/finance/MovementList.tsx` (equivalentes móviles).
+- [x] T064 [P] [US2] `frontend-mobile/__tests__/movement-list.test.tsx`: agrupado, filtros y estados.
+
+**Checkpoint**: US1 + US2 funcionales de forma independiente.
+
+---
+
+## Phase 5: User Story 3 - Corregir, eliminar y cerrar el mes (Priority: P3)
+
+**Goal**: editar/eliminar (con papelera y deshacer), ventana de gracia de 7 días, cierre de mes del
+admin y solo lectura fuera de la ventana.
+
+**Independent Test**: editar y eliminar del mes corriente; deshacer un borrado; comprobar solo
+lectura fuera de la ventana; admin cierra el mes y desaparecen banner/push.
+
+### Tests for User Story 3
+
+- [x] T065 [P] [US3] `backend/tests/test_month_close.py`: ventana día 7 editable / día 8 no; edición y borrado rechazados fuera de ventana; `restore` permitido solo si editable; cierre manual idempotente; `can_close` solo admin y mes anterior; escritura directa a mes cerrado → `409 period_closed`.
+- [x] T066 [P] [US3] `frontend-web/__tests__/movement-edit.test.tsx`: edición, borrado con deshacer, modo solo lectura y confirmación que nombra el mes.
+
+### Backend for User Story 3
+
+- [x] T067 [P] [US3] Crear `backend/app/schemas/month.py` con `MonthStatusRead` (`period`, `editable`, `closed`, `grace_ends_on`, `can_close`) y `MonthListResponse`.
+- [x] T068 [US3] Implementar `month_service` en `backend/app/services/month_service.py`: listar estados por rango, `close_month` (admin, mes anterior, dentro de gracia, idempotente) y `ensure_editable` reutilizable.
+- [x] T069 [US3] Implementar `movement_service.update_movement`, `delete_movement` y `restore_movement` en `backend/app/services/movement_service.py`: permisos (autor o admin), validación de período origen y destino, revalidación de categoría/producto, papelera con `restored` solo si el período sigue editable.
+- [x] T070 [US3] Añadir `PATCH /movements/{movement_id}`, `DELETE /movements/{movement_id}`, `POST /movements/{movement_id}/restore`, `GET /months` y `POST /months/{period}/close` a `backend/app/api/v1/movements.py` (o nuevo `backend/app/api/v1/months.py` registrado en `main.py`).
+
+### Web for User Story 3
+
+- [x] T071 [US3] Crear `frontend-web/app/(app)/movements/[id]/page.tsx`: edición con las mismas reglas del alta, eliminación con aviso de deshacer, solo lectura con aviso claro si el período no es editable y edición de movimientos ajenos solo para admin.
+- [x] T072 [P] [US3] Crear `frontend-web/components/finance/MonthCloseBanner.tsx`: visible solo para admin durante la gracia; acción **Cierre de mes** con confirmación que nombra el mes/familia; desaparece tras cerrar.
+- [x] T073 [P] [US3] Añadir a `frontend-web/lib/api.ts` `updateMovement`, `deleteMovement`, `restoreMovement`, `listMonths` y `closeMonth`.
+
+### Mobile for User Story 3
+
+- [ ] T074 [US3] Crear `frontend-mobile/app/(app)/movements/[id].tsx` (edición, borrado con deshacer, solo lectura).
+- [ ] T075 [P] [US3] Crear `frontend-mobile/components/finance/MonthCloseBanner.tsx` y añadir los métodos de mes a `frontend-mobile/lib/api.ts`.
+- [ ] T076 [P] [US3] `frontend-mobile/__tests__/movement-edit.test.tsx`.
+
+**Checkpoint**: US1–US3 funcionales de forma independiente.
+
+---
+
+## Phase 6: User Story 4 - Gestionar categorías y productos (Priority: P4)
+
+**Goal**: admin crea/renombra/archiva categorías; cualquier integrante crea productos al vuelo con
+anti-duplicados; el catálogo es familiar y compartido.
+
+**Independent Test**: admin crea, renombra y archiva una categoría; la semilla existe en familia nueva;
+un integrante crea un producto con sugerencia anti-duplicados y filtra por él.
+
+### Tests for User Story 4
+
+- [x] T077 [P] [US4] `backend/tests/test_products.py`: normalización `NFKD` sin acentos, unicidad por categoría, `200` vs `201`, rechazo en categoría de ingreso (`422 category_not_expense`) y `409 category_archived`.
+- [x] T078 [P] [US4] Ampliar `backend/tests/test_categories.py`: crear/renombrar/archivar; solo admin (`403 admin_only`); duplicado normalizado (`409 category_duplicate`); icono/color fuera del catálogo (`422`); archivar no altera movimientos históricos.
+- [x] T079 [P] [US4] `frontend-web/__tests__/category-manager.test.tsx`: crear/renombrar/archivar, aviso de solo admin y `jest-axe`.
+
+### Backend for User Story 4
+
+- [x] T080 [P] [US4] Añadir a `backend/app/schemas/category.py` `CategoryCreate`, `CategoryUpdate` y `ProductCreate`/`ProductRead`, con validación de `icono`/`color_rol` contra `shared/finance/category-catalog.json`.
+- [x] T081 [US4] Implementar en `backend/app/services/category_service.py` `create_category`, `update_category` y `archive_category` (solo admin, normalización de nombre, unicidad, `seed_key` nulo para creadas por el usuario, archivo idempotente).
+- [x] T082 [US4] Implementar en `backend/app/services/category_service.py` `list_products` y `create_product` (normalización `unicodedata.normalize("NFKD")` + sin diacríticos + espacios colapsados + minúsculas; devuelve existente `200` o crea `201`; rechaza categorías de ingreso).
+- [x] T083 [US4] Añadir `POST /categories`, `PATCH /categories/{category_id}`, `POST /categories/{category_id}/archive`, `GET /categories/{category_id}/products` y `POST /categories/{category_id}/products` a `backend/app/api/v1/categories.py`.
+
+### Web for User Story 4
+
+- [x] T084 [US4] Crear `frontend-web/components/finance/CategoryManager.tsx` (lista, crear, renombrar, archivar con confirmación que nombra la categoría, selector de icono/color del catálogo cerrado) y `frontend-web/app/(app)/movements/categories/page.tsx` con estado sin permiso explicado para miembros.
+- [x] T085 [P] [US4] Crear `frontend-web/components/finance/ProductField.tsx` con sugerencias anti-duplicados y alta al vuelo; integrarlo en `MovementForm`.
+- [x] T086 [P] [US4] Añadir a `frontend-web/lib/api.ts` los métodos de categorías y productos.
+
+### Mobile for User Story 4
+
+- [ ] T087 [US4] Crear `frontend-mobile/app/(app)/movements/categories.tsx` + `frontend-mobile/components/finance/CategoryManager.tsx` (solo admin).
+- [ ] T088 [P] [US4] Crear `frontend-mobile/components/finance/ProductField.tsx` e integrarlo en `MovementForm`; añadir métodos de categorías/productos a `frontend-mobile/lib/api.ts`.
+- [ ] T089 [P] [US4] `frontend-mobile/__tests__/category-manager.test.tsx`.
+
+**Checkpoint**: catálogo completo y de gestión independiente.
+
+---
+
+## Phase 7: User Story 5 - Ver el resumen financiero en Home (Priority: P5)
+
+**Goal**: Home muestra balance, desglose por categoría y último movimiento según rol, con acceso a
+Movimientos; se retira "Finanzas en camino" y el copy de entrada deja de anunciar finanzas futuras.
+
+**Independent Test**: abrir Home con movimientos y ver balance, desglose y último movimiento; admin ve
+desglose familiar, miembro el propio + consolidado; entrada Movimientos presente en web y móvil.
+
+### Tests for User Story 5
+
+- [x] T090 [P] [US5] `frontend-web/__tests__/home-summary.test.tsx`: desglose por rol, último movimiento, estado vacío y `jest-axe`.
+- [x] T091 [P] [US5] Actualizar `frontend-web/e2e/specs/brand.spec.ts` (y `locale.spec.ts` si aplica) para verificar que la bienvenida/login ya no anuncian las finanzas como futuras.
+
+### Implementation for User Story 5
+
+- [x] T092 [US5] Reemplazar la tarjeta "Finanzas en camino" en `frontend-web/app/(app)/page.tsx` por el resumen (`getMovementSummary`): balance, `by_category` y `last_movement`, con `scope` por rol y los 8 estados.
+- [x] T093 [US5] Reemplazar la tarjeta equivalente en `frontend-mobile/app/(app)/(tabs)/index.tsx` por el resumen, con paridad de contenido y estados.
+- [x] T094 [US5] Actualizar el copy de bienvenida y login en `shared/i18n/es.json` y `shared/i18n/en.json` (`app.description`, `auth.*`) para dejar de anunciar finanzas como futuras, y regenerar con `node scripts/generate-shared.mjs`.
+- [x] T095 [P] [US5] `frontend-mobile/__tests__/home-summary.test.tsx` (desglose por rol y estado vacío).
+
+**Checkpoint**: Home cierra la promesa y respeta roles.
+
+---
+
+## Phase 8: User Story 6 - Registrar sin conexión y sincronizar (Priority: P6)
+
+**Goal**: cola local de altas nuevas, sincronización automática al recuperar red y reasignación de
+huérfanos desde notificación.
+
+**Independent Test**: sin red, registrar movimientos; recuperar red y comprobar sincronización; con
+categoría archivada, aparece la notificación que lleva a reasignar.
+
+### Tests for User Story 6
+
+- [x] T096 [P] [US6] `backend/tests/test_offline_sync.py`: reintento con mismo `client_id` no duplica (`200`); `409 category_not_available` con `meta.client_id`; `409 period_closed`.
+- [x] T097 [P] [US6] `frontend-web/__tests__/offline-queue.test.ts` y `frontend-mobile/__tests__/offline-queue.test.ts`: encolado, reintento con backoff, idempotencia y estados `pending`/`orphan`.
+
+### Implementation for User Story 6
+
+- [x] T098 [US6] Crear `frontend-web/lib/finance/offline-queue.ts`: cola en `localStorage` (`kitho.finance.queue.v1`), `client_id` UUID, estados `pending`/`syncing`/`orphan`, backoff y sincronización con el evento `online` según `contracts/offline-sync.md`; aislada por `user_id`.
+- [x] T099 [US6] Integrar la cola en `MovementForm` (guardar offline) y en `MovementList`/`MonthTotals` (marca de pendiente) de web; crear notificación local de huérfano y bloqueo de edición/borrado sin red.
+- [ ] T100 [US6] Crear `frontend-mobile/lib/finance/offline-queue.ts` con `@react-native-async-storage/async-storage` y `expo-network` (mismo contrato).
+- [ ] T101 [US6] Integrar la cola en `frontend-mobile/components/finance/MovementForm.tsx`, `frontend-mobile/app/(app)/(tabs)/movements.tsx` y `frontend-mobile/app/(app)/movements/[id].tsx` (pendiente, huérfano, bloqueo sin red).
+
+**Checkpoint**: registro offline con paridad web/móvil.
+
+---
+
+## Phase 9: User Story 7 - Recibir avisos de cierre y de pendientes (Priority: P7)
+
+**Goal**: bandeja de notificaciones con badge (avisos de cierre + pendientes), banner y push solo a
+admins durante la gracia, y scheduler de recordatorios idempotente.
+
+**Independent Test**: durante los primeros 7 días, admin ve banner y recibe push; miembro no; la
+bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
+
+### Tests for User Story 7
+
+- [x] T102 [P] [US7] `backend/tests/test_notifications.py`: bandeja, marcar leída/read-all, badge; registro/borrado de push token; creación idempotente de `month_close` (unique por familia/usuario/tipo/period); solo admins reciben avisos.
+- [ ] T103 [P] [US7] `frontend-web/__tests__/notifications.test.tsx` y `frontend-mobile/__tests__/notifications.test.tsx`: bandeja, badge y apertura de huérfano hacia la edición.
+
+### Backend for User Story 7
+
+- [x] T104 [P] [US7] Crear `backend/app/schemas/notification.py` (`NotificationRead`, `NotificationListResponse` con `unread_count`, `PushTokenCreate`, `PushTokenRead`).
+- [x] T105 [US7] Implementar `notification_service` en `backend/app/services/notification_service.py`: listar, marcar leída/read-all, registrar/eliminar push token (reasignar token existente al usuario actual) y `create_month_close_notifications` idempotente solo para admins.
+- [x] T106 [US7] Crear `backend/app/api/v1/notifications.py` con `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`, `POST /notifications/push-tokens` y `DELETE /notifications/push-tokens/{token}`; registrar en `main.py`.
+- [x] T107 [US7] Crear `backend/app/jobs/__init__.py` y `backend/app/jobs/scheduler.py` con APScheduler: job diario a las 09:00 de `APP_TIMEZONE` que crea avisos de cierre el día 1 y el día 7 solo para admins (idempotente) y envía push con `EXPO_PUSH_URL` marcando `pushed_at`.
+
+### Web and Mobile for User Story 7
+
+- [x] T108 [US7] Crear `frontend-web/app/(app)/notifications/page.tsx`: bandeja que mezcla avisos del servidor y pendientes/huérfanos locales, badge de no leídas y enlace del huérfano a la edición; añadir el badge a la navegación.
+- [ ] T109 [US7] Crear `frontend-mobile/app/(app)/notifications.tsx` y `frontend-mobile/lib/finance/push.ts` (`expo-notifications`/`expo-device`: permiso, registro de token, apertura de la pantalla correspondiente).
+- [ ] T110 [P] [US7] Añadir a `frontend-web/lib/api.ts` y `frontend-mobile/lib/api.ts` los métodos de notificaciones y push tokens.
+
+**Checkpoint**: todas las historias funcionales de forma independiente.
+
+---
+
+## Phase 10: Polish & Cross-Cutting Concerns
+
+**Purpose**: métricas, accesibilidad, i18n, deriva de tokens y validación end-to-end.
+
+- [ ] T111 [P] Instrumentar las métricas de FR-051 sin PII (entrada/éxito/abandono del alta y sincronización offline): crear `frontend-web/lib/analytics.ts` y `frontend-mobile/lib/analytics.ts` con un emisor delgado y añadir los eventos finance a `specs/003-ux-audit/metrics.md`.
+- [ ] T112 [P] Verificar paridad i18n es/en sin claves sin traducir: ejecutar `node scripts/generate-shared.mjs` y `node scripts/check-shared.mjs`.
+- [ ] T113 [P] Barrido de accesibilidad: `jest-axe` en todas las pantallas nuevas de web y revisión de foco/teclado en el flujo principal; comprobar 375/768/1024/1440 px y texto grande.
+- [ ] T114 Ejecutar `node scripts/check-ui.mjs` y corregir cualquier valor visual fuera de tokens o icono/color no permitido.
+- [ ] T115 Ejecutar las suites completas: `docker compose exec backend pytest`; en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test`; resolver fallos.
+- [ ] T116 Validar los escenarios de `specs/004-registro-gastos-ingresos/quickstart.md` end-to-end (semilla, alta, historial, gracia/cierre, catálogo, Home, offline, notificaciones).
+- [x] T117 Actualizar `specs/003-ux-audit/decision-day-one.md` y `specs/003-ux-audit/audit.md` con el cambio de copy (finanzas ya no "en camino") y cerrar el hallazgo correspondiente.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (Phase 1)**: sin dependencias.
+- **Foundational (Phase 2)**: depende de Setup y **bloquea todas las historias**.
+- **Historias (Phase 3–9)**: dependen de Foundational; en paralelo si hay capacidad.
+- **Polish (Phase 10)**: depende de las historias que se quieran entregar.
+
+### User Story Dependencies
+
+- **US1 (P1)**: tras Foundational. No depende de otras historias. **MVP.**
+- **US2 (P2)**: tras Foundational. Usa lecturas de US1 pero es probable de forma independiente.
+- **US3 (P3)**: tras Foundational. Reutiliza `movement_service` de US1.
+- **US4 (P4)**: tras Foundational. Independiente; el listado de categorías quedó en Foundational.
+- **US5 (P5)**: tras Foundational y el endpoint `summary` de US2.
+- **US6 (P6)**: tras US1 (alta) y US4 (productos); la cola es ortogonal al resto.
+- **US7 (P7)**: tras US3 (cierre) y US6 (pendientes locales).
+
+### Within Each User Story
+
+- Tests antes de la implementación (deben fallar primero).
+- Schemas → services → endpoints → pantallas → integración.
+- Cerrar una historia antes de pasar a la siguiente prioridad (o paralelizar por persona).
+
+### Parallel Opportunities
+
+- Setup: T002, T003, T004, T005, T006 en paralelo.
+- Foundational: T009–T012, T017, T018, T023, T024 en paralelo.
+- Tras Foundational: una persona por historia (US1→US7) si hay capacidad.
+- Dentro de cada historia: los bloques `[P]` de web y móvil (tipos, api, money, categories, componentes) corren juntos, y web/móvil pueden hacerse en paralelo al compartir contrato.
+
+---
+
+## Parallel Example: User Story 1
+
+```bash
+# Backend (schemas + servicio)
+Task: "Crear backend/app/schemas/movement.py (MovementCreate/MovementRead)"
+Task: "Implementar movement_service.create_movement en backend/app/services/movement_service.py"
+
+# Web (paralelo, archivos distintos)
+Task: "frontend-web/lib/finance/money.ts"
+Task: "frontend-web/lib/finance/categories.ts"
+Task: "frontend-web/components/finance/CategoryGrid.tsx"
+Task: "frontend-web/components/finance/AmountKeypad.tsx"
+
+# Móvil (paralelo con web)
+Task: "frontend-mobile/components/finance/CategoryGrid.tsx"
+Task: "frontend-mobile/components/finance/AmountKeypad.tsx"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First (User Story 1)
+
+1. Completar Phase 1: Setup.
+2. Completar Phase 2: Foundational (**bloqueante**).
+3. Completar Phase 3: US1.
+4. **PARAR y VALIDAR** US1 con `quickstart.md` §2–§3 y `jest-axe`.
+5. Demo/despliegue si está listo.
+
+### Incremental Delivery
+
+1. Setup + Foundational → base lista.
+2. US1 → probar → demo (MVP).
+3. US2 → probar → demo (historial y totales).
+4. US3 → probar → demo (corrección y cierre).
+5. US4 → probar → demo (catálogo).
+6. US5 → probar → demo (Home real).
+7. US6 → probar → demo (offline).
+8. US7 → probar → demo (avisos).
+9. Polish → accesibilidad, i18n, métricas y quickstart.
+
+### Parallel Team Strategy
+
+1. El equipo completa Setup + Foundational.
+2. Con la base lista: una persona por historia (US1…US7) y web/móvil en paralelo compartiendo contrato.
+3. Integrar y validar por historia antes de avanzar.
+
+---
+
+## Notes
+
+- `[P]` = archivos distintos, sin dependencias pendientes.
+- Cada historia es completable y probable de forma independiente.
+- Verificar que los tests fallan antes de implementar.
+- DoD de UI en cada pantalla: 8 estados, copy es/en, cero valores fuera de tokens, foco/teclado/live regions, `jest-axe` y 375/768/1024/1440 px.
+- Sin jerga de modelo en la UI; permisos explicados, nunca ocultos sin explicación.
+- Commit tras cada tarea o grupo lógico.

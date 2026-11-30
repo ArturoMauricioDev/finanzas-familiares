@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import verify_token
 from app.db.session import SessionLocal
+from app.models.membership import Membership, StatusEnum
 from app.models.user import User, UserStatusEnum
 
 security = HTTPBearer(auto_error=False)
@@ -74,3 +75,28 @@ def get_current_user(
         )
 
     return payload
+
+
+def require_active_membership(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    membership = (
+        db.query(Membership)
+        .filter(
+            Membership.user_id == current_user["user_id"],
+            Membership.estado == StatusEnum.activo,
+        )
+        .first()
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User does not belong to a family",
+        )
+    return {
+        "user_id": current_user["user_id"],
+        "family_id": membership.family_id,
+        "role": membership.role,
+        "membership": membership,
+    }

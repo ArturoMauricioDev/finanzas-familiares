@@ -80,6 +80,13 @@ identidad, familia e invitaciones. La bienvenida no puede prometer lo que no exi
 - Cuando exista la spec 004, la bienvenida y el login se actualizan en el mismo cambio que activa
   los datos financieros, no antes.
 
+> **Actualizado 2026-11-30 (spec 004)**: la condición se cumplió. La bienvenida, el login y
+> `app.description` ya no anuncian las finanzas como futuras: el punto de valor dice
+> «Registra gastos e ingresos y consulta el mes en un solo lugar» y el subtítulo
+> «El lugar de tu familia para organizarse y registrar sus gastos e ingresos». Home reemplaza la
+> tarjeta «Finanzas en camino» por el resumen real del mes. D1 queda superada en su redacción,
+> no en su principio: solo se promete lo que existe.
+
 ---
 
 ## D2 · Rol familiar y parentesco ✅ DECIDIDA (rol declarado al invitar)

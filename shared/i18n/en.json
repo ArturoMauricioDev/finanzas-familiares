@@ -4,7 +4,7 @@
     "tagline": "Your family, in order",
     "webTitle": "Kitho: your family, in order",
     "mobileTitle": "Kitho Family",
-    "description": "Kitho helps your family get organized in one place. Finances and budgets are on the way.",
+    "description": "Kitho helps your family get organized and keep the numbers clear in one place.",
     "loading": "Loading..."
   },
   "nav": {
@@ -12,7 +12,8 @@
     "home": "Home",
     "members": "Family",
     "profile": "Profile",
-    "settings": "Settings"
+    "settings": "Settings",
+    "notifications": "Notifications"
   },
   "common": {
     "save": "Save",
@@ -66,12 +67,12 @@
   "welcome": {
     "pointFamily": "Create your family or join with a code",
     "pointRoles": "Everyone joins with their role and permissions",
-    "pointFinance": "Finances and budgets, on the way",
+    "pointFinance": "Record income and expenses and review the month in one place",
     "trust": "You sign in with Google. We never post anything on your behalf."
   },
   "auth": {
     "title": "Kitho",
-    "subtitle": "Your family's place to get organized. Finances and budgets, on the way.",
+    "subtitle": "Your family's place to get organized and record income and expenses.",
     "missingConfigWeb": "NEXT_PUBLIC_GOOGLE_CLIENT_ID is required to sign in.",
     "missingConfigMobile": "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is required.",
     "googleFailed": "Google sign-in failed.",
@@ -307,8 +308,6 @@
     "membersCta": "View family",
     "settingsCta": "Open settings",
     "profileCta": "Edit profile",
-    "financeSoonTitle": "Finances coming soon",
-    "financeSoonBody": "Budget charts will be enabled in a future release. For now, manage your group here.",
     "familyHeading": "Your family",
     "currencyLabel": "Currency",
     "membersCount": "Members: {count}",
@@ -382,7 +381,192 @@
       "familyConflict": "The group could not be created due to a conflict. Try again.",
       "invitationConflict": "Joining could not be completed due to a conflict. Try again.",
       "missingWebApiUrl": "NEXT_PUBLIC_API_URL is required to connect to the server.",
-      "missingMobileApiUrl": "EXPO_PUBLIC_API_URL is required to connect to the server."
+      "missingMobileApiUrl": "EXPO_PUBLIC_API_URL is required to connect to the server.",
+      "adminOnly": "Only a family administrator can do this.",
+      "forbiddenMovement": "Only the author or an administrator can modify it.",
+      "authorFilterForbidden": "Only an administrator can filter by member.",
+      "categoryDuplicate": "A category with that name already exists.",
+      "categoryArchived": "The category is archived.",
+      "categoryNotExpense": "Income has no products.",
+      "categoryNotFound": "The category does not exist.",
+      "categoryNotAvailable": "The category is no longer available.",
+      "productNotAvailable": "The product does not belong to the category.",
+      "duplicateMovement": "A movement with the same day, amount and category already exists.",
+      "movementNotFound": "The movement does not exist.",
+      "periodInvalid": "The month is invalid.",
+      "periodClosed": "The month is already closed.",
+      "periodNotClosable": "This month cannot be closed.",
+      "notDeleted": "The movement is not deleted.",
+      "notificationNotFound": "The notification does not exist."
+    }
+  },
+  "finance": {
+    "nav": {
+      "movements": "Movements"
+    },
+    "tabs": {
+      "label": "Movement type",
+      "expense": "Expenses",
+      "income": "Income"
+    },
+    "new": {
+      "title": "New movement",
+      "subtitle": "Record an expense or income in seconds.",
+      "chooseCategory": "Choose a category",
+      "amount": "Amount",
+      "date": "Date",
+      "today": "Today",
+      "chooseDate": "Choose any past day; the future is blocked.",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "product": "Product (optional)",
+      "productPlaceholder": "e.g. Whole milk",
+      "note": "Description (optional)",
+      "notePlaceholder": "e.g. Weekly shop",
+      "save": "Save movement",
+      "saved": "Movement saved.",
+      "calculator": {
+        "label": "Amount calculator",
+        "equals": "Calculate",
+        "confirm": "Confirm amount",
+        "clear": "Clear"
+      },
+      "duplicate": {
+        "title": "Possible duplicate",
+        "body": "A movement with the same day, amount and category already exists.",
+        "continue": "Save anyway",
+        "cancel": "Review"
+      },
+      "validation": {
+        "positive": "The amount must be greater than zero.",
+        "future": "You cannot record future dates.",
+        "category": "Choose a category."
+      },
+      "productSuggestions": "Products you already use",
+      "productReuse": "Already in this category; it will be reused."
+    },
+    "history": {
+      "title": "Movements",
+      "subtitle": "Your month, day by day.",
+      "income": "Income",
+      "expense": "Expenses",
+      "balance": "Balance",
+      "familyTotals": "Family total",
+      "ownTotals": "Your total",
+      "filterCategory": "Category",
+      "filterProduct": "Product",
+      "filterAuthor": "Member",
+      "allCategories": "All",
+      "allProducts": "All",
+      "allAuthors": "Whole family",
+      "search": "Search by description or product",
+      "emptyTitle": "No movements this month yet",
+      "emptyBody": "Record your first expense or income to see it here.",
+      "emptyAction": "Record movement",
+      "dayTotal": "Day subtotal",
+      "pending": "Pending sync",
+      "loadMore": "Load more"
+    },
+    "edit": {
+      "title": "Edit movement",
+      "delete": "Delete movement",
+      "deleted": "Movement deleted.",
+      "undo": "Undo",
+      "restore": "Restore",
+      "readOnlyTitle": "This month is closed",
+      "readOnlyBody": "You can only view the movements of this month.",
+      "confirmDelete": "Delete this movement? You can undo it for a few seconds.",
+      "forbidden": "Only the author or an administrator can edit it."
+    },
+    "categories": {
+      "title": "Categories",
+      "subtitle": "The catalog the whole family uses.",
+      "expense": "Expenses",
+      "income": "Income",
+      "empty": "No categories yet.",
+      "create": "New category",
+      "rename": "Rename",
+      "archive": "Archive",
+      "archived": "Archived",
+      "archiveConfirm": "Archive \"{name}\"? It will no longer be offered for new records.",
+      "adminOnly": "Only a family administrator can manage the catalog.",
+      "name": "Name",
+      "icon": "Icon",
+      "color": "Color",
+      "save": "Save category",
+      "created": "Category created.",
+      "updated": "Category updated.",
+      "seedBadge": "Default",
+      "products": "Products",
+      "icons": {
+        "home": "House",
+        "utensils": "Food",
+        "car": "Car",
+        "heart-pulse": "Health",
+        "book-open": "Book",
+        "gamepad-2": "Game",
+        "zap": "Bolt",
+        "shopping-bag": "Bag",
+        "repeat": "Repeat",
+        "paw-print": "Paw",
+        "briefcase": "Briefcase",
+        "sparkles": "Sparkles",
+        "tag": "Tag",
+        "rotate-ccw": "Return",
+        "gift": "Gift",
+        "more-horizontal": "More"
+      },
+      "colors": {
+        "primary": "Primary",
+        "secondary": "Secondary",
+        "tertiary": "Tertiary",
+        "error": "Alert",
+        "success": "Success",
+        "warning": "Warning"
+      }
+    },
+    "months": {
+      "close": "Close month",
+      "closeTitle": "Close {period}",
+      "closeBody": "The month will become read-only for the whole family. This action cannot be undone.",
+      "closeConfirm": "Close month",
+      "closed": "Month closed.",
+      "bannerTitle": "Close {period}",
+      "bannerBody": "You have until {date} to correct movements from the previous month.",
+      "adminOnly": "Only an administrator can close the month.",
+      "closedBadge": "Month closed"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "empty": "You have no notifications.",
+      "markAll": "Mark all as read",
+      "unread": "{count} unread",
+      "monthClose": "Month close pending",
+      "orphan": "Movement pending a category",
+      "pending": "Movement pending sync",
+      "open": "View movement"
+    },
+    "offline": {
+      "savedLocally": "Saved on this device. It will sync when the connection returns.",
+      "pending": "Pending sync",
+      "editBlocked": "You need a connection to edit or delete.",
+      "syncRunning": "Syncing movements…",
+      "syncDone": "Movements synced.",
+      "orphanTitle": "A category is missing",
+      "orphanBody": "The category of a pending movement is no longer available. Choose another to complete it.",
+      "periodClosed": "This movement month is closed. Adjust the date or the category.",
+      "discard": "Discard"
+    },
+    "home": {
+      "summaryTitle": "Month summary",
+      "balance": "Balance",
+      "income": "Income",
+      "expense": "Expenses",
+      "byCategory": "By category",
+      "lastMovement": "Last movement",
+      "seeAll": "View movements",
+      "empty": "No movements this month yet.",
+      "familyTotals": "Family total"
     }
   }
 }

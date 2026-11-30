@@ -49,6 +49,11 @@ def create_family(db: Session, user_id, request):
             estado=StatusEnum.activo,
         )
         db.add(membership)
+        db.flush()
+
+        from app.services.category_seed import seed_family_categories
+
+        seed_family_categories(db, family.id)
         db.commit()
         db.refresh(family)
         db.refresh(membership)

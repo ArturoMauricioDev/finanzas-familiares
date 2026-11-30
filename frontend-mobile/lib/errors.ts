@@ -23,13 +23,15 @@ export class ApiError extends Error {
   status: number;
   messageKey: string | null;
   fallbackDetail: string;
+  code?: string;
 
-  constructor(status: number, messageKey?: string | null, fallbackDetail?: string);
+  constructor(status: number, messageKey?: string | null, fallbackDetail?: string, code?: string);
   constructor(message: string, status: number);
   constructor(
     first: number | string,
     second?: number | string | null,
     third?: string,
+    fourth?: string,
   ) {
     if (typeof first === "number") {
       const status = first;
@@ -40,6 +42,7 @@ export class ApiError extends Error {
       this.status = status;
       this.messageKey = messageKey;
       this.fallbackDetail = fallbackDetail;
+      this.code = fourth;
       return;
     }
 

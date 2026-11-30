@@ -4,11 +4,17 @@ import path from "node:path";
 import { tabItems } from "../lib/navigation";
 
 describe("mobile navigation", () => {
-  it("defines three bottom tabs without settings", () => {
-    expect(tabItems.map((item) => item.href)).toEqual(["/", "/family/members", "/profile"]);
+  it("defines the bottom tabs without settings", () => {
+    expect(tabItems.map((item) => item.href)).toEqual([
+      "/",
+      "/movements",
+      "/family/members",
+      "/profile",
+    ]);
     expect(tabItems.some((item) => item.href === "/settings")).toBe(false);
     expect(tabItems.map((item) => item.labelKey)).toEqual([
       "nav.home",
+      "finance.nav.movements",
       "nav.members",
       "nav.profile",
     ]);

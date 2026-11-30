@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth, families, invitations, users
+from app.api.v1 import auth, categories, families, invitations, months, movements, notifications, users
 from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 
@@ -25,6 +25,10 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
 app.include_router(families.router, prefix="/api/v1/families", tags=["families"])
 app.include_router(invitations.router, prefix="/api/v1", tags=["invitations"])
+app.include_router(categories.router, prefix="/api/v1/categories", tags=["finance"])
+app.include_router(movements.router, prefix="/api/v1/movements", tags=["finance"])
+app.include_router(months.router, prefix="/api/v1/months", tags=["finance"])
+app.include_router(notifications.router, prefix="/api/v1/notifications", tags=["finance"])
 
 
 @app.get("/health")

@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { axe } from "jest-axe";
+
+import MovementDetailPage from "../app/(app)/movements/[id]/page";
+import { MonthCloseBanner } from "../components/finance/MonthCloseBanner";
+import { api } from "../lib/api";
+
+jest.mock("next/navigation", () => ({
+  useParams: () => ({ id: "mov-1" }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+}));
+
+jest.mock("../hooks/useAuthGuard", () => ({
+  useAuthGuard: () => ({
+    session: { user: { id: "user-1", role: "admin", nombre_visualizacion: "Ana" } },
+    ready: true,
+  }),
+}));
+
+jest.mock("../lib/api", () => {
+  class MockApiError extends Error {
+    status: number;
+    messageKey: string | null;
+
+    constructor(first: number | string, second?: number | string | null) {
+      super(typeof first === "string" ? first : String(second ?? ""));
+      this.status = typeof first === "number" ? first : 0;
+      this.messageKey = typeof second === "string" ? second : null;
+    }
+  }
+  return {
+    ApiError: MockApiError,
+    api: {
+      getMovement: jest.fn(),
+      getFamily: jest.fn(),
+      listMonths: jest.fn(),
+      listCategories: jest.fn(),
+      listProducts: jest.fn(),
+      createProduct: jest.fn(),
+      createMovement: jest.fn(),
+      updateMovement: jest.fn(),
+      deleteMovement: jest.fn(),
+      restoreMovement: jest.fn(),
+      closeMonth: jest.fn(),
+    },
+  };
+});
+
+const mockedApi = api as unknown as Record<string, jest.Mock>;
+
+const movement = {
+  id: "mov-1",
+  tipo: "expense",
+  monto: "250.00",
+  category: { id: "cat-food", nombre: "Alimentación", icono: "utensils" },
+  product: null,
+  fecha: "2026-11-20",
+  nota: "Compra semanal",
+  author: { user_id: "user-1", nombre_visualizacion: "Ana" },
+  client_id: null,
+  created_at: "2026-11-20T10:00:00Z",
+  updated_at: "2026-11-20T10:00:00Z",
+  deleted_at: null,
+};
+
+const family = {
+  family: {
+    id: "fam-1",
+    nombre: "Familia",
+    moneda_local: "MXN",
+    creado_por: "user-1",
+    codigo_invitacion: null,
+  },
+  members: [],
+  member_count: 1,
+};
+
+const categories = {
+  items: [
+    {
+      id: "cat-food",
+      tipo: "expense",
+      nombre: "Alimentación",
+      icono: "utensils",
+      color_rol: "primary",
+      orden: 0,
+      seed_key: "food",
+      archived_at: null,
+      product_count: 0,
+    },
+  ],
+};
+
+function monthStatus(period: string, editable: boolean) {
+  return {
+    period,
+    editable,
+    closed: !editable,
+    grace_ends_on: "2026-11-08",
+    can_close: editable,
+  };
+}
+
+describe("web movement edit", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mockedApi.getMovement.mockResolvedValue(movement);
+    mockedApi.getFamily.mockResolvedValue(family);
+    mockedApi.listCategories.mockResolvedValue(categories);
+    mockedApi.listProducts.mockResolvedValue({ items: [] });
+    mockedApi.listMonths.mockResolvedValue({
+      items: [monthStatus("2026-11", true), monthStatus("2026-10", false)],
+    });
+  });
+
+  it("edits and deletes with an undo, naming the movement in the confirmation", async () => {
+    mockedApi.deleteMovement.mockResolvedValue(undefined);
+    mockedApi.restoreMovement.mockResolvedValue(movement);
+
+    const { container } = render(<MovementDetailPage />);
+
+    await screen.findByRole("button", { name: "Guardar movimiento" });
+    expect(screen.getByText("250.00")).toBeInTheDocument();
+
+    const accessibility = await axe(container);
+    expect(accessibility.violations).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar movimiento" }));
+    expect(screen.getByText(/Eliminar movimiento: Alimentación/)).toBeInTheDocument();
+
+    const confirmButtons = screen.getAllByRole("button", { name: "Eliminar movimiento" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+
+    await waitFor(() => expect(mockedApi.deleteMovement).toHaveBeenCalledWith("mov-1"));
+    await screen.findByText("Movimiento eliminado.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+    await waitFor(() => expect(mockedApi.restoreMovement).toHaveBeenCalledWith("mov-1"));
+  });
+
+  it("shows a clear read-only notice when the period is not editable", async () => {
+    mockedApi.listMonths.mockResolvedValue({
+      items: [monthStatus("2026-11", false)],
+    });
+
+    render(<MovementDetailPage />);
+
+    await screen.findByText("Este mes está cerrado");
+    expect(screen.getByText("Solo puedes consultar los movimientos de este mes.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eliminar movimiento" })).not.toBeInTheDocument();
+  });
+});
+
+describe("web month close banner", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it("closes the grace month after a confirmation that names it", async () => {
+    mockedApi.listMonths.mockResolvedValue({
+      items: [monthStatus("2026-11", true), monthStatus("2026-10", true)],
+    });
+    mockedApi.closeMonth.mockResolvedValue(monthStatus("2026-10", false));
+
+    const onClosed = jest.fn();
+    render(<MonthCloseBanner isAdmin onClosed={onClosed} />);
+
+    fireEvent.click(await screen.findByTestId("month-close-open"));
+
+    expect(screen.getByText(/Cerrar octubre de 2026/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar mes" }));
+
+    await waitFor(() => expect(mockedApi.closeMonth).toHaveBeenCalledWith("2026-10"));
+    await waitFor(() => expect(onClosed).toHaveBeenCalledWith("2026-10"));
+  });
+
+  it("stays hidden for members", () => {
+    render(<MonthCloseBanner isAdmin={false} />);
+    expect(screen.queryByTestId("month-close-open")).not.toBeInTheDocument();
+    expect(mockedApi.listMonths).not.toHaveBeenCalled();
+  });
+});

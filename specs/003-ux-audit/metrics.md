@@ -29,6 +29,11 @@ vigilancia.
 | `error_shown` | banner visible | `error_key`, `screen` | Calidad de errores |
 | `error_retry` | clic reintentar | `error_key`, `success` | Recuperación |
 | `settings_change` | tema/idioma | `setting`, `value` | Uso de preferencias |
+| `movement_entry_start` | abrir el alta de movimiento | `platform`, `tipo` | Intención de registrar |
+| `movement_entry_success` | movimiento guardado | `platform`, `tipo`, `used_product`, `used_calculator` | Conversión del alta |
+| `movement_entry_abandon` | salir del alta sin guardar | `platform`, `has_amount` | Dónde se pierde el alta |
+| `offline_sync_success` | cola offline vaciada | `platform`, `count` | Salud del modo offline |
+| `offline_sync_orphan` | movimiento que necesita recategorizar | `platform`, `count` | Calidad del catálogo |
 
 **Nunca**: `email`, `user_id` crudo, `family_id` crudo, `invitation_code`, montos, categorías.
 

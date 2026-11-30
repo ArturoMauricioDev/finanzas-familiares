@@ -1,0 +1,144 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { axe } from "jest-axe";
+
+import { MovementForm } from "../components/finance/MovementForm";
+import { api, ApiError } from "../lib/api";
+
+jest.mock("../lib/api", () => {
+  class MockApiError extends Error {
+    status: number;
+    messageKey: string | null;
+    fallbackDetail: string;
+
+    constructor(first: number | string, second?: number | string | null, third?: string) {
+      if (typeof first === "number") {
+        super(third || "error");
+        this.status = first;
+        this.messageKey = typeof second === "string" ? second : null;
+        this.fallbackDetail = third ?? "";
+      } else {
+        super(first);
+        this.status = typeof second === "number" ? second : 0;
+        this.messageKey = null;
+        this.fallbackDetail = first;
+      }
+    }
+  }
+
+  return {
+    ApiError: MockApiError,
+    api: {
+      listCategories: jest.fn(),
+      createMovement: jest.fn(),
+      createProduct: jest.fn(),
+      updateMovement: jest.fn(),
+    },
+  };
+});
+
+const mockedApi = api as unknown as {
+  listCategories: jest.Mock;
+  createMovement: jest.Mock;
+  createProduct: jest.Mock;
+  updateMovement: jest.Mock;
+};
+
+const categories = [
+  {
+    id: "cat-food",
+    tipo: "expense",
+    nombre: "Alimentación",
+    icono: "utensils",
+    color_rol: "primary",
+    orden: 0,
+    seed_key: "food",
+    archived_at: null,
+    product_count: 0,
+  },
+  {
+    id: "cat-salary",
+    tipo: "income",
+    nombre: "Salario",
+    icono: "briefcase",
+    color_rol: "success",
+    orden: 0,
+    seed_key: "salary",
+    archived_at: null,
+    product_count: 0,
+  },
+];
+
+const movement = {
+  id: "mov-1",
+  tipo: "expense",
+  monto: "2500.00",
+  category: { id: "cat-food", nombre: "Alimentación", icono: "utensils" },
+  product: null,
+  fecha: "2026-11-30",
+  nota: null,
+  author: { user_id: "user-1", nombre_visualizacion: "Ana" },
+  client_id: null,
+  created_at: "2026-11-30T10:00:00Z",
+  updated_at: "2026-11-30T10:00:00Z",
+  deleted_at: null,
+};
+
+function typeDigits(value: string) {
+  for (const char of value) {
+    fireEvent.click(screen.getByRole("button", { name: char }));
+  }
+}
+
+describe("web finance flow", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedApi.listCategories.mockResolvedValue({ items: categories });
+    mockedApi.createMovement.mockResolvedValue(movement);
+    mockedApi.createProduct.mockResolvedValue({ id: "prod-1", category_id: "cat-food", nombre: "Pan" });
+  });
+
+  it("records an expense with the calculator and saves it", async () => {
+    const onSaved = jest.fn();
+    const { container } = render(<MovementForm currency="MXN" onSaved={onSaved} />);
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    const accessibility = await axe(container);
+    expect(accessibility.violations).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    typeDigits("2500");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar movimiento" }));
+
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+    expect(mockedApi.createMovement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: "expense",
+        monto: "2500.00",
+        category_id: "cat-food",
+        product_id: null,
+      }),
+    );
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(movement));
+  });
+
+  it("offers a non-blocking duplicate confirmation", async () => {
+    mockedApi.createMovement.mockRejectedValueOnce(
+      new ApiError(409, "errors.details.duplicateMovement"),
+    );
+
+    render(<MovementForm currency="MXN" />);
+    await screen.findByRole("button", { name: /Alimentación/ });
+    fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    typeDigits("2500");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar movimiento" }));
+
+    await screen.findByText("Posible duplicado");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar igual" }));
+
+    await waitFor(() =>
+      expect(mockedApi.createMovement).toHaveBeenLastCalledWith(
+        expect.objectContaining({ allow_duplicate: true }),
+      ),
+    );
+  });
+});
