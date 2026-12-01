@@ -24,7 +24,11 @@ class FamilyRoleEnum(str, enum.Enum):
     hijo = "hijo"
     hija = "hija"
     tio = "tio"
+    tia = "tia"
     abuelo = "abuelo"
+    abuela = "abuela"
+    sobrino = "sobrino"
+    sobrina = "sobrina"
     otro = "otro"
 
 

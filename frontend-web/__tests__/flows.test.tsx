@@ -6,7 +6,6 @@ import { api, ApiError, refreshSession } from "@/lib/api";
 import * as auth from "@/lib/auth";
 import * as session from "@/lib/session";
 import { useFamilyDraft } from "@/lib/store/familyDraft";
-import { useLastInvitation } from "@/lib/store/invitation";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 
 import LoginPage from "@/app/(auth)/auth/login/page";
@@ -70,7 +69,7 @@ jest.mock("@/lib/api", () => {
       createFamily: jest.fn(),
       getFamily: jest.fn(),
       createInvitation: jest.fn(),
-      getInvitation: jest.fn(),
+      listInvitations: jest.fn(),
       joinInvitation: jest.fn(),
       joinFamilyByCode: jest.fn(),
       leaveFamily: jest.fn(),
@@ -123,13 +122,7 @@ const family = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useLastInvitation.setState({ familyId: null, invitation: null, hydrated: false });
-  mockApi.getInvitation.mockResolvedValue({
-    invitation_id: "invitation-default",
-    codigo: "DEFAULT1",
-    usado: false,
-    expira_en: "2026-12-03T00:00:00Z",
-  });
+  mockApi.listInvitations.mockResolvedValue([]);
   mockSearchParams.delete("token");
   mockSession.getPendingInviteCode.mockReturnValue(null);
   mockSession.getPendingInviteCode.mockReturnValue(null);
@@ -519,6 +512,7 @@ describe("web onboarding flows", () => {
     render(<FamilyMembersPage />);
 
     await screen.findByText("Familia Pérez");
+    fireEvent.click(screen.getByRole("button", { name: "Invitar" }));
     const roleSelect = screen.getByLabelText("Rol de la persona que invitas");
     expect(roleSelect).toHaveValue("hijo");
     fireEvent.change(roleSelect, { target: { value: "madre" } });
@@ -528,7 +522,6 @@ describe("web onboarding flows", () => {
     await waitFor(() =>
       expect(mockApi.createInvitation).toHaveBeenCalledWith({
         rolFamiliar: "madre",
-        parentesco: undefined,
       }),
     );
     expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
@@ -571,19 +564,8 @@ describe("web onboarding flows", () => {
     );
   });
 
-  it("hides an invitation code once it has been accepted", async () => {
+  it("hides the invitations card when there are no pending codes", async () => {
     useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
-    useLastInvitation.setState({
-      familyId: "family-1",
-      invitation: {
-        invitation_id: "invitation-1",
-        codigo: "ABCD1234",
-        rol_familiar: "hijo",
-        usado: false,
-        expira_en: "2026-12-03T00:00:00Z",
-      },
-      hydrated: true,
-    });
     mockApi.getFamily.mockResolvedValue({
       family,
       members: [
@@ -598,59 +580,139 @@ describe("web onboarding flows", () => {
       ],
       member_count: 1,
     });
-    mockApi.getInvitation.mockResolvedValue({
+    mockApi.listInvitations.mockResolvedValue([]);
+
+    render(<FamilyMembersPage />);
+
+    await waitFor(() => expect(mockApi.listInvitations).toHaveBeenCalled());
+    expect(screen.queryByText("Invitaciones")).not.toBeInTheDocument();
+  });
+
+  it("lists pending invitations with their codes", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 1,
+    });
+    mockApi.listInvitations.mockResolvedValue([
+      {
+        invitation_id: "invitation-1",
+        codigo: "ABCD1234",
+        rol_familiar: "abuela",
+        usado: false,
+        expira_en: "2026-12-03T00:00:00Z",
+      },
+    ]);
+
+    render(<FamilyMembersPage />);
+
+    expect(await screen.findByText("Invitaciones")).toBeInTheDocument();
+    expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
+    expect(screen.getByText("Invitación para: Abuela")).toBeInTheDocument();
+  });
+
+  it("retries when the pending invitations fail to load", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 1,
+    });
+    mockApi.listInvitations.mockRejectedValueOnce(
+      new ApiError(500, "errors.details.serverError"),
+    );
+
+    render(<FamilyMembersPage />);
+
+    expect(
+      await screen.findByText("No pudimos cargar las invitaciones."),
+    ).toBeInTheDocument();
+    mockApi.listInvitations.mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(mockApi.listInvitations).toHaveBeenCalledTimes(2));
+  });
+
+  it("asks for a second relationship level only for the Other group", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 1,
+    });
+    mockApi.createInvitation.mockResolvedValue({
       invitation_id: "invitation-1",
       codigo: "ABCD1234",
-      rol_familiar: "hijo",
-      usado: true,
-      expira_en: "2026-12-03T00:00:00Z",
+      rol_familiar: "abuela",
+      usado: false,
+      expira_en: "2026-11-02T00:00:00Z",
     });
 
     render(<FamilyMembersPage />);
+    await screen.findByText("Familia Pérez");
+    fireEvent.click(screen.getByRole("button", { name: "Invitar" }));
 
-    await waitFor(() => expect(mockApi.getInvitation).toHaveBeenCalledWith("invitation-1"));
-    expect(
-      await screen.findByText("No hay una invitación activa. Genera un código para invitar."),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("ABCD-1234")).not.toBeInTheDocument();
+    const groupSelect = screen.getByLabelText("Rol de la persona que invitas");
+    expect(screen.getByRole("option", { name: "Padre" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Madre" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Hijo" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Hija" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Otro" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Vínculo familiar")).not.toBeInTheDocument();
+
+    fireEvent.change(groupSelect, { target: { value: "otro" } });
+    const relationSelect = screen.getByLabelText("Vínculo familiar");
+    expect(screen.getByRole("option", { name: "Abuelo" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Abuela" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Tío" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Tía" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Sobrino" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Sobrina" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Generar invitación"));
+    await waitFor(() => expect(mockApi.createInvitation).not.toHaveBeenCalled());
+    expect(screen.getByText("Elige el vínculo familiar para continuar.")).toBeInTheDocument();
+
+    fireEvent.change(relationSelect, { target: { value: "abuela" } });
+    fireEvent.click(screen.getByText("Generar invitación"));
+    await waitFor(() =>
+      expect(mockApi.createInvitation).toHaveBeenCalledWith({
+        rolFamiliar: "abuela",
+      }),
+    );
+
+    fireEvent.change(groupSelect, { target: { value: "hijo" } });
+    expect(screen.queryByLabelText("Vínculo familiar")).not.toBeInTheDocument();
   });
 
-  it("keeps the invitation visible when the status check fails", async () => {
-    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
-    useLastInvitation.setState({
-      familyId: "family-1",
-      invitation: {
-        invitation_id: "invitation-1",
-        codigo: "ABCD1234",
-        rol_familiar: "hijo",
-        usado: false,
-        expira_en: "2026-12-03T00:00:00Z",
-      },
-      hydrated: true,
-    });
-    mockApi.getFamily.mockResolvedValue({
-      family,
-      members: [
-        {
-          user_id: "user-1",
-          nombre_visualizacion: "Ana",
-          foto_avatar: null,
-          role: "admin",
-          parentesco: null,
-          estado: "activo",
-        },
-      ],
-      member_count: 1,
-    });
-    mockApi.getInvitation.mockRejectedValue(new ApiError(500, "errors.details.serverError"));
-
-    render(<FamilyMembersPage />);
-
-    await waitFor(() => expect(mockApi.getInvitation).toHaveBeenCalledWith("invitation-1"));
-    expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
-  });
-
-  it("shows the kinship field only for the Other role and requires it", async () => {
+  it("saves other as a plain role without asking for text", async () => {
     useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
     mockApi.getFamily.mockResolvedValue({
       family,
@@ -670,40 +732,27 @@ describe("web onboarding flows", () => {
       invitation_id: "invitation-1",
       codigo: "ABCD1234",
       rol_familiar: "otro",
-      parentesco: "Cuñada",
       usado: false,
       expira_en: "2026-11-02T00:00:00Z",
     });
 
     render(<FamilyMembersPage />);
     await screen.findByText("Familia Pérez");
-
-    const roleSelect = screen.getByLabelText("Rol de la persona que invitas");
-    expect(screen.getByRole("option", { name: "Tío" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Abuelo" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Vínculo familiar")).not.toBeInTheDocument();
-
-    fireEvent.change(roleSelect, { target: { value: "otro" } });
-    const kinshipField = screen.getByLabelText("Vínculo familiar");
-
+    fireEvent.click(screen.getByRole("button", { name: "Invitar" }));
+    fireEvent.change(screen.getByLabelText("Rol de la persona que invitas"), {
+      target: { value: "otro" },
+    });
+    fireEvent.change(screen.getByLabelText("Vínculo familiar"), {
+      target: { value: "otro" },
+    });
     fireEvent.click(screen.getByText("Generar invitación"));
-    await waitFor(() => expect(mockApi.createInvitation).not.toHaveBeenCalled());
-    expect(screen.getByText("Indica el vínculo familiar para continuar.")).toBeInTheDocument();
 
-    fireEvent.change(kinshipField, { target: { value: "Cuñada" } });
-    fireEvent.click(screen.getByText("Generar invitación"));
     await waitFor(() =>
-      expect(mockApi.createInvitation).toHaveBeenCalledWith({
-        rolFamiliar: "otro",
-        parentesco: "Cuñada",
-      }),
+      expect(mockApi.createInvitation).toHaveBeenCalledWith({ rolFamiliar: "otro" }),
     );
-
-    fireEvent.change(roleSelect, { target: { value: "hijo" } });
-    expect(screen.queryByLabelText("Vínculo familiar")).not.toBeInTheDocument();
   });
 
-  it("explains why a member cannot invite", async () => {
+  it("hides the invite entry point from members", async () => {
     useSession(buildSession({ user: { ...buildSession().user, role: "member" } }));
     mockApi.getFamily.mockResolvedValue({
       family,
@@ -723,12 +772,33 @@ describe("web onboarding flows", () => {
     render(<FamilyMembersPage />);
     await screen.findByText("Familia Pérez");
 
-    expect(
-      screen.getByText(
-        "Solo quien administra puede invitar. Pídeselo a un administrador de tu familia.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Invitar" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Invitaciones")).not.toBeInTheDocument();
     expect(screen.queryByText("Generar invitación")).not.toBeInTheDocument();
+    expect(mockApi.listInvitations).not.toHaveBeenCalled();
+  });
+
+  it("disables the invite button when the family is full", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 10,
+    });
+
+    render(<FamilyMembersPage />);
+    await screen.findByText("Familia Pérez");
+
+    expect(screen.getByRole("button", { name: "Invitar" })).toBeDisabled();
   });
 
   it("has no detectable accessibility violations on family selection", async () => {
@@ -771,6 +841,7 @@ describe("web onboarding flows", () => {
     const { container } = render(<FamilyMembersPage />);
     await screen.findByText("Familia Pérez");
 
+    fireEvent.click(screen.getByRole("button", { name: "Invitar" }));
     fireEvent.change(screen.getByLabelText("Rol de la persona que invitas"), {
       target: { value: "otro" },
     });

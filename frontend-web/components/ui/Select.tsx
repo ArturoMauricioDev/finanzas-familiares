@@ -13,6 +13,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
   hint?: string;
   error?: string;
+  placeholder?: string;
   options: SelectOption[];
 }
 
@@ -20,6 +21,7 @@ export function Select({
   label,
   hint,
   error,
+  placeholder,
   options,
   className,
   id,
@@ -46,6 +48,11 @@ export function Select({
           className,
         )}
       >
+        {placeholder ? (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        ) : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

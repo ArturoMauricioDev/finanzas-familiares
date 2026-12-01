@@ -63,13 +63,23 @@ export interface FamilyCreateResponse {
   tokens: Tokens;
 }
 
-export type FamilyRole = "padre" | "madre" | "hijo" | "hija" | "tio" | "abuelo" | "otro";
+export type FamilyRole =
+  | "padre"
+  | "madre"
+  | "hijo"
+  | "hija"
+  | "tio"
+  | "tia"
+  | "abuelo"
+  | "abuela"
+  | "sobrino"
+  | "sobrina"
+  | "otro";
 
 export interface Invitation {
   invitation_id: string;
   codigo: string;
   rol_familiar?: FamilyRole | null;
-  parentesco?: string | null;
   expira_en: string;
   usado: boolean;
   estado?: "activa" | "usada" | "expirada";

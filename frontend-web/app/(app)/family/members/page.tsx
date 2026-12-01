@@ -13,6 +13,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   ErrorMessage,
   IconButton,
@@ -20,18 +21,26 @@ import {
   Page,
   Select,
   SuccessMessage,
-  TextField,
 } from "@/components/ui";
 import { api, ApiError, refreshSession } from "@/lib/api";
 import { errorDescriptorText, toErrorDescriptor, type ErrorDescriptor } from "@/lib/errors";
 import { invitationCode, invitationDaysRemaining, invitationStatus } from "@/lib/invitation";
 import { applyFamilyLeft, clearSession } from "@/lib/session";
-import {
-  rehydrateLastInvitation,
-  useLastInvitation,
-} from "@/lib/store/invitation";
-import type { FamilyDetail, FamilyRole, Member } from "@/lib/types";
+import type { FamilyDetail, FamilyRole, Invitation, Member } from "@/lib/types";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
+
+type InviteGroup = "padre" | "madre" | "hijo" | "hija" | "otro";
+
+const inviteGroupOptions: InviteGroup[] = ["padre", "madre", "hijo", "hija", "otro"];
+const inviteRelationOptions: FamilyRole[] = [
+  "abuelo",
+  "abuela",
+  "tio",
+  "tia",
+  "sobrino",
+  "sobrina",
+  "otro",
+];
 
 const iconLinkClass =
   "inline-flex min-h-12 min-w-12 items-center justify-center rounded-full text-primary transition-colors hover:bg-primary/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
@@ -41,10 +50,6 @@ export default function FamilyMembersPage() {
   const { t } = useI18n();
   const { session, ready } = useAuthGuard(true);
   const [family, setFamily] = useState<FamilyDetail | null>(null);
-  const storedFamilyId = useLastInvitation((state) => state.familyId);
-  const storedInvitation = useLastInvitation((state) => state.invitation);
-  const setStoredInvitation = useLastInvitation((state) => state.setInvitation);
-  const clearStoredInvitation = useLastInvitation((state) => state.clear);
   const [error, setError] = useState<ErrorDescriptor | null>(null);
   const [inviteFeedback, setInviteFeedback] = useState<{
     kind: "success" | "error";
@@ -56,9 +61,17 @@ export default function FamilyMembersPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [inviteRole, setInviteRole] = useState<FamilyRole>("hijo");
-  const [inviteKinship, setInviteKinship] = useState("");
-  const [inviteKinshipError, setInviteKinshipError] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteGroup, setInviteGroup] = useState<InviteGroup>("hijo");
+  const [inviteRelation, setInviteRelation] = useState<FamilyRole | "">("");
+  const [inviteRelationError, setInviteRelationError] = useState(false);
+  const [createdInvitation, setCreatedInvitation] = useState<Invitation | null>(null);
+  const [pendingInvitations, setPendingInvitations] = useState<Invitation[]>([]);
+  const [invitationsError, setInvitationsError] = useState(false);
+  const [invitationsFeedback, setInvitationsFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
   const [memberAction, setMemberAction] = useState<{
     type: "promote" | "remove";
@@ -112,33 +125,6 @@ export default function FamilyMembersPage() {
     }
   }, [ready, session, loadFamily]);
 
-  useEffect(() => {
-    void rehydrateLastInvitation();
-  }, []);
-
-  const invitation =
-    family && storedFamilyId === family.family.id ? storedInvitation : null;
-
-  useEffect(() => {
-    if (!invitation) return;
-    if (invitation.usado) {
-      clearStoredInvitation();
-      return;
-    }
-    let active = true;
-    void api
-      .getInvitation(invitation.invitation_id)
-      .then((fresh) => {
-        if (active && fresh.usado) clearStoredInvitation();
-      })
-      .catch(() => {
-        // Sin conexión no se rompe la pantalla: se conserva el código mostrado.
-      });
-    return () => {
-      active = false;
-    };
-  }, [family, invitation, clearStoredInvitation]);
-
   const resolveActionError = useCallback(
     async (err: unknown): Promise<string | null> => {
       if (err instanceof ApiError && err.status === 401) {
@@ -163,24 +149,37 @@ export default function FamilyMembersPage() {
     [router, t],
   );
 
+  const loadInvitations = useCallback(async () => {
+    setInvitationsError(false);
+    try {
+      const data = await api.listInvitations();
+      setPendingInvitations(data);
+    } catch {
+      setInvitationsError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!family || !session) return;
+    const me = family.members.find((member) => member.user_id === session.user.id);
+    if ((me?.rol_permiso ?? me?.role) === "admin") {
+      void loadInvitations();
+    }
+  }, [family, session, loadInvitations]);
+
   const generateInvitation = async () => {
-    const isOtherRole = inviteRole === "otro";
-    const trimmedKinship = inviteKinship.trim();
-    if (isOtherRole && !trimmedKinship) {
-      setInviteKinshipError(true);
+    if (inviteGroup === "otro" && !inviteRelation) {
+      setInviteRelationError(true);
       return;
     }
+    const role = (inviteGroup === "otro" ? inviteRelation : inviteGroup) as FamilyRole;
     setGenerating(true);
     setInviteFeedback(null);
     try {
-      const data = await api.createInvitation({
-        rolFamiliar: inviteRole,
-        parentesco: isOtherRole ? trimmedKinship : undefined,
-      });
-      if (family) {
-        setStoredInvitation(family.family.id, data);
-      }
+      const data = await api.createInvitation({ rolFamiliar: role });
+      setCreatedInvitation(data);
       setInviteFeedback({ kind: "success", text: t("family.invitationGenerated") });
+      void loadInvitations();
     } catch (err) {
       const text = await resolveActionError(err);
       if (text) setInviteFeedback({ kind: "error", text });
@@ -189,18 +188,22 @@ export default function FamilyMembersPage() {
     }
   };
 
-  const copyCode = async () => {
-    if (!invitation) return;
+  const closeInviteDialog = () => {
+    setInviteOpen(false);
+    setCreatedInvitation(null);
+    setInviteFeedback(null);
+    setInviteRelationError(false);
+  };
+
+  const copyCode = async (invitation: Invitation) => {
     try {
       await navigator.clipboard.writeText(invitationCode(invitation));
-      setInviteFeedback({ kind: "success", text: t("common.copiedCode") });
     } catch {
-      setInviteFeedback({ kind: "error", text: t("common.copyCodeFailed") });
+      setInvitationsFeedback({ kind: "error", text: t("common.copyCodeFailed") });
     }
   };
 
-  const shareCode = async () => {
-    if (!invitation) return;
+  const shareCode = async (invitation: Invitation) => {
     const text = t("family.inviteShareMessage", {
       code: invitationCode(invitation),
     });
@@ -208,10 +211,10 @@ export default function FamilyMembersPage() {
       if (typeof navigator.share === "function") {
         await navigator.share({ text });
       } else {
-        await copyCode();
+        await copyCode(invitation);
       }
     } catch {
-      setInviteFeedback({ kind: "error", text: t("common.copyCodeFailed") });
+      setInvitationsFeedback({ kind: "error", text: t("common.copyCodeFailed") });
     }
   };
 
@@ -221,7 +224,6 @@ export default function FamilyMembersPage() {
     try {
       const data = await api.leaveFamily();
       applyFamilyLeft(data);
-      clearStoredInvitation();
       router.replace("/family/select");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -240,7 +242,6 @@ export default function FamilyMembersPage() {
     try {
       const data = await api.deleteFamily();
       applyFamilyLeft(data);
-      clearStoredInvitation();
       router.replace("/family/select");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -294,7 +295,11 @@ export default function FamilyMembersPage() {
     hijo: t("family.familyRoleHijo"),
     hija: t("family.familyRoleHija"),
     tio: t("family.familyRoleTio"),
+    tia: t("family.familyRoleTia"),
     abuelo: t("family.familyRoleAbuelo"),
+    abuela: t("family.familyRoleAbuela"),
+    sobrino: t("family.familyRoleSobrino"),
+    sobrina: t("family.familyRoleSobrina"),
     otro: t("family.familyRoleOtro"),
   };
   const familyRoleLabel = (member: Member) =>
@@ -307,15 +312,17 @@ export default function FamilyMembersPage() {
     else if (!member.rol_familiar) parts.push(t("family.memberRole"));
     return parts.join(" · ");
   };
-  const roleOptions = (
-    ["padre", "madre", "hijo", "hija", "tio", "abuelo", "otro"] as const
-  ).map((value) => ({
+  const groupOptions = inviteGroupOptions.map((value) => ({
     value,
     label: familyRoleLabels[value],
   }));
-  const invitationRoleLabel = invitation?.rol_familiar
-    ? familyRoleLabels[invitation.rol_familiar]
-    : undefined;
+  const relationOptions = inviteRelationOptions.map((value) => ({
+    value,
+    label: familyRoleLabels[value],
+  }));
+  const invitationRoleLabel = (invitation: Invitation) =>
+    invitation.rol_familiar ? familyRoleLabels[invitation.rol_familiar] : undefined;
+  const memberLimitReached = (family?.member_count ?? 0) >= 10;
 
   return (
     <Page
@@ -342,10 +349,30 @@ export default function FamilyMembersPage() {
 
       {family ? (
         <Card variant="outlined" className="space-y-2">
-          <div className="space-y-1">
-            <h2 className="text-title-large text-on-surface">{t("family.membersHeading")}</h2>
-            <p className="text-body-small text-on-surface-variant">{t("family.memberLimit")}</p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-title-large text-on-surface">{t("family.membersHeading")}</h2>
+              <p id="member-limit" className="text-body-small text-on-surface-variant">
+                {t("family.memberLimit")}
+              </p>
+            </div>
+            {isAdmin ? (
+              <Button
+                size="sm"
+                disabled={memberLimitReached}
+                aria-describedby={memberLimitReached ? "invite-full-hint" : undefined}
+                title={memberLimitReached ? t("family.inviteFullHint") : undefined}
+                onClick={() => setInviteOpen(true)}
+              >
+                {t("family.inviteCta")}
+              </Button>
+            ) : null}
           </div>
+          {isAdmin && memberLimitReached ? (
+            <p id="invite-full-hint" className="sr-only">
+              {t("family.inviteFullHint")}
+            </p>
+          ) : null}
           {membersFeedback ? (
             membersFeedback.kind === "success" ? (
               <SuccessMessage message={membersFeedback.text} />
@@ -427,76 +454,44 @@ export default function FamilyMembersPage() {
         </Card>
       ) : null}
 
-      {isAdmin ? (
-        <Card variant="elevated" className="space-y-4">
-          <h2 className="text-title-large text-on-surface">{t("family.inviteHeading")}</h2>
-          <p className="text-body-medium text-on-surface-variant">{t("family.inviteBody")}</p>
-          <Select
-            label={t("family.inviteRoleLabel")}
-            hint={t("family.inviteRoleHint")}
-            options={roleOptions}
-            value={inviteRole}
-            onChange={(event) => {
-              const next = event.target.value as FamilyRole;
-              setInviteRole(next);
-              if (next !== "otro") {
-                setInviteKinship("");
-                setInviteKinshipError(false);
+      {isAdmin && (invitationsError || pendingInvitations.length > 0) ? (
+        <Card variant="outlined" className="space-y-3">
+          <div className="space-y-1">
+            <h2 className="text-title-large text-on-surface">{t("family.invitationsHeading")}</h2>
+            <p className="text-body-small text-on-surface-variant">
+              {t("family.invitationsSubtitle")}
+            </p>
+          </div>
+          {invitationsError ? (
+            <ErrorMessage
+              message={t("family.invitationsLoadFailed")}
+              action={
+                <Button size="sm" variant="text" onClick={() => void loadInvitations()}>
+                  {t("common.retry")}
+                </Button>
               }
-            }}
-          />
-          {inviteRole === "otro" ? (
-            <TextField
-              label={t("family.inviteKinshipLabel")}
-              hint={t("family.inviteKinshipHint")}
-              value={inviteKinship}
-              maxLength={80}
-              required
-              error={inviteKinshipError ? t("family.inviteKinshipRequired") : undefined}
-              onChange={(event) => {
-                setInviteKinship(event.target.value);
-                if (inviteKinshipError && event.target.value.trim()) {
-                  setInviteKinshipError(false);
-                }
-              }}
-            />
-          ) : null}
-          <Button loading={generating} onClick={() => void generateInvitation()}>
-            {t("family.generateInvitation")}
-          </Button>
-          {inviteFeedback ? (
-            inviteFeedback.kind === "success" ? (
-              <SuccessMessage message={inviteFeedback.text} />
-            ) : (
-              <ErrorMessage message={inviteFeedback.text} />
-            )
-          ) : null}
-
-          {invitation ? (
-            <InviteCode
-              code={invitationCode(invitation)}
-              roleLabel={invitationRoleLabel}
-              expiresAt={invitation.expira_en}
-              daysRemaining={invitationDaysRemaining(invitation.expira_en)}
-              status={invitationStatus(invitation)}
-              loading={generating}
-              onCopy={copyCode}
-              onShare={shareCode}
             />
           ) : (
-            <p className="text-body-medium text-on-surface-variant">
-              {t("family.invitationEmpty")}
-            </p>
+            <div className="space-y-3">
+              {invitationsFeedback ? (
+                <ErrorMessage message={invitationsFeedback.text} />
+              ) : null}
+              {pendingInvitations.map((pending) => (
+                <InviteCode
+                  key={pending.invitation_id}
+                  code={invitationCode(pending)}
+                  roleLabel={invitationRoleLabel(pending)}
+                  expiresAt={pending.expira_en}
+                  daysRemaining={invitationDaysRemaining(pending.expira_en)}
+                  status={invitationStatus(pending)}
+                  onCopy={() => copyCode(pending)}
+                  onShare={() => shareCode(pending)}
+                />
+              ))}
+            </div>
           )}
         </Card>
-      ) : (
-        <Card variant="outlined" className="space-y-2">
-          <h2 className="text-title-large text-on-surface">{t("family.inviteHeading")}</h2>
-          <p className="text-body-medium text-on-surface-variant">
-            {t("family.inviteAdminOnly")}
-          </p>
-        </Card>
-      )}
+      ) : null}
 
       {family ? (
         <Card variant="outlined" className="space-y-3">
@@ -510,6 +505,71 @@ export default function FamilyMembersPage() {
             onLeave={leaveFamily}
           />
         </Card>
+      ) : null}
+
+      {isAdmin ? (
+        <Dialog
+          open={inviteOpen}
+          title={t("family.inviteHeading")}
+          onClose={closeInviteDialog}
+          closeLabel={t("common.close")}
+        >
+          <div className="space-y-4">
+            <p className="text-body-medium text-on-surface-variant">{t("family.inviteBody")}</p>
+            <Select
+              label={t("family.inviteRoleLabel")}
+              hint={t("family.inviteRoleHint")}
+              options={groupOptions}
+              value={inviteGroup}
+              onChange={(event) => {
+                const next = event.target.value as InviteGroup;
+                setInviteGroup(next);
+                if (next !== "otro") {
+                  setInviteRelation("");
+                  setInviteRelationError(false);
+                }
+              }}
+            />
+            {inviteGroup === "otro" ? (
+              <Select
+                label={t("family.inviteRelationLabel")}
+                hint={t("family.inviteRelationHint")}
+                placeholder={t("family.inviteRelationPlaceholder")}
+                options={relationOptions}
+                value={inviteRelation}
+                error={inviteRelationError ? t("family.inviteRelationRequired") : undefined}
+                onChange={(event) => {
+                  setInviteRelation(event.target.value as FamilyRole);
+                  if (inviteRelationError && event.target.value) {
+                    setInviteRelationError(false);
+                  }
+                }}
+              />
+            ) : null}
+            <Button loading={generating} onClick={() => void generateInvitation()}>
+              {t("family.generateInvitation")}
+            </Button>
+            {inviteFeedback ? (
+              inviteFeedback.kind === "success" ? (
+                <SuccessMessage message={inviteFeedback.text} />
+              ) : (
+                <ErrorMessage message={inviteFeedback.text} />
+              )
+            ) : null}
+            {createdInvitation ? (
+              <InviteCode
+                code={invitationCode(createdInvitation)}
+                roleLabel={invitationRoleLabel(createdInvitation)}
+                expiresAt={createdInvitation.expira_en}
+                daysRemaining={invitationDaysRemaining(createdInvitation.expira_en)}
+                status={invitationStatus(createdInvitation)}
+                loading={generating}
+                onCopy={() => copyCode(createdInvitation)}
+                onShare={() => shareCode(createdInvitation)}
+              />
+            ) : null}
+          </div>
+        </Dialog>
       ) : null}
 
       <ConfirmDialog

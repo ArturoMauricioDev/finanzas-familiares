@@ -16,13 +16,10 @@ def _create_family(client, user):
     return uuid.UUID(response.json()["family"]["id"])
 
 
-def _create_invitation(client, admin, rol_familiar="hijo", parentesco=None):
-    payload = {"rol_familiar": rol_familiar}
-    if parentesco is not None:
-        payload["parentesco"] = parentesco
+def _create_invitation(client, admin, rol_familiar="hijo"):
     response = client.post(
         "/api/v1/families/me/invitations",
-        json=payload,
+        json={"rol_familiar": rol_familiar},
         headers=auth_headers(admin),
     )
     assert response.status_code == 201
@@ -62,54 +59,44 @@ def test_create_invitation_returns_and_persists_role(client, db):
 
     response = client.post(
         "/api/v1/families/me/invitations",
-        json={"rol_familiar": "otro", "parentesco": "Cuñada"},
+        json={"rol_familiar": "otro"},
         headers=auth_headers(admin),
     )
 
     assert response.status_code == 201
     body = response.json()
     assert body["rol_familiar"] == "otro"
-    assert body["parentesco"] == "Cuñada"
+    assert "parentesco" not in body
     invitation = db.query(Invitation).filter(Invitation.codigo == body["codigo"]).first()
     assert invitation is not None
     assert invitation.rol_familiar == FamilyRoleEnum.otro
-    assert invitation.parentesco == "Cuñada"
+    assert invitation.parentesco is None
 
 
-def test_create_invitation_other_role_requires_kinship(client, db):
+def test_create_invitation_accepts_extended_roles(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+
+    for role in ("tia", "abuela", "sobrino", "sobrina"):
+        invitation = _create_invitation(client, admin, rol_familiar=role)
+        assert invitation["rol_familiar"] == role
+
+
+def test_create_invitation_ignores_legacy_kinship_field(client, db):
     admin = create_user(db, email="admin@example.com")
     _create_family(client, admin)
 
     response = client.post(
         "/api/v1/families/me/invitations",
-        json={"rol_familiar": "otro"},
+        json={"rol_familiar": "abuela", "parentesco": "Cuñada"},
         headers=auth_headers(admin),
     )
-    assert response.status_code == 422
 
-
-def test_create_invitation_rejects_kinship_for_other_roles(client, db):
-    admin = create_user(db, email="admin@example.com")
-    _create_family(client, admin)
-
-    response = client.post(
-        "/api/v1/families/me/invitations",
-        json={"rol_familiar": "hijo", "parentesco": "sobrino"},
-        headers=auth_headers(admin),
-    )
-    assert response.status_code == 422
-
-
-def test_create_invitation_rejects_blank_kinship_for_other_roles(client, db):
-    admin = create_user(db, email="admin@example.com")
-    _create_family(client, admin)
-
-    response = client.post(
-        "/api/v1/families/me/invitations",
-        json={"rol_familiar": "hijo", "parentesco": "   "},
-        headers=auth_headers(admin),
-    )
-    assert response.status_code == 422
+    assert response.status_code == 201
+    assert response.json()["rol_familiar"] == "abuela"
+    invitation = db.query(Invitation).filter(Invitation.codigo == response.json()["codigo"]).first()
+    assert invitation is not None
+    assert invitation.parentesco is None
 
 
 def test_member_cannot_create_invitation(client, db):
@@ -395,15 +382,26 @@ def test_join_as_child_stays_member(client, db):
     assert membership.rol_familiar == FamilyRoleEnum.hijo
 
 
-def test_join_copies_parentesco_from_invitation(client, db):
+def test_join_copies_legacy_parentesco_from_invitation(client, db):
     admin = create_user(db, email="admin@example.com")
-    _create_family(client, admin)
-    invitation = _create_invitation(client, admin, rol_familiar="otro", parentesco="Sobrina")
+    family_id = _create_family(client, admin)
+    invitation = Invitation(
+        family_id=family_id,
+        codigo="LEGACY02",
+        token=None,
+        generado_por=admin.id,
+        expira_en=datetime.utcnow() + timedelta(days=1),
+        usado=False,
+        rol_familiar=FamilyRoleEnum.otro,
+        parentesco="Sobrina",
+    )
+    db.add(invitation)
+    db.commit()
 
     invited = create_user(db, email="niece@example.com")
     response = client.post(
         "/api/v1/invitations/join",
-        json={"codigo": invitation["codigo"]},
+        json={"codigo": "LEGACY02"},
         headers=auth_headers(invited),
     )
 
@@ -418,13 +416,9 @@ def test_join_as_extended_roles_stays_member(client, db):
     admin = create_user(db, email="admin@example.com")
     _create_family(client, admin)
 
-    cases = [
-        ("tio", None),
-        ("abuelo", None),
-        ("otro", "Cuñada"),
-    ]
-    for index, (role, kinship) in enumerate(cases):
-        invitation = _create_invitation(client, admin, rol_familiar=role, parentesco=kinship)
+    cases = ["tio", "tia", "abuelo", "abuela", "sobrino", "sobrina", "otro"]
+    for index, role in enumerate(cases):
+        invitation = _create_invitation(client, admin, rol_familiar=role)
         invited = create_user(db, email=f"extended{index}@example.com")
         response = client.post(
             "/api/v1/invitations/join",
@@ -503,4 +497,79 @@ def test_member_cannot_get_invitation(client, db):
         f"/api/v1/families/me/invitations/{invitation['invitation_id']}",
         headers=auth_headers(invited),
     )
+    assert response.status_code == 403
+
+
+def test_list_invitations_returns_only_pending(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    pending = _create_invitation(client, admin, rol_familiar="abuela")
+
+    used = Invitation(
+        family_id=family_id,
+        codigo="USED0001",
+        token=None,
+        generado_por=admin.id,
+        expira_en=datetime.utcnow() + timedelta(days=1),
+        usado=True,
+        rol_familiar=FamilyRoleEnum.hijo,
+    )
+    expired = Invitation(
+        family_id=family_id,
+        codigo="EXPIRED2",
+        token=None,
+        generado_por=admin.id,
+        expira_en=datetime.utcnow() - timedelta(hours=1),
+        usado=False,
+        rol_familiar=FamilyRoleEnum.hija,
+    )
+    db.add_all([used, expired])
+    db.commit()
+
+    response = client.get(
+        "/api/v1/families/me/invitations",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["invitation_id"] for item in body] == [pending["invitation_id"]]
+    assert body[0]["rol_familiar"] == "abuela"
+    assert body[0]["usado"] is False
+
+
+def test_list_invitations_is_empty_without_pending_codes(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+
+    response = client.get(
+        "/api/v1/families/me/invitations",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_member_cannot_list_invitations(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    _create_invitation(client, admin)
+
+    member = create_user(db, email="member@example.com")
+    db.add(
+        Membership(
+            user_id=member.id,
+            family_id=family_id,
+            role=RoleEnum.member,
+            estado=StatusEnum.activo,
+        )
+    )
+    db.commit()
+
+    response = client.get(
+        "/api/v1/families/me/invitations",
+        headers=auth_headers(member),
+    )
+
     assert response.status_code == 403

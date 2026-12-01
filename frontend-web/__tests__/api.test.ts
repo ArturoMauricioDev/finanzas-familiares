@@ -138,15 +138,13 @@ describe("api client", () => {
       );
 
     await api.getFamily();
-    await api.createInvitation({ rolFamiliar: "hija", parentesco: "hija" });
+    await api.createInvitation({ rolFamiliar: "hija" });
     await api.joinFamilyByCode({ codigo: "ABCD" });
 
     expect(fetchMock.mock.calls[0][0]).toContain("/families/me");
     expect(fetchMock.mock.calls[1][0]).toContain("/families/me/invitations");
     expect(fetchMock.mock.calls[2][0]).toContain("/invitations/join");
-    expect(fetchMock.mock.calls[1][1].body).toBe(
-      JSON.stringify({ rol_familiar: "hija", parentesco: "hija" }),
-    );
+    expect(fetchMock.mock.calls[1][1].body).toBe(JSON.stringify({ rol_familiar: "hija" }));
     expect(fetchMock.mock.calls[2][1].body).toBe(JSON.stringify({ codigo: "ABCD" }));
   });
 

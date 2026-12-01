@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { Badge, Button, ErrorMessage } from "@/components/ui";
@@ -31,6 +31,7 @@ export function InviteCode({
   error,
 }: InviteCodeProps) {
   const { formatLocale, t } = useI18n();
+  const expiryId = useId();
   const [copied, setCopied] = useState(false);
   const active = status === "active";
   const statusLabel =
@@ -63,7 +64,7 @@ export function InviteCode({
         </p>
       ) : null}
 
-      <p id="invite-code-expiry" className="text-body-small text-on-surface-variant">
+      <p id={expiryId} className="text-body-small text-on-surface-variant">
         {t(
           daysRemaining === 1
             ? "family.invitationExpiresOne"
@@ -90,7 +91,7 @@ export function InviteCode({
             variant="secondary"
             size="sm"
             loading={loading}
-            aria-describedby="invite-code-expiry"
+            aria-describedby={expiryId}
             onClick={() => void copy()}
           >
             {t("common.copyCode")}

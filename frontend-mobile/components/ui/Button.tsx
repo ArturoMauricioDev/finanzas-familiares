@@ -14,6 +14,7 @@ export function Button({
   loading,
   variant = "primary",
   accessibilityLabel,
+  accessibilityHint,
 }: {
   title: string;
   onPress?: () => void;
@@ -21,6 +22,7 @@ export function Button({
   loading?: boolean;
   variant?: ButtonVariant;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
 }) {
   const { colors } = useTheme();
   const { t } = useI18n();
@@ -40,6 +42,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       onPress={onPress}
       disabled={disabled || loading}

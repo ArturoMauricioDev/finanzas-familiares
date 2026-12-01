@@ -76,10 +76,6 @@ def create_invitation(db: Session, user_id, request):
     codigo = _generate_invitation_code(db)
     expira_en = _utcnow() + timedelta(days=INVITATION_EXPIRY_DAYS)
 
-    parentesco = (
-        (request.parentesco or "").strip() if request.rol_familiar == FamilyRoleEnum.otro else None
-    )
-
     invitation = Invitation(
         family_id=membership.family_id,
         codigo=codigo,
@@ -88,7 +84,7 @@ def create_invitation(db: Session, user_id, request):
         expira_en=expira_en,
         usado=False,
         rol_familiar=request.rol_familiar,
-        parentesco=parentesco or None,
+        parentesco=None,
     )
     db.add(invitation)
     db.commit()
@@ -100,7 +96,6 @@ def create_invitation(db: Session, user_id, request):
         invitation_id=str(invitation.id),
         codigo=codigo,
         rol_familiar=invitation.rol_familiar,
-        parentesco=invitation.parentesco,
         expira_en=_ensure_utc(invitation.expira_en),
         usado=False,
     )
@@ -134,10 +129,42 @@ def get_invitation(db: Session, user_id, invitation_id):
         invitation_id=str(invitation.id),
         codigo=invitation.codigo,
         rol_familiar=invitation.rol_familiar,
-        parentesco=invitation.parentesco,
         expira_en=_ensure_utc(invitation.expira_en),
         usado=invitation.usado,
     )
+
+
+def list_invitations(db: Session, user_id):
+    membership = _active_membership(db, user_id)
+    if not membership or membership.role != RoleEnum.admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can view invitations",
+        )
+
+    from app.schemas.invitation import InvitationResponse
+
+    invitations = (
+        db.query(Invitation)
+        .filter(
+            Invitation.family_id == membership.family_id,
+            Invitation.usado.is_(False),
+            Invitation.expira_en > _utcnow(),
+        )
+        .order_by(Invitation.fecha_creacion.desc())
+        .all()
+    )
+
+    return [
+        InvitationResponse(
+            invitation_id=str(invitation.id),
+            codigo=invitation.codigo,
+            rol_familiar=invitation.rol_familiar,
+            expira_en=_ensure_utc(invitation.expira_en),
+            usado=invitation.usado,
+        )
+        for invitation in invitations
+    ]
 
 
 def join_invitation(db: Session, user_id, request):

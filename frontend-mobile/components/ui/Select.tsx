@@ -18,17 +18,21 @@ export function Select({
   value,
   options,
   onChange,
+  placeholder,
+  error,
 }: {
   label: string;
   value: string;
   options: SelectOption[];
   onChange: (value: string) => void;
+  placeholder?: string;
+  error?: string;
 }) {
   const { t } = useI18n();
   const { colors } = useTheme();
   const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const current = options.find((option) => option.value === value)?.label ?? value;
+  const current = options.find((option) => option.value === value)?.label ?? placeholder ?? value;
 
   return (
     <View style={styles.root}>
@@ -38,10 +42,23 @@ export function Select({
         accessibilityLabel={`${label}: ${current}`}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        style={[styles.trigger, { borderColor: colors.outline }]}
+        style={[
+          styles.trigger,
+          { borderColor: error ? colors.error : colors.outline },
+        ]}
       >
-        <Text style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}>{current}</Text>
+        <Text
+          style={[
+            typeStyle("bodyLarge"),
+            { color: current ? colors.onSurface : colors.onSurfaceVariant },
+          ]}
+        >
+          {current}
+        </Text>
       </Pressable>
+      {error ? (
+        <Text style={[typeStyle("bodySmall"), { color: colors.error }]}>{error}</Text>
+      ) : null}
       <Modal
         visible={open}
         transparent

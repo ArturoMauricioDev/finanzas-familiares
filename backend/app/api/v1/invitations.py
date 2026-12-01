@@ -24,6 +24,14 @@ def create_invitation(
     return invitation_service.create_invitation(db, current_user["user_id"], request)
 
 
+@router.get("/families/me/invitations", response_model=list[InvitationResponse])
+def list_invitations(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    return invitation_service.list_invitations(db, current_user["user_id"])
+
+
 @router.get("/families/me/invitations/{invitation_id}", response_model=InvitationResponse)
 def get_invitation(
     invitation_id: UUID,

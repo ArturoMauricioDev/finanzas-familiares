@@ -22,18 +22,37 @@ test.describe("Invitación y unión por código", () => {
       page.getByRole("heading", { level: 1, name: "Familia Invitación" }),
     ).toBeVisible();
 
-    const roleSelect = page.getByLabel("Rol de la persona que invitas");
+    await page.getByRole("button", { name: "Invitar" }).click();
+    const dialog = page.getByRole("dialog");
+    const roleSelect = dialog.getByLabel("Rol de la persona que invitas");
     await expect(roleSelect).toHaveValue("hijo");
 
-    await page.getByRole("button", { name: "Generar invitación" }).click();
+    await dialog.getByRole("button", { name: "Generar invitación" }).click();
 
+    await expect(dialog.getByText("Invitación para: Hijo")).toBeVisible();
+    await expect(dialog.getByText(/Código de un solo uso/)).toBeVisible();
+    await expect(dialog.getByText(/Caduca el .+ · 7 días restantes/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Copiar código" })).toBeVisible();
+  });
+
+  test("la invitación generada queda listada como pendiente", async ({ openAs, request }) => {
+    const { session } = await createFamilyViaApi(request, actor(8), {
+      nombre: "Familia Pendientes",
+    });
+    const page = await openAs(session, { path: "/family/members" });
+
+    await page.getByRole("button", { name: "Invitar" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Generar invitación" }).click();
+    await expect(dialog.getByText("Invitación para: Hijo")).toBeVisible();
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+
+    await expect(page.getByText("Invitaciones")).toBeVisible();
     await expect(page.getByText("Invitación para: Hijo")).toBeVisible();
-    await expect(page.locator("#invite-code-expiry")).toContainText("Código de un solo uso");
-    await expect(page.getByText(/Caduca el .+ · 7 días restantes/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Copiar código" })).toBeVisible();
   });
 
-  test("el rol Otro exige vínculo y el campo desaparece al cambiarlo", async ({
+  test("el rol Otro pide un segundo nivel de vínculo y el campo desaparece al cambiarlo", async ({
     openAs,
     request,
   }) => {
@@ -41,21 +60,23 @@ test.describe("Invitación y unión por código", () => {
       nombre: "Familia Vínculo",
     });
     const page = await openAs(session, { path: "/family/members" });
-    const roleSelect = page.getByLabel("Rol de la persona que invitas");
+    await page.getByRole("button", { name: "Invitar" }).click();
+    const dialog = page.getByRole("dialog");
+    const roleSelect = dialog.getByLabel("Rol de la persona que invitas");
 
     await roleSelect.selectOption("otro");
-    const kinship = page.getByLabel("Vínculo familiar");
-    await expect(kinship).toBeVisible();
+    const relation = dialog.getByLabel("Vínculo familiar");
+    await expect(relation).toBeVisible();
 
-    await page.getByRole("button", { name: "Generar invitación" }).click();
-    await expect(page.getByText("Indica el vínculo familiar para continuar.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Generar invitación" }).click();
+    await expect(dialog.getByText("Elige el vínculo familiar para continuar.")).toBeVisible();
 
-    await kinship.fill("Cuñada");
-    await page.getByRole("button", { name: "Generar invitación" }).click();
-    await expect(page.getByText("Invitación para: Otro")).toBeVisible();
+    await relation.selectOption("abuela");
+    await dialog.getByRole("button", { name: "Generar invitación" }).click();
+    await expect(dialog.getByText("Invitación para: Abuela")).toBeVisible();
 
     await roleSelect.selectOption("hijo");
-    await expect(kinship).toHaveCount(0);
+    await expect(relation).toHaveCount(0);
   });
 
   test("unirse normaliza minúsculas y espacios y entra a la familia", async ({
@@ -113,12 +134,15 @@ test.describe("Invitación y unión por código", () => {
     expect(me?.rol_familiar ?? null).toBeNull();
   });
 
-  test("el backend rechaza un parentesco con un rol que no lo admite", async ({ request }) => {
+  test("el backend ignora el parentesco heredado", async ({ request }) => {
     const { session } = await createFamilyViaApi(request, actor(7));
     const response = await request.post(`${API_URL}/api/v1/families/me/invitations`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
       data: { rol_familiar: "hijo", parentesco: "Cuñada" },
     });
-    expect(response.status()).toBe(422);
+    expect(response.status()).toBe(201);
+    const body = await response.json();
+    expect(body.rol_familiar).toBe("hijo");
+    expect(body.parentesco).toBeUndefined();
   });
 });

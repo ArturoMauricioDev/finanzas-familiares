@@ -47,6 +47,11 @@ el ciclo de vida de la familia."
 - Q: ¿El wizard debe reiniciar siempre en el paso 1? → A: no; una entrada nueva abre en el paso 1 y una recarga retoma el paso guardado, preservando FR-043/SC-015.
 - Q: ¿Qué copy debe tener la pantalla de elección de familia? → A: se elimina la promesa de finanzas "en una próxima entrega"; el subtítulo invita a crear o unirse y cada tarjeta declara su consecuencia (ser administrador o unirse con el código recibido).
 - Q: ¿Qué pasa con el copy de Ajustes y Aviso legal que aún anunciaba finanzas futuras? → A: se alinea con la spec 004 ya implementada: "Acerca de Kitho" y el aviso legal describen la organización de la familia y sus finanzas en presente, sin prometer entregas futuras ni presupuestos aún no disponibles.
+- Q: ¿Dónde vive la invitación en la pantalla Familia? → A: la sección deja el cuerpo y pasa a un botón **Invitar** arriba a la derecha del card **Integrantes**, visible solo para administradores; el botón abre la invitación en un **diálogo modal**. Con 10 integrantes activos el botón queda deshabilitado.
+- Q: ¿Cómo se eligen los roles al invitar? → A: en dos niveles. El primer selector ofrece padre, madre, hijo, hija y otro. Al elegir **Otro**, aparece un segundo selector con abuelo, abuela, tío, tía, sobrino, sobrina y otro; este último no pide texto y se guarda como `otro`. El wizard de creación no cambia: sigue ofreciendo solo padre y madre.
+- Q: ¿Qué ocurre con los códigos pendientes que ya se generaron? → A: se muestran en una tarjeta **Invitaciones** debajo de **Integrantes**, visible solo para administradores y solo cuando hay códigos pendientes (no usados y no caducados), cada uno con copiar y compartir. Se alimenta de un endpoint nuevo `GET /api/v1/families/me/invitations`.
+- Q: ¿Qué ve quien no administra? → A: no ve el botón **Invitar**, ni la tarjeta de invitaciones, ni códigos; se elimina el mensaje que explicaba por qué no podía invitar.
+- Q: ¿El vínculo familiar sigue siendo texto libre y viaja en el contrato? → A: no. El vínculo se elige del segundo selector y viaja como `rol_familiar`; `parentesco` sale de `CreateInvitationRequest` e `InvitationResponse`. Las columnas y los datos históricos se conservan, y al unirse se sigue copiando el `parentesco` heredado si existe.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -105,9 +110,9 @@ familia activa.
 
 ### User Story 3 - Invitar declarando el rol de la persona invitada (Priority: P1)
 
-Quien administra la familia genera un código de un solo uso e indica quién va a entrar: padre,
-madre, hijo, hija, tío, abuelo u otro. Si elige **Otro**, indica el vínculo familiar; en cualquier
-otra opción ese campo no se muestra. Quien se une no vuelve a elegir rol.
+Quien administra la familia genera un código de un solo uso e indica quién va a entrar en dos
+niveles: padre, madre, hijo, hija u otro; si elige **Otro**, elige a su vez abuelo, abuela, tío,
+tía, sobrino, sobrina u otro. Quien se une no vuelve a elegir rol.
 
 **Why this priority**: define los permisos de cada integrante en el momento correcto, sin pedirle
 datos de modelo a quien solo quiere entrar.
@@ -121,13 +126,17 @@ con el que entra la segunda cuenta.
    **Then** quien lo use entra como administrador de esa familia.
 2. **Given** una persona administradora, **When** genera un código con rol hijo o hija,
    **Then** quien lo use entra como miembro, sin permisos de administración.
-3. **Given** una persona que no administra, **When** entra a la pantalla de invitación,
-   **Then** ve por qué no puede invitar y quién sí puede.
+3. **Given** una persona que no administra, **When** entra a la pantalla Familia, **Then** no ve el
+   botón **Invitar** ni la tarjeta de invitaciones, y tampoco accede a ningún código.
 4. **Given** un código ya emitido antes de este cambio (sin rol declarado), **When** alguien lo
    usa, **Then** entra como miembro y la lista lo muestra como "Miembro".
-5. **Given** una persona administradora que elige **Otro** como rol, **When** completa la
-   invitación, **Then** el campo vínculo familiar aparece y es obligatorio; si elige cualquier
-   otro rol, el campo no aparece ni se envía.
+5. **Given** una persona administradora que elige **Otro** en el primer selector, **When** abre el
+   segundo selector, **Then** elige entre abuelo, abuela, tío, tía, sobrino, sobrina u otro; la
+   opción **Otro** del segundo nivel no pide texto y se guarda como `otro`; con cualquier opción del
+   primer nivel distinta de **Otro**, el segundo selector no aparece ni se envía.
+6. **Given** una persona administradora con códigos pendientes, **When** vuelve a la pantalla
+   Familia, **Then** ve la tarjeta **Invitaciones** con cada código vigente listo para copiar o
+   compartir.
 
 ---
 
@@ -239,16 +248,17 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   parentesco.
 - **FR-010**: Un código MUST ser de un solo uso, MUST caducar a los 7 días y MUST NOT permitir
   superar los 10 integrantes activos.
-- **FR-011**: Quien invita MUST declarar el rol de la persona invitada entre padre, madre, hijo,
-  hija, tío, abuelo u otro al generar el código.
+- **FR-011**: Quien invita MUST declarar el rol de la persona invitada en dos niveles: primero
+  padre, madre, hijo, hija u otro; si elige **Otro**, después abuelo, abuela, tío, tía, sobrino,
+  sobrina u otro.
 - **FR-012**: Al unirse, la persona MUST recibir el rol declarado en el código, sin posibilidad de
   elegir otro.
-- **FR-013**: Los roles padre y madre MUST otorgar administración; hijo, hija, tío, abuelo y otro
-  MUST entrar como miembros sin administración.
+- **FR-013**: Los roles padre y madre MUST otorgar administración; hijo, hija, tío, tía, abuelo,
+  abuela, sobrino, sobrina y otro MUST entrar como miembros sin administración.
 - **FR-014**: Un código emitido sin rol declarado MUST incorporar a la persona como miembro, sin rol
   familiar, y la lista MUST mostrarla como "Miembro" (nunca "Sin nombre").
-- **FR-015**: Solo quien administra MUST poder generar códigos; quien no administra MUST ver una
-  explicación de quién puede y por qué.
+- **FR-015**: Solo quien administra MUST poder generar códigos. Quien no administra MUST NOT ver el
+  botón **Invitar**, ni la tarjeta de invitaciones, ni códigos pendientes.
 
 **Estados, idioma y accesibilidad**
 
@@ -277,8 +287,11 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   formatearse con el idioma activo, nunca concatenados a mano.
 - **FR-026**: El feedback de éxito MUST ser local e inmediato, junto al control que lo produjo;
   MUST NOT usarse un aviso global lejano, ni introducir skeletons o toasts como patrón nuevo.
-- **FR-027**: Cuando no exista un código activo, la pantalla de invitación MUST explicarlo y MUST
-  ofrecer generarlo; cuando exista, MUST mostrar para qué rol es y cuándo caduca.
+- **FR-027**: La pantalla Familia MUST mostrar un botón **Invitar** arriba a la derecha del card
+  **Integrantes** (solo administradores), que abre la invitación en un diálogo modal; con 10
+  integrantes activos el botón MUST quedar deshabilitado. Los códigos pendientes MUST listarse en
+  una tarjeta **Invitaciones** debajo de Integrantes, visible solo si existen, mostrando el rol y la
+  caducidad de cada uno con acciones de copiar y compartir.
 - **FR-028**: Las pantallas MUST verificarse en 375, 768, 1024 y 1440 de ancho en web y en iOS y
   Android en móvil, sin cards dentro de cards ni más de dos líneas por fila en listas.
 - **FR-029**: La pantalla de elegir familia MUST adaptar su acción primaria al origen de la
@@ -288,8 +301,9 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **FR-030**: Una persona que llega con un código de invitación pendiente MUST NOT tener que pasar
   por la pantalla de elegir familia para unirse; el código MUST conservarse a través del login de
   modo que, tras autenticarse, la persona llegue directamente a **Unirme**.
-- **FR-031**: El campo **Vínculo familiar** MUST mostrarse y ser obligatorio únicamente cuando el rol
-  elegido sea **Otro**; con cualquier otro rol MUST ocultarse y no enviarse al backend.
+- **FR-031**: El segundo selector de vínculo MUST mostrarse y ser obligatorio únicamente cuando la
+  primera opción elegida sea **Otro**; con cualquier otra opción MUST ocultarse y no enviarse al
+  backend. La opción **Otro** del segundo nivel MUST NOT pedir texto y MUST enviarse como `otro`.
 - **FR-032**: La acción de crear familia MUST rotularse **Crear familia** en toda la interfaz, nunca
   "crear grupo".
 - **FR-033**: La invitación en Home MUST rotularse **Agregar integrantes a tu familia**, nunca
@@ -324,9 +338,10 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   MUST NOT contener secretos ni datos de servidor.
 - **FR-044**: Los errores de acción MUST mostrarse junto al paso que los origina; un error de
   validación de moneda MUST devolver al paso de la moneda conservando el resto.
-- **FR-045**: Un código ya aceptado MUST dejar de mostrarse a la persona que lo emitió: la pantalla
-  de invitación MUST volver a consultar el estado del código guardado al entrar y, si ya fue usado,
-  MUST ocultarlo y volver al estado sin código activo (FR-027), sin permitir copiarlo ni compartirlo.
+- **FR-045**: La pantalla Familia MUST obtener los códigos pendientes de
+  `GET /api/v1/families/me/invitations` (solo administradores, no usados y no caducados, del más
+  reciente al más antiguo) y MUST dejar de mostrar un código en cuanto deja de estar pendiente, sin
+  permitir copiarlo ni compartirlo.
 - **FR-046**: La sección de la familia MUST llamarse **Familia** en la navegación (es y en, incluida
   la etiqueta accesible) y el acceso desde Home MUST rotularse "Ver familia" / "View family"; el
   encabezado interno de la pantalla MUST seguir siendo "Integrantes", sin usar jerga de modelo.
@@ -357,10 +372,11 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **Familia**: núcleo familiar con nombre, una única moneda para todos sus registros y hasta 10
   integrantes activos.
 - **Membresía**: vínculo entre una persona y una familia. Tiene un rol familiar (padre, madre, hijo,
-  hija, tío, abuelo u otro) y un permiso derivado (administrador solo para padre y madre; miembro
-  para el resto). Cuando el rol es **Otro**, el vínculo familiar es obligatorio.
+  hija, tío, tía, abuelo, abuela, sobrino, sobrina u otro) y un permiso derivado (administrador solo
+  para padre y madre; miembro para el resto).
 - **Invitación**: código de un solo uso emitido por una persona administradora. Declara el rol de
-  quien lo usará, incluye el vínculo familiar solo si el rol es **Otro** y caduca a los 7 días.
+  quien lo usará y caduca a los 7 días. El vínculo familiar se expresa con ese mismo rol; la columna
+  histórica `parentesco` se conserva pero ya no forma parte del contrato.
 
 ## Success Criteria *(mandatory)*
 
@@ -396,8 +412,8 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   persistidos.
 - **SC-016**: 0 violaciones de accesibilidad (foco al paso, live region de progreso,
   `aria-current`) en las verificaciones automatizadas.
-- **SC-017**: 0 códigos ya aceptados mostrados como activos en la sesión de quien los emitió
-  (verificado por prueba automatizada al volver a Miembros).
+- **SC-017**: 0 códigos ya usados o caducados mostrados como pendientes y 0 códigos visibles para
+  quien no administra (verificado por prueba automatizada al volver a Familia).
 - **SC-018**: El menú del avatar ofrece Perfil y Cerrar sesión en web, y la pantalla de Perfil ofrece
   Cerrar sesión en móvil; 100% de los cierres piden confirmación y terminan en `/auth/login` con la
   sesión limpia.
@@ -414,10 +430,11 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   única explicada antes de crear; D4 solo administradores invitan; D5 medición con Umami.
 - **Roles fijos en esta etapa**: no se cambia el rol de una persona después de unirse; esa capacidad
   queda fuera de alcance.
-- **Catálogo de roles**: padre, madre, hijo, hija, tío, abuelo y otro. Solo padre y madre
-  administran; tío, abuelo y otro entran como miembros.
-- **Vínculo familiar**: es texto libre y solo se solicita cuando el rol es **Otro**; en los demás
-  casos no se muestra ni se persiste.
+- **Catálogo de roles**: padre, madre, hijo, hija, tío, tía, abuelo, abuela, sobrino, sobrina y otro.
+  Solo padre y madre administran; el resto entra como miembro. El wizard de creación solo ofrece
+  padre y madre.
+- **Vínculo familiar**: se elige en un segundo nivel del selector y se guarda como rol familiar; la
+  opción **Otro** del segundo nivel no pide texto. El campo histórico `parentesco` deja de enviarse.
 - **Padres y madres son pares**: ambos administran con los mismos permisos.
 - **Una familia por persona**: no existe pertenencia simultánea a varias familias activas.
 - **Acceso**: se reutiliza el inicio de sesión con Google ya existente.

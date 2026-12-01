@@ -232,17 +232,17 @@ export const api = {
     return request<FamilyDetail>("/families/me");
   },
 
-  createInvitation(payload: {
-    rolFamiliar: FamilyRole;
-    parentesco?: string;
-  }): Promise<Invitation> {
+  createInvitation(payload: { rolFamiliar: FamilyRole }): Promise<Invitation> {
     return request<Invitation>("/families/me/invitations", {
       method: "POST",
       body: JSON.stringify({
         rol_familiar: payload.rolFamiliar,
-        parentesco: payload.parentesco,
       }),
     });
+  },
+
+  listInvitations(): Promise<Invitation[]> {
+    return request<Invitation[]>("/families/me/invitations");
   },
 
   getInvitation(invitationId: string): Promise<Invitation> {
