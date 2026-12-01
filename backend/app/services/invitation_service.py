@@ -149,6 +149,7 @@ def list_invitations(db: Session, user_id):
         .filter(
             Invitation.family_id == membership.family_id,
             Invitation.usado.is_(False),
+            Invitation.revocada_en.is_(None),
             Invitation.expira_en > _utcnow(),
         )
         .order_by(Invitation.fecha_creacion.desc())
@@ -165,6 +166,43 @@ def list_invitations(db: Session, user_id):
         )
         for invitation in invitations
     ]
+
+
+def revoke_invitation(db: Session, user_id, invitation_id):
+    membership = _active_membership(db, user_id)
+    if not membership or membership.role != RoleEnum.admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can revoke invitations",
+        )
+
+    invitation = (
+        db.query(Invitation)
+        .filter(
+            Invitation.id == invitation_id,
+            Invitation.family_id == membership.family_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not invitation:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invitation not found",
+        )
+
+    if invitation.revocada_en is not None:
+        return None
+
+    if invitation.usado or _ensure_utc(invitation.expira_en) <= _utcnow():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Invitation cannot be cancelled",
+        )
+
+    invitation.revocada_en = _utcnow()
+    db.commit()
+    return None
 
 
 def join_invitation(db: Session, user_id, request):
@@ -198,6 +236,12 @@ def join_invitation(db: Session, user_id, request):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invitation code already used",
+        )
+
+    if invitation.revocada_en is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invitation code revoked",
         )
 
     if _ensure_utc(invitation.expira_en) < _utcnow():

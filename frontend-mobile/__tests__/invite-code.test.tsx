@@ -64,4 +64,41 @@ describe("mobile InviteCode", () => {
     expect(screen.getByText("Usada")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copiar código" })).toBeNull();
   });
+
+  it("shows the three pending actions and calls onCancel from Eliminar código", async () => {
+    const onCancel = jest.fn();
+    await renderWithProviders(
+      <InviteCode
+        code="ABCD1234"
+        expiresAt={expiresAt}
+        daysRemaining={7}
+        onCopy={jest.fn()}
+        onShare={jest.fn()}
+        onCancel={onCancel}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Compartir código" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancelar invitación" })).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Eliminar código" }));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the delete action when the invitation is not pending", async () => {
+    await renderWithProviders(
+      <InviteCode
+        code="ABCD1234"
+        expiresAt={expiresAt}
+        daysRemaining={0}
+        status="expired"
+        onCopy={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Eliminar código" })).toBeNull();
+  });
 });

@@ -1,9 +1,10 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
-import { Badge, Button, ErrorMessage } from "@/components/ui";
+import { Badge, Button, ErrorMessage, IconButton } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { formatInvitationCode, type InvitationStatus } from "@/lib/invitation";
 
@@ -15,6 +16,8 @@ export interface InviteCodeProps {
   status?: InvitationStatus;
   onCopy: () => void | Promise<void>;
   onShare?: () => void | Promise<void>;
+  onCancel?: () => void;
+  cancelLoading?: boolean;
   loading?: boolean;
   error?: string | null;
 }
@@ -27,6 +30,8 @@ export function InviteCode({
   status = "active",
   onCopy,
   onShare,
+  onCancel,
+  cancelLoading = false,
   loading = false,
   error,
 }: InviteCodeProps) {
@@ -51,7 +56,19 @@ export function InviteCode({
     <div className="space-y-3 rounded-sm bg-surface-container-high p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-label-large font-semibold text-on-surface">{t("family.invitationCode")}</p>
-        <Badge tone={statusTone}>{statusLabel}</Badge>
+        <div className="flex items-center gap-2">
+          <Badge tone={statusTone}>{statusLabel}</Badge>
+          {active && onCancel ? (
+            <IconButton
+              label={t("family.cancelInvitation")}
+              tone="danger"
+              loading={cancelLoading}
+              onClick={onCancel}
+            >
+              <X size={18} aria-hidden="true" />
+            </IconButton>
+          ) : null}
+        </div>
       </div>
 
       <p className="select-all text-headline-small font-semibold tracking-widest text-on-surface">

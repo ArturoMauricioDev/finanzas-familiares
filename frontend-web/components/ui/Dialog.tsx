@@ -50,7 +50,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className="w-[min(92vw,32rem)] rounded-lg border border-outline-variant bg-surface p-0 text-on-surface shadow-lg backdrop:bg-scrim/40"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,32rem)] overflow-y-auto rounded-lg border border-outline-variant bg-surface p-0 text-on-surface shadow-lg backdrop:bg-scrim/40"
       onCancel={(event) => {
         if (closeDisabled) event.preventDefault();
       }}

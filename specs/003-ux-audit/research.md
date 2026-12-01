@@ -225,3 +225,71 @@ servidor.
 **Implementación**: store `{step, nombre, moneda, rolFamiliar, setField, next, back, reset}` bajo
 `kitho_family_draft`; `reset` al crear o descartar; en web `skipHydration`/`rehydrate` para evitar
 mismatch SSR. No contiene secretos ni datos de servidor.
+
+## R15 · Revocación de invitaciones pendientes
+
+**Decisión (2026-12-01)**: la acción de cancelar del listado (la X en web, el botón **Eliminar
+código** en móvil) **revoca** la invitación en el servidor. Se añade
+`invitations.revocada_en` (fecha-hora, nullable) y `DELETE /families/me/invitations/{id}` (204).
+`pendiente` pasa a ser `usado = false ∧ revocada_en = null ∧ expira_en` futura; el listado y la unión
+excluyen las revocadas. Revocar una ya usada o caducada responde `409` sin efecto.
+
+**Rationale**: una X que solo oculta el código en la interfaz dejaría un código válido circulando. La
+columna nullable es la migración mínima que invalida sin borrar trazabilidad y es idempotente.
+
+**Alternativas consideradas**:
+
+- *Ocultar solo en el cliente*: el código sigue sirviendo; contradice FR-052.
+- *Borrado duro*: pierde el historial de quién emitió y cuándo; dificulta auditar.
+- *Enum de estado completo (`emitida|usada|caducada|revocada`)*: obliga a migrar `usado` y reescribir
+  consultas; se prefiere una columna adicional.
+
+**Implementación**: migración `010_invitation_revoked_at`; servicio `revoke_invitation` con permiso de
+administrador y comprobación de estado; el contrato añade §6 y el error `invitationCodeRevoked`.
+
+## R16 · Orden de la lista de integrantes por rol
+
+**Decisión (2026-12-01)**: orden fijo en el cliente con un mapa de rango sobre `rol_familiar`:
+`padre` 1, `madre` 2, `hijo`/`hija` 3, `abuelo`/`abuela` 4, `tio`/`tia` 5, `sobrino`/`sobrina` 6,
+`otro` 7, `null` 8. Empate con `Intl.Collator` del locale activo sobre `nombre_visualizacion`. Misma
+función en web y móvil.
+
+**Rationale**: la lista está acotada a 10 integrantes; ordenar en cliente evita un cambio de contrato
+y un orden distinto entre plataformas. El collator respeta acentos y mayúsculas del idioma activo.
+
+**Alternativas consideradas**:
+
+- *Ordenar en el backend*: añade parámetros de orden al contrato y pruebas de servidor para algo que
+  la vista ya conoce; no aporta valor con 10 filas.
+- *Orden alfabético global*: ignora la jerarquía familiar pedida.
+- *Orden por fecha de alta*: no refleja la relación familiar.
+
+**Implementación**: helper `sortMembersByRole(members, locale)` duplicado en `lib/` de web y móvil;
+se aplica antes de renderizar; incluye a los integrantes sin rol al final.
+
+## R17 · Fila única (web y móvil) y centrado del modal web
+
+**Decisión (2026-12-01)**: en móvil se elimina `flexWrap` y `minWidth` de la fila; identidad con
+`flex: 1, minWidth: 0` y acciones que no se encogen; nombre con elipsis (`numberOfLines={1}`) y el rol
+se recorta antes. En web se elimina `flex-col`/`sm:flex-row` del `<li>` (fila única a todo ancho),
+la identidad pasa a `min-w-0 flex-1` con nombre y rol `truncate`, y lápiz, flecha y X se agrupan en un
+contenedor `shrink-0 flex-nowrap`. En web, el `<dialog>` recibe `m-auto` para recuperar el centrado del
+user-agent que el preflight de Tailwind anula, con `max-h` y scroll interno.
+
+**Decisión (2026-12-01, invitación en móvil)**: en la tarjeta de invitación pendiente de móvil se
+retira la X de la cabecera y la cancelación pasa a un tercer botón **Eliminar código**; los tres
+botones (Copiar, Compartir, Eliminar código) se apilan a ancho completo (`alignItems: "stretch"`), con
+el contenido centrado, para que las etiquetas largas en español no se recorten a 320 px.
+
+**Rationale**: son las dos causas reales del defecto. `dialog.showModal()` centra con `margin: auto`;
+Tailwind Preflight fija `margin: 0`, por eso el modal aparece descentrado. En React Native,
+`flexWrap: "wrap"` junto a `minWidth: 180` empuja las acciones a una segunda fila.
+
+**Alternativas consideradas**:
+
+- *Posicionamiento manual `position: fixed` + transform en web*: reimplementa el centrado nativo.
+- *Ocultar el rol en móvil*: pierde información; se prefiere truncar.
+- *Scroll horizontal de la fila*: rompe la lectura y el touch.
+
+**Implementación**: `frontend-web/components/ui/Dialog.tsx` con `m-auto`; `frontend-mobile/app/(app)/
+(tabs)/family/members.tsx` sin `flexWrap`, con truncado y acciones fijas.

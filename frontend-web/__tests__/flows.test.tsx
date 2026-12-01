@@ -70,6 +70,7 @@ jest.mock("@/lib/api", () => {
       getFamily: jest.fn(),
       createInvitation: jest.fn(),
       listInvitations: jest.fn(),
+      cancelInvitation: jest.fn(),
       joinInvitation: jest.fn(),
       joinFamilyByCode: jest.fn(),
       leaveFamily: jest.fn(),
@@ -649,6 +650,91 @@ describe("web onboarding flows", () => {
     mockApi.listInvitations.mockResolvedValueOnce([]);
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     await waitFor(() => expect(mockApi.listInvitations).toHaveBeenCalledTimes(2));
+  });
+
+  it("cancels a pending invitation after a confirmation that names its role", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 1,
+    });
+    mockApi.listInvitations.mockResolvedValue([
+      {
+        invitation_id: "invitation-1",
+        codigo: "ABCD1234",
+        rol_familiar: "abuela",
+        usado: false,
+        expira_en: "2026-12-03T00:00:00Z",
+      },
+    ]);
+    mockApi.cancelInvitation.mockResolvedValue(undefined);
+
+    render(<FamilyMembersPage />);
+
+    expect(await screen.findByText("Invitación para: Abuela")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar invitación" }));
+    expect(
+      screen.getByText("¿Cancelar la invitación para Abuela? El código dejará de funcionar."),
+    ).toBeInTheDocument();
+    const confirmButtons = screen.getAllByRole("button", { name: "Cancelar invitación" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+
+    await waitFor(() =>
+      expect(mockApi.cancelInvitation).toHaveBeenCalledWith("invitation-1"),
+    );
+    expect(await screen.findByText("Invitación cancelada.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("ABCD-1234")).not.toBeInTheDocument());
+  });
+
+  it("keeps a long member name and its actions in a single row", async () => {
+    const longName = "Alejandra María de los Ángeles Fernández de Córdoba";
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-2",
+          nombre_visualizacion: longName,
+          foto_avatar: null,
+          role: "member",
+          parentesco: "hijo",
+          estado: "activo",
+        },
+      ],
+      member_count: 2,
+    });
+
+    render(<FamilyMembersPage />);
+
+    const name = await screen.findByText(longName);
+    const row = name.closest("li");
+    expect(row).not.toBeNull();
+    expect(row!.className).toContain("flex");
+    expect(row!.className).not.toContain("flex-col");
+
+    const remove = screen.getByRole("button", { name: "Expulsar" });
+    const actions = remove.parentElement;
+    expect(actions!.className).toContain("shrink-0");
+    expect(actions!.className).toContain("flex-nowrap");
+    expect(screen.getByRole("button", { name: "Promover" })).toBeInTheDocument();
   });
 
   it("asks for a second relationship level only for the Other group", async () => {

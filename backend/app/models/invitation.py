@@ -24,5 +24,6 @@ class Invitation(Base):
     expira_en = Column(DateTime(timezone=True), nullable=False)
     usado = Column(Boolean, default=False, nullable=False)
     fecha_uso = Column(DateTime(timezone=True), nullable=True)
+    revocada_en = Column(DateTime(timezone=True), nullable=True)
     rol_familiar = Column(Enum(FamilyRoleEnum), nullable=True)
     parentesco = Column(String(80), nullable=True)

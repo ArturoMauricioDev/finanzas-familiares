@@ -32,6 +32,7 @@ import {
   invitationDaysRemaining,
   invitationStatus,
 } from "../../../../lib/invitation";
+import { sortMembersByRole } from "../../../../lib/members";
 import { applyFamilyLeft, clearSession } from "../../../../lib/session";
 import type { FamilyDetail, FamilyRole, Invitation, Member } from "../../../../lib/types";
 import { useAuthGuard } from "../../../../hooks/useAuthGuard";
@@ -53,7 +54,7 @@ const inviteRelationOptions: FamilyRole[] = [
 
 export default function FamilyMembersScreen() {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, formatLocale } = useI18n();
   const { colors } = useTheme();
   const { session, ready } = useAuthGuard(true);
   const [family, setFamily] = useState<FamilyDetail | null>(null);
@@ -74,6 +75,8 @@ export default function FamilyMembersScreen() {
   const [inviteRelationError, setInviteRelationError] = useState(false);
   const [createdInvitation, setCreatedInvitation] = useState<Invitation | null>(null);
   const [pendingInvitations, setPendingInvitations] = useState<Invitation[]>([]);
+  const [pendingCancellation, setPendingCancellation] = useState<Invitation | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [invitationsError, setInvitationsError] = useState(false);
   const [invitationsFeedback, setInvitationsFeedback] = useState<{
     kind: "success" | "error";
@@ -210,6 +213,27 @@ export default function FamilyMembersScreen() {
     }
   };
 
+  const cancelInvitation = async (invitation: Invitation) => {
+    setCancellingId(invitation.invitation_id);
+    setInvitationsFeedback(null);
+    try {
+      await api.cancelInvitation(invitation.invitation_id);
+      setPendingInvitations((current) =>
+        current.filter((item) => item.invitation_id !== invitation.invitation_id),
+      );
+      setCreatedInvitation((current) =>
+        current?.invitation_id === invitation.invitation_id ? null : current,
+      );
+      setInvitationsFeedback({ kind: "success", text: t("family.deleteInvitationCodeSuccess") });
+    } catch (err) {
+      const text = await resolveActionError(err);
+      if (text) setInvitationsFeedback({ kind: "error", text });
+    } finally {
+      setCancellingId(null);
+      setPendingCancellation(null);
+    }
+  };
+
   const shareInvitation = async (invitation: Invitation) => {
     try {
       await Share.share({
@@ -327,6 +351,9 @@ export default function FamilyMembersScreen() {
   const invitationRoleLabel = (invitation: Invitation) =>
     invitation.rol_familiar ? familyRoleLabels[invitation.rol_familiar] : undefined;
   const memberLimitReached = (family?.member_count ?? 0) >= 10;
+  const orderedMembers = family
+    ? sortMembersByRole(family.members, formatLocale)
+    : [];
 
   return (
     <Page
@@ -379,7 +406,7 @@ export default function FamilyMembersScreen() {
           {family.members.length === 0 ? (
             <EmptyState title={t("family.membersHeading")} description={t("family.membersEmpty")} />
           ) : (
-            family.members.map((member) => (
+            orderedMembers.map((member) => (
               <View
                 key={member.user_id}
                 style={[styles.member, { borderBottomColor: colors.outlineVariant }]}
@@ -392,10 +419,18 @@ export default function FamilyMembersScreen() {
                     size="md"
                   />
                   <View style={styles.memberCopy}>
-                    <Text style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}
+                    >
                       {member.nombre_visualizacion || t("common.noName")}
                     </Text>
-                    <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}
+                    >
                       {memberRelation(member)}
                       {member.user_id === session.user.id ? ` · ${t("common.you")}` : ""}
                     </Text>
@@ -450,7 +485,8 @@ export default function FamilyMembersScreen() {
         </Card>
       ) : null}
 
-      {isAdmin && (invitationsError || pendingInvitations.length > 0) ? (
+      {isAdmin &&
+      (invitationsError || pendingInvitations.length > 0 || invitationsFeedback !== null) ? (
         <Card>
           <Text style={[typeStyle("titleLarge"), { color: colors.onSurface }]}>
             {t("family.invitationsHeading")}
@@ -471,7 +507,13 @@ export default function FamilyMembersScreen() {
             />
           ) : (
             <>
-              <ErrorMessage message={invitationsFeedback?.text} />
+              {invitationsFeedback ? (
+                invitationsFeedback.kind === "success" ? (
+                  <SuccessMessage message={invitationsFeedback.text} />
+                ) : (
+                  <ErrorMessage message={invitationsFeedback.text} />
+                )
+              ) : null}
               {pendingInvitations.map((pending) => (
                 <InviteCode
                   key={pending.invitation_id}
@@ -480,8 +522,10 @@ export default function FamilyMembersScreen() {
                   expiresAt={pending.expira_en}
                   daysRemaining={invitationDaysRemaining(pending.expira_en)}
                   status={invitationStatus(pending)}
+                  cancelLoading={cancellingId === pending.invitation_id}
                   onCopy={() => copyCode(pending)}
                   onShare={() => shareInvitation(pending)}
+                  onCancel={() => setPendingCancellation(pending)}
                 />
               ))}
             </>
@@ -574,6 +618,32 @@ export default function FamilyMembersScreen() {
       ) : null}
 
       <Dialog
+        open={pendingCancellation !== null}
+        title={t("family.deleteInvitationCode")}
+        onClose={() => {
+          if (!cancellingId) setPendingCancellation(null);
+        }}
+        closeLabel={t("common.cancel")}
+      >
+        <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
+          {t("family.deleteInvitationCodeConfirm", {
+            role:
+              (pendingCancellation && invitationRoleLabel(pendingCancellation)) ||
+              t("family.memberRole"),
+          })}
+        </Text>
+        <Button
+          title={t("family.deleteInvitationCode")}
+          variant="danger"
+          loading={cancellingId !== null && cancellingId === pendingCancellation?.invitation_id}
+          disabled={cancellingId !== null}
+          onPress={() => {
+            if (pendingCancellation) void cancelInvitation(pendingCancellation);
+          }}
+        />
+      </Dialog>
+
+      <Dialog
         open={pendingRemoval !== null}
         title={t("family.removeConfirmTitle")}
         onClose={() => {
@@ -615,7 +685,6 @@ const styles = StyleSheet.create({
   },
   member: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing[3],
@@ -627,16 +696,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing[3],
     flex: 1,
-    minWidth: 180,
+    minWidth: 0,
   },
   memberCopy: {
     flex: 1,
+    minWidth: 0,
     gap: spacing[1],
   },
   memberActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing[2],
+    justifyContent: "flex-end",
+    flexShrink: 0,
+    gap: spacing[1],
   },
   invitation: {
     borderRadius: shape.sm,

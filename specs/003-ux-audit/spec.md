@@ -52,6 +52,14 @@ el ciclo de vida de la familia."
 - Q: ¿Qué ocurre con los códigos pendientes que ya se generaron? → A: se muestran en una tarjeta **Invitaciones** debajo de **Integrantes**, visible solo para administradores y solo cuando hay códigos pendientes (no usados y no caducados), cada uno con copiar y compartir. Se alimenta de un endpoint nuevo `GET /api/v1/families/me/invitations`.
 - Q: ¿Qué ve quien no administra? → A: no ve el botón **Invitar**, ni la tarjeta de invitaciones, ni códigos; se elimina el mensaje que explicaba por qué no podía invitar.
 - Q: ¿El vínculo familiar sigue siendo texto libre y viaja en el contrato? → A: no. El vínculo se elige del segundo selector y viaja como `rol_familiar`; `parentesco` sale de `CreateInvitationRequest` e `InvitationResponse`. Las columnas y los datos históricos se conservan, y al unirse se sigue copiando el `parentesco` heredado si existe.
+- Q: ¿Qué spec recibe estas clarificaciones? → A: se aplican a **003-ux-audit** (pantalla Familia: Integrantes e Invitaciones); la spec 004 no cambia.
+- Q: ¿Qué ocurre al pulsar la X de una invitación pendiente? → A: se **revoca** en el servidor: el código deja de poder usarse, desaparece del listado y la confirmación nombra el rol de la invitación. Requiere un endpoint de cancelación nuevo.
+- Q: ¿En qué plataformas aplican la cancelación y el orden por rol? → A: web y móvil, en paridad.
+- Q: ¿Cómo se desempatan dos integrantes con el mismo rol? → A: orden fijo por rol (padre, madre, hijo/hija, abuelo/abuela, tío/tía, sobrino/sobrina, otro y al final sin rol) y, dentro del mismo rol, alfabético por nombre visible.
+- Q: ¿Cómo cabe un nombre largo en una sola fila móvil? → A: nombre y rol en dos líneas a la izquierda (nombre truncado con elipsis; el rol se trunca antes), acciones a la derecha; nunca una segunda fila de acciones.
+- Q: ¿La fila única de integrante aplica también a web? → A: sí. En web, en todos los anchos (320–1440), identidad a la izquierda y acciones (lápiz, flecha y X) a la derecha, sin desbordar a una segunda fila, con el mismo truncado que móvil.
+- Q: ¿Cómo se presenta la cancelación en la invitación pendiente de móvil? → A: solo en móvil se quita la X de la cabecera; la cancelación pasa a un botón **Eliminar código** al final de la tarjeta (misma revocación, confirmación que nombra el rol). Los tres botones de la invitación (Copiar, Compartir, Eliminar código) van apilados a ancho completo y centrados.
+- Q: ¿Qué cambia en la fila de integrante de móvil? → A: la X y la flecha se agrupan más pegadas a la derecha, sin desbordar a una segunda fila.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -137,6 +145,9 @@ con el que entra la segunda cuenta.
 6. **Given** una persona administradora con códigos pendientes, **When** vuelve a la pantalla
    Familia, **Then** ve la tarjeta **Invitaciones** con cada código vigente listo para copiar o
    compartir.
+7. **Given** una invitación pendiente, **When** la persona administradora pulsa la X y confirma la
+   cancelación, **Then** el código deja de funcionar, desaparece del listado y se confirma junto a
+   la tarjeta **Invitaciones**.
 
 ---
 
@@ -157,6 +168,13 @@ de familia.
    sección financiera como "en camino", nunca con datos simulados.
 3. **Given** una persona con familia, **When** intenta abrir una pantalla del ciclo de familia,
    **Then** se le redirige a Home.
+4. **Given** una familia con integrantes de varios roles, **When** se abre la lista de
+   **Integrantes**, **Then** aparecen en el orden padre, madre, hijo/hija, abuelo/abuela, tío/tía,
+   sobrino/sobrina, otro y al final quienes no tienen rol, con desempate alfabético dentro del mismo
+   rol.
+5. **Given** un integrante con un nombre largo en móvil, **When** se muestra su fila, **Then** el
+   nombre se trunca con elipsis, el rol se recorta antes y la X y las flechas permanecen en la misma
+   fila, sin desbordar a una segunda.
 
 ---
 
@@ -215,6 +233,13 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - Familia creada en otra pestaña o sesión durante el wizard: el alta responde 409/400 y se redirige
   a Home.
 - Sesión caducada a mitad del wizard: se refresca y, si falla, se va al login conservando el borrador.
+- Revocar una invitación ya usada o caducada: la acción no está disponible; si llega igual, se
+  rechaza sin efecto y se explica.
+- Revocar una invitación sin conexión: la acción se bloquea con explicación y no se ejecuta.
+- Se revoca la última invitación pendiente: la tarjeta **Invitaciones** desaparece.
+- Integrante sin rol (código heredado): se ordena al final de la lista y se muestra como "Miembro".
+- Nombre largo en móvil: se trunca con elipsis y la fila sigue en una sola línea, con las acciones
+  visibles.
 
 ## Requirements *(mandatory)*
 
@@ -288,12 +313,16 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **FR-026**: El feedback de éxito MUST ser local e inmediato, junto al control que lo produjo;
   MUST NOT usarse un aviso global lejano, ni introducir skeletons o toasts como patrón nuevo.
 - **FR-027**: La pantalla Familia MUST mostrar un botón **Invitar** arriba a la derecha del card
-  **Integrantes** (solo administradores), que abre la invitación en un diálogo modal; con 10
-  integrantes activos el botón MUST quedar deshabilitado. Los códigos pendientes MUST listarse en
-  una tarjeta **Invitaciones** debajo de Integrantes, visible solo si existen, mostrando el rol y la
-  caducidad de cada uno con acciones de copiar y compartir.
+  **Integrantes** (solo administradores), que abre la invitación en un diálogo modal **centrado
+  horizontal y verticalmente** en la ventana; con 10 integrantes activos el botón MUST quedar
+  deshabilitado. Los códigos pendientes MUST listarse en una tarjeta **Invitaciones** debajo de
+  Integrantes, visible solo si existen, mostrando el rol y la caducidad de cada uno con acciones de
+  copiar, compartir y cancelar.
 - **FR-028**: Las pantallas MUST verificarse en 375, 768, 1024 y 1440 de ancho en web y en iOS y
-  Android en móvil, sin cards dentro de cards ni más de dos líneas por fila en listas.
+  Android en móvil, sin cards dentro de cards ni más de dos líneas por fila en listas. En web (de
+  320 a 1440 px) y en móvil, la fila de cada integrante MUST permanecer en **una sola fila**:
+  identidad a la izquierda y acciones (lápiz, flecha y X) a la derecha, sin desbordar a una segunda
+  fila.
 - **FR-029**: La pantalla de elegir familia MUST adaptar su acción primaria al origen de la
   persona: con un código de invitación pendiente, "unirme con un código" es la primaria y el código
   ya está disponible; sin código pendiente, "crear familia" es la primaria y "me invitaron" aparece
@@ -364,6 +393,24 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **FR-051**: La pantalla de Ajustes MUST NOT duplicar las acciones de Perfil (editar datos o
   avatar); esas acciones MUST ofrecerse solo en Perfil y en el acceso de edición de la fila propia
   de Integrantes.
+- **FR-052**: Cada invitación pendiente MUST ofrecer una acción de **cancelación** que revoca el
+  código en el servidor; tras confirmar, el código MUST dejar de poder usarse y MUST desaparecer del
+  listado. La confirmación MUST nombrar el rol de la invitación. En web la acción es un icono X con
+  nombre accesible en la cabecera; en móvil es un botón **Eliminar código** al final de la tarjeta,
+  junto a Copiar y Compartir. Revocar MUST validarse en el backend, MUST requerir permiso de
+  administrador y MUST NOT aplicarse a una invitación ya usada o caducada (se rechaza sin efecto y se
+  explica).
+- **FR-053**: La lista de **Integrantes** MUST ordenarse por rol con este orden fijo: padre, madre,
+  hijo/hija, abuelo/abuela, tío/tía, sobrino/sobrina, otro y, al final, quienes no tienen rol.
+  Dentro del mismo rol MUST ordenarse alfabéticamente por nombre visible. El orden MUST ser el mismo
+  en web y móvil.
+- **FR-054**: En web y móvil, el nombre y el rol de cada integrante MUST truncarse con elipsis
+  cuando no quepan, recortando primero el rol; el truncado MUST NOT empujar la X, el lápiz ni las
+  flechas a otra fila.
+- **FR-055**: Cancelar una invitación MUST estar disponible en web y móvil y MUST cubrir la matriz
+  de estados: sin conexión se bloquea con explicación y el éxito se anuncia junto a la tarjeta
+  **Invitaciones**. En móvil, los tres botones de una invitación pendiente (Copiar, Compartir,
+  Eliminar código) MUST mostrarse apilados a ancho completo y con su contenido centrado.
 
 ### Key Entities
 
@@ -376,7 +423,8 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   para padre y madre; miembro para el resto).
 - **Invitación**: código de un solo uso emitido por una persona administradora. Declara el rol de
   quien lo usará y caduca a los 7 días. El vínculo familiar se expresa con ese mismo rol; la columna
-  histórica `parentesco` se conserva pero ya no forma parte del contrato.
+  histórica `parentesco` se conserva pero ya no forma parte del contrato. Puede ser **revocada** por
+  un administrador antes de usarse; una invitación revocada no puede usarse y deja de listarse.
 
 ## Success Criteria *(mandatory)*
 

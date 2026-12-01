@@ -138,3 +138,35 @@ botón oficial de Google.
 
 **Observaciones abiertas**: enlace visible a privacidad/términos (UX-02.2). La jerarquía de la
 pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se verifica en la ronda 1.
+
+## 10. Enmienda 2026-12-01 — cancelar invitación, orden y fila única
+
+- [x] **Cancelar invitación (FR-052/FR-055)**: en web, cada código pendiente muestra una X con
+      etiqueta accesible "Cancelar invitación"; en móvil no hay X y la cancelación es el tercer botón
+      **Eliminar código** de la tarjeta. En ambos casos la confirmación nombra el rol ("¿Eliminar el
+      código para Abuela?") y explica que el código dejará de funcionar. En móvil los tres botones de
+      la invitación (Copiar, Compartir, Eliminar código) van **apilados a ancho completo y
+      centrados**. Estados: carga en el control, éxito anunciado junto a la tarjeta y error con
+      reintento. Una invitación usada/caducada ya no aparece en la lista, así que no ofrece la acción.
+- [x] **Orden por rol (FR-053)**: Integrantes sale padre → madre → hijo/hija → abuelo/abuela →
+      tío/tía → sobrino/sobrina → otro → sin rol; empate alfabético con `Intl.Collator` del locale
+      activo.
+- [x] **Fila única web y móvil (FR-054/FR-028)**: en móvil, sin `flexWrap`, identidad `flex:1,
+      minWidth:0` con nombre y rol en una línea (`ellipsizeMode="tail"`) y acciones `flexShrink:0`; en
+      web, `<li>` en fila a todos los anchos (sin `flex-col`/`sm:flex-row`), identidad `min-w-0
+      flex-1`, nombre y rol `truncate` y acciones `shrink-0 flex-nowrap`. En móvil la X y la flecha
+      quedan agrupadas y pegadas a la derecha (`gap` mínimo, `justifyContent: flex-end`). Un nombre
+      largo no empuja el lápiz, la flecha ni la X a una segunda fila a 320–1440 px.
+- [x] **Modal centrado web (FR-027)**: `Dialog` añade `m-auto` (el preflight de Tailwind anula el
+      centrado nativo de `<dialog>`) y `max-h` con scroll interno; prueba Playwright a 768/1024/1440.
+- [x] **i18n es/en** (`family.cancelInvitation*` para web; `family.deleteInvitationCode*` para móvil;
+      `errors.details.invitationCodeRevoked`, `invitationNotCancellable`, `invitationNotFound`)
+      regenerado con `scripts/generate-shared.mjs`.
+- [x] **Verificación automatizada**: backend 144 passed / 2 skipped (incluye `204`, idempotencia,
+      `403`, `404`, `409`, listado sin revocadas y unión con revocada); web 208 passed con 1 fallo
+      **previo y ajeno** (`movement-edit.test.tsx`, spec 004, falla igual con los cambios revertidos);
+      móvil 209 passed; typecheck y lint sin errores (19 warnings previos de `set-state-in-effect`
+      en móvil); `check-shared` sincronizado, `check-ui` 139 archivos y `check-contrast` 38 pares en
+      verde; migración `010` aplicada en el contenedor.
+- [ ] **Playwright de centrado**: prueba escrita en `e2e/specs/states.spec.ts`; pendiente de
+      ejecutarse porque este entorno no levanta la app web con navegador.

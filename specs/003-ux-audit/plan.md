@@ -19,6 +19,10 @@ formulario único a tres pasos guiados en una sola ruta, con borrador persistido
 (`zustand` + `persist`). Es la primera pieza que ejercita la decisión de estado de cliente reservada
 para la spec 004.
 
+**Enmienda 2026-12-01** (FR-052...FR-055): cancelación de invitaciones pendientes desde el listado,
+orden de la lista de integrantes por rol, fila única del integrante en móvil y centrado del modal de
+invitar en web. Ver `Phase 3 — Enmienda 2026-12-01` y las decisiones R15–R17 en `research.md`.
+
 ## Summary
 
 Quien invita declara el rol de la persona invitada (`padre`, `madre`, `hijo`, `hija`, `tío`,
@@ -193,6 +197,78 @@ de roles, vínculo condicional, copys cálidos y puerta de entrada con el orden 
   justificado), error de carga (detección), error de acción local, sin permiso (n/a), éxito,
   offline/timeout.
 
+## Phase 3 — Enmienda 2026-12-01: invitaciones e integrantes
+
+**Alcance**: FR-052 (cancelar/revocar invitación), FR-053 (orden por rol), FR-054 (fila única móvil) y
+FR-027/FR-028 (modal centrado y fila sin desborde). No introduce dependencias nuevas ni tablas nuevas.
+
+**Technical Context (delta)**
+
+- **Storage**: una columna nullable `invitations.revocada_en` (migración `010_invitation_revoked_at`);
+  sin tablas nuevas.
+- **Contract**: `DELETE /families/me/invitations/{id}` (204) y `GET /families/me/invitations` excluye
+  usadas, caducadas y revocadas; el unirse con un código revocado responde `400` con motivo propio.
+- **UI**: sin librerías nuevas; se reutilizan `Dialog`, `InviteCode`, `IconButton` y los tokens.
+
+**Diseño**
+
+1. **Revocación**: servicio `revoke_invitation` con permiso de administrador; comprueba que la
+   invitación sea pendiente (`409` si usada/caducada); marca `revocada_en`; idempotente sobre una ya
+   revocada. La unión y el listado filtran `revocada_en IS NULL`.
+2. **UI de cancelar**: en web, cada fila añade un `IconButton` con X (`family.cancelInvitation`) y
+   `ConfirmDialog`. En móvil no hay X: la cancelación es el tercer botón **Eliminar código**
+   (`family.deleteInvitationCode`) del bloque de acciones, que se apila a ancho completo junto a
+   Copiar y Compartir; `Dialog` nombra el rol. Éxito y error se anuncian junto a la tarjeta; sin
+   conexión la acción se bloquea con explicación.
+3. **Orden**: helper `sortMembersByRole(members, locale)` en `lib/` de cada frontend, con el rango de
+   R16 y desempate con `Intl.Collator`; se aplica antes de renderizar en web y móvil.
+4. **Fila única (web y móvil)**: en móvil, `member` sin `flexWrap`; `memberIdentity` con
+   `flex: 1, minWidth: 0`; `memberActions` con `flexShrink: 0`; nombre y rol con elipsis (el rol se
+   recorta antes). En web, el `<li>` pierde `flex-col`/`sm:flex-row`, la identidad es
+   `min-w-0 flex-1`, nombre y rol `truncate`, y lápiz/flecha/X viven en un contenedor
+   `shrink-0 flex-nowrap`; sin segunda fila a 320–1440 px.
+5. **Modal web**: `Dialog.tsx` con `m-auto` (centrado nativo restaurado) y `max-h`/`overflow` interno.
+
+**Archivos**
+
+```text
+backend/
+├── alembic/versions/010_invitation_revoked_at.py
+├── app/models/invitation.py            # revocada_en
+├── app/schemas/invitation.py           # estado de cancelación si aplica
+├── app/services/invitation_service.py  # revoke_invitation + filtros
+└── app/api/v1/invitations.py           # DELETE /families/me/invitations/{id}
+
+frontend-web/
+├── components/ui/Dialog.tsx            # m-auto + scroll interno
+├── app/(app)/family/members/page.tsx   # X + confirmación + orden + fila única
+├── lib/api.ts                          # cancelInvitation
+├── lib/members.ts                      # sortMembersByRole (nuevo)
+└── __tests__/flows.test.tsx / invite-code.test.tsx
+
+frontend-mobile/
+├── app/(app)/(tabs)/family/members.tsx # fila única, X, orden
+├── lib/api.ts                          # cancelInvitation
+├── lib/members.ts                      # sortMembersByRole (nuevo)
+└── __tests__/flows.test.tsx
+
+shared/i18n/{es,en}.json                # family.cancelInvitation*
+```
+
+**Matriz de estados (nuevas acciones)**
+
+| Estado | Cancelar invitación |
+| --- | --- |
+| Carga de acción | X (web) / **Eliminar código** (móvil) muestra spinner y se deshabilita mientras revoca |
+| Éxito | fila desaparece; mensaje junto a la tarjeta |
+| Error local | mensaje con reintento, sin perder la fila |
+| Sin permiso | la acción no existe para quien no administra |
+| Offline | acción bloqueada con explicación |
+
+**Constitution Check (enmienda)**: sin violaciones. La autoridad de permisos y estado sigue en el
+backend (Principio V); cero dependencias o valores visuales nuevos (Principios II y UX); la revocación
+es aditiva y reversible (`downgrade` elimina la columna).
+
 ## UX Gate (skill `kitho-ux`)
 
 Toda pantalla tocada cumple, antes de cerrar B2:
@@ -220,6 +296,13 @@ Toda pantalla tocada cumple, antes de cerrar B2:
    "Atrás" sin pérdida, "Salir" con confirmación que nombre el objeto, y reutilización de
    `CurrencySelect`/`TextField`/`RadioGroup`(web)/`ChoiceGroup`(móvil)/`Stepper` sin duplicar
    (FR-036...FR-044, SC-013...SC-016).
+10. **Cancelar invitación**: en web, X con nombre accesible; en móvil, tercer botón **Eliminar
+    código** apilado a ancho completo. Confirmación que nombra el rol, estado de carga en el propio
+    control, éxito/error junto a la tarjeta y bloqueo con explicación sin conexión
+    (FR-021, FR-052, FR-055).
+11. **Integrantes en una sola fila (web y móvil)**: identidad truncada con elipsis y acciones
+    (lápiz, flecha y X) siempre visibles en la misma fila, de 320 a 1440 px en web y con texto
+    grande en móvil; el orden por rol es idéntico en web y móvil (FR-053, FR-054).
 
 ### Re-evaluación del Constitution Check
 

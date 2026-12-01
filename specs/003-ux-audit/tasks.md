@@ -584,3 +584,147 @@ siguen disponibles en Perfil y en el lápiz de Integrantes.
 
 - [X] T083 Móvil y web: retirar de Ajustes la tarjeta de **Perfil** con "Editar perfil" y "Editar
       avatar"; eliminar la clave i18n `settings.accountBody` y regenerar los mensajes (FR-051).
+
+---
+
+## Phase 20: Cancelar invitación pendiente (Enmienda 2026-12-01)
+
+**Goal**: que la X del listado **Invitaciones** revoque el código en el servidor, lo retire del
+listado y confirme nombrando el rol, per FR-052/FR-055 y contrato §6.
+
+**Independent Test**: con dos códigos generados, cancelar uno; desaparece de la lista, el mensaje
+nombra su rol y unirse con ese código responde "no válida"; el otro código sigue vigente.
+
+- [X] T084 [US3] Añadir `revocada_en` (**fecha-hora, nullable**) a `Invitation` en
+      `backend/app/models/invitation.py` y crear la migración `backend/alembic/versions/010_invitation_revoked_at.py`
+      (upgrade añade la columna; downgrade la elimina; sin relleno de datos).
+- [X] T085 [US3] Implementar `revoke_invitation` en `backend/app/services/invitation_service.py`: exigir
+      administrador (`403`), `404` si no existe o es de otra familia, `409` si `usado` o `expira_en`
+      pasada, idempotente si `revocada_en` ya no es nula; filtrar `revocada_en IS NULL` en
+      `list_invitations` (el detalle por id se conserva para consultar el código guardado).
+- [X] T086 [US3] Exponer `DELETE /families/me/invitations/{invitation_id}` (`204`) en
+      `backend/app/api/v1/invitations.py` y hacer que `join_invitation` responda `400`
+      `errors.details.invitationCodeRevoked` cuando `revocada_en` no es nula.
+- [X] T087 [P] [US3] Pruebas backend en `backend/tests/test_invitations.py`: `204`, idempotencia,
+      `403`, `404`, `409` (usada/caducada), listado sin revocadas y unión con revocada → `400`.
+- [X] T088 [P] [US3] Añadir `cancelInvitation(id)` en `frontend-web/lib/api.ts` y
+      `frontend-mobile/lib/api.ts` apuntando al endpoint de §6.
+- [X] T089 [US3] Web: en `frontend-web/app/(app)/family/members/page.tsx` añadir un `IconButton` X por
+      invitación pendiente con `ConfirmDialog` que nombre el rol (`family.cancelInvitationConfirm`),
+      estado de carga en el control, éxito/error junto a la tarjeta y bloqueo con explicación sin
+      conexión (FR-021, FR-052, FR-055).
+- [X] T090 [US3] Móvil: quitar la X de la invitación y añadir el botón **Eliminar código** al final de
+      la tarjeta (`InviteCode`), con la confirmación en
+      `frontend-mobile/app/(app)/(tabs)/family/members.tsx` (`Dialog` que nombra el rol) y los tres
+      botones de la invitación apilados a ancho completo; misma matriz de estados. La X y la flecha de
+      cada integrante quedan agrupadas y pegadas a la derecha.
+- [X] T091 [P] [US3] Añadir `family.cancelInvitation*` (web) y `family.deleteInvitationCode*` (móvil)
+      en `shared/i18n/es.json` y `shared/i18n/en.json`, y regenerar los mensajes de ambos frontends.
+- [X] T092 [P] [US3] Cubrir con pruebas de flujo en `frontend-web/__tests__/invite-code.test.tsx` y
+      `frontend-mobile/__tests__/flows.test.tsx`: X → confirmar → fila desaparece; sin red la acción se
+      bloquea.
+
+---
+
+## Phase 21: Integrantes ordenados por rol (Enmienda 2026-12-01)
+
+**Goal**: listar **Integrantes** por jerarquía familiar con desempate alfabético, per FR-053 y R16.
+
+**Independent Test**: con roles mezclados, la lista sale padre, madre, hijo/hija, abuelo/abuela,
+tío/tía, sobrino/sobrina, otro y al final sin rol; dos hijos salen alfabéticamente.
+
+- [X] T093 [P] [US3] Crear `frontend-web/lib/members.ts` con `sortMembersByRole(members, locale)`:
+      rango `padre` 1, `madre` 2, `hijo`/`hija` 3, `abuelo`/`abuela` 4, `tio`/`tia` 5,
+      `sobrino`/`sobrina` 6, `otro` 7, `null` 8; empate con `Intl.Collator(locale)` sobre
+      `nombre_visualizacion`; añadir prueba unitaria en `frontend-web/__tests__/members.test.ts`.
+- [X] T094 [P] [US3] Crear el equivalente `frontend-mobile/lib/members.ts` y su prueba en
+      `frontend-mobile/__tests__/members.test.ts` con el mismo rango y desempate.
+- [X] T095 [US3] Aplicar `sortMembersByRole` antes de renderizar en
+      `frontend-web/app/(app)/family/members/page.tsx` usando el locale activo.
+- [X] T096 [US3] Aplicar `sortMembersByRole` antes de renderizar en
+      `frontend-mobile/app/(app)/(tabs)/family/members.tsx` usando el locale activo.
+
+---
+
+## Phase 22: Fila única (web y móvil) y modal centrado (Enmienda 2026-12-01)
+
+**Goal**: que cada integrante ocupe una sola fila en web y móvil (identidad a la izquierda, acciones a
+la derecha) y que el modal de invitar quede centrado en web, per FR-027/FR-028/FR-054 y R17.
+
+**Independent Test**: con un nombre de más de 30 caracteres, la fila sigue en una sola línea con el
+lápiz, la flecha y la X visibles a 320–1440 px en web y en móvil; en web el modal aparece centrado a
+768, 1024 y 1440 px.
+
+- [X] T097 [US3] En `frontend-mobile/app/(app)/(tabs)/family/members.tsx` quitar `flexWrap` y
+      `minWidth: 180` de `member`; poner `memberIdentity` con `flex: 1, minWidth: 0` y
+      `memberActions` con `flexShrink: 0`; truncar nombre y rol con `numberOfLines={1}` y
+      `ellipsizeMode="tail"` (el rol se recorta antes).
+- [X] T097b [US3] En `frontend-web/app/(app)/family/members/page.tsx` quitar `flex-col`/`sm:flex-row`
+      del `<li>` (fila única a todo ancho); identidad `min-w-0 flex-1`, nombre y rol `truncate` y un
+      único contenedor de acciones `shrink-0 flex-nowrap` con lápiz, flecha y X.
+- [X] T098 [P] [US3] En `frontend-web/components/ui/Dialog.tsx` añadir `m-auto` para restaurar el
+      centrado nativo del `<dialog>` y `max-h` con `overflow-y-auto` interno.
+- [X] T099 [P] [US3] Pruebas: en `frontend-mobile/__tests__/flows.test.tsx` y
+      `frontend-web/__tests__/flows.test.tsx` verificar el render de una fila con nombre largo y
+      acciones visibles; en `frontend-web/e2e/specs/states.spec.ts` verificar el modal centrado en
+      768/1024/1440 y en `frontend-web/e2e/specs/responsive.spec.ts` la fila única de 320 a 1440.
+
+---
+
+## Phase 23: Polish y validación de la enmienda
+
+**Purpose**: cerrar la Definición de Hecho de la enmienda.
+
+- [X] T100 Ejecutar los escenarios 8 y 9 de `specs/003-ux-audit/quickstart.md` en web y móvil y anotar
+      el resultado.
+- [X] T101 [P] Actualizar `specs/003-ux-audit/ux-checklist.md` con cancelar invitación, orden por rol y
+      fila única; registrar el cambio en `specs/003-ux-audit/audit.md` si abre o cierra un hallazgo.
+- [X] T102 Ejecutar la suite completa (`docker compose exec backend pytest -q`; en `frontend-web/` y
+      `frontend-mobile/`: `pnpm run typecheck && pnpm run lint && pnpm test`) más
+      `node scripts/check-ui.mjs`, `node scripts/check-shared.mjs` y `node scripts/check-contrast.mjs`.
+
+---
+
+## Dependencies & Execution Order (Fases 20–23)
+
+- **Fase 20**: T084 → T085 → T086; T087 puede escribirse en paralelo con T086; T088 en paralelo con
+  T087; T089/T090 dependen de T088; T091 y T092 en paralelo al final.
+- **Fase 21**: T093 y T094 en paralelo; T095 depende de T093; T096 depende de T094. No bloquea ni
+  depende de la Fase 20.
+- **Fase 22**: T097, T098 y T099 son independientes entre sí y de las fases anteriores.
+- **Fase 23**: T100–T102 requieren Fases 20–22 completas.
+
+### Parallel Example: Fase 20
+
+```bash
+# Backend: pruebas y cliente API en paralelo
+Task: "T087 pruebas backend de revocación en backend/tests/test_invitations.py"
+Task: "T088 cancelInvitation en frontend-web/lib/api.ts y frontend-mobile/lib/api.ts"
+Task: "T091 claves family.cancelInvitation* en shared/i18n/{es,en}.json"
+```
+
+### Parallel Example: Fases 21 y 22
+
+```bash
+Task: "T093 sortMembersByRole en frontend-web/lib/members.ts"
+Task: "T094 sortMembersByRole en frontend-mobile/lib/members.ts"
+Task: "T098 m-auto en frontend-web/components/ui/Dialog.tsx"
+```
+
+## Implementation Strategy
+
+1. **MVP de la enmienda**: Fase 20 (cancelar). Es la única que añade contrato y migración; entrega
+   valor visible inmediato.
+2. Luego Fase 21 (orden) y Fase 22 (fila/centrado), que son cambios de presentación sin backend.
+3. Cerrar con Fase 23 (quickstart, checklist y suites verdes).
+
+## Resultado de la ejecución (2026-12-01)
+
+- Backend: migración `010_invitation_revoked_at` aplicada; `pytest` → **144 passed, 2 skipped**.
+- Web: `typecheck` y `lint` en verde; suite **208 passed** con 1 fallo **previo y ajeno**
+  (`movement-edit.test.tsx`, spec 004: falla igual con el árbol limpio).
+- Móvil: `typecheck` sin errores, `lint` 0 errores (19 warnings previos), suite **209 passed**.
+- Guardas: `check-shared` sincronizado, `check-ui` 139 archivos, `check-contrast` 38 pares.
+- Escenarios 8 y 9 validados por las pruebas automatizadas (cancelar/revocar, orden por rol, fila
+  única y modal centrado). La ejecución Playwright del centrado (T099) queda pendiente por falta de
+  navegador en este entorno; la prueba está escrita en `frontend-web/e2e/specs/states.spec.ts`.

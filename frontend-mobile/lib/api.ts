@@ -213,6 +213,12 @@ export const api = {
     return request<Invitation[]>("/families/me/invitations");
   },
 
+  cancelInvitation(invitationId: string): Promise<void> {
+    return request<void>(`/families/me/invitations/${encodeURIComponent(invitationId)}`, {
+      method: "DELETE",
+    });
+  },
+
   getInvitation(invitationId: string): Promise<Invitation> {
     return request<Invitation>(`/families/me/invitations/${encodeURIComponent(invitationId)}`);
   },

@@ -62,4 +62,36 @@ describe("InviteCode", () => {
     expect(screen.queryByRole("button", { name: "Copiar código" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Compartir código" })).not.toBeInTheDocument();
   });
+
+  it("shows a cancel action for a pending invitation and calls onCancel", async () => {
+    const onCancel = jest.fn();
+    await renderWithProviders(
+      <InviteCode
+        code="ABCD1234"
+        expiresAt={expiresAt}
+        daysRemaining={7}
+        onCopy={jest.fn()}
+        onCancel={onCancel}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar invitación" }));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the cancel action when the invitation is not pending", async () => {
+    await renderWithProviders(
+      <InviteCode
+        code="ABCD1234"
+        expiresAt={expiresAt}
+        daysRemaining={0}
+        status="expired"
+        onCopy={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Cancelar invitación" })).not.toBeInTheDocument();
+  });
 });

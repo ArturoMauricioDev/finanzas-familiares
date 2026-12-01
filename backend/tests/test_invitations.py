@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.models.invitation import Invitation
 from app.models.membership import FamilyRoleEnum, Membership, RoleEnum, StatusEnum
@@ -573,3 +573,131 @@ def test_member_cannot_list_invitations(client, db):
     )
 
     assert response.status_code == 403
+
+
+def _load_invitation(db, invitation_id):
+    return db.query(Invitation).filter(Invitation.id == uuid.UUID(invitation_id)).first()
+
+
+def test_revoke_invitation_hides_it_from_the_list(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+    first = _create_invitation(client, admin, rol_familiar="hijo")
+    second = _create_invitation(client, admin, rol_familiar="abuelo")
+
+    response = client.delete(
+        f"/api/v1/families/me/invitations/{first['invitation_id']}",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 204
+    assert _load_invitation(db, first["invitation_id"]).revocada_en is not None
+
+    listing = client.get(
+        "/api/v1/families/me/invitations",
+        headers=auth_headers(admin),
+    )
+    assert listing.status_code == 200
+    assert [item["invitation_id"] for item in listing.json()] == [second["invitation_id"]]
+
+
+def test_revoke_invitation_is_idempotent(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+    invitation = _create_invitation(client, admin)
+
+    url = f"/api/v1/families/me/invitations/{invitation['invitation_id']}"
+    first = client.delete(url, headers=auth_headers(admin))
+    second = client.delete(url, headers=auth_headers(admin))
+
+    assert first.status_code == 204
+    assert second.status_code == 204
+
+
+def test_member_cannot_revoke_invitation(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    invitation = _create_invitation(client, admin)
+
+    member = create_user(db, email="member@example.com")
+    db.add(
+        Membership(
+            user_id=member.id,
+            family_id=family_id,
+            role=RoleEnum.member,
+            estado=StatusEnum.activo,
+        )
+    )
+    db.commit()
+
+    response = client.delete(
+        f"/api/v1/families/me/invitations/{invitation['invitation_id']}",
+        headers=auth_headers(member),
+    )
+
+    assert response.status_code == 403
+
+
+def test_revoke_unknown_invitation_returns_404(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+
+    response = client.delete(
+        f"/api/v1/families/me/invitations/{uuid.uuid4()}",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 404
+
+
+def test_revoke_used_invitation_conflicts(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+    invitation = _create_invitation(client, admin)
+    stored = _load_invitation(db, invitation["invitation_id"])
+    stored.usado = True
+    db.commit()
+
+    response = client.delete(
+        f"/api/v1/families/me/invitations/{invitation['invitation_id']}",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 409
+
+
+def test_revoke_expired_invitation_conflicts(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+    invitation = _create_invitation(client, admin)
+    stored = _load_invitation(db, invitation["invitation_id"])
+    stored.expira_en = datetime.now(timezone.utc) - timedelta(days=1)
+    db.commit()
+
+    response = client.delete(
+        f"/api/v1/families/me/invitations/{invitation['invitation_id']}",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 409
+
+
+def test_join_revoked_invitation_fails(client, db):
+    admin = create_user(db, email="admin@example.com")
+    _create_family(client, admin)
+    invitation = _create_invitation(client, admin)
+
+    client.delete(
+        f"/api/v1/families/me/invitations/{invitation['invitation_id']}",
+        headers=auth_headers(admin),
+    )
+
+    newcomer = create_user(db, email="newcomer@example.com")
+    response = client.post(
+        "/api/v1/invitations/join",
+        json={"codigo": invitation["codigo"]},
+        headers=auth_headers(newcomer),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invitation code revoked"

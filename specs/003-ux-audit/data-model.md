@@ -26,8 +26,8 @@ para trazabilidad de las reglas.
 
 | Campo | Regla |
 | --- | --- |
-| Rol familiar | `padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `abuelo` \| `otro`; nulo solo en códigos heredados |
-| Permiso | Derivado: `padre`/`madre` → administrador; `hijo`/`hija`/`tio`/`abuelo`/`otro` o nulo → miembro |
+| Rol familiar | `padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `tia` \| `abuelo` \| `abuela` \| `sobrino` \| `sobrina` \| `otro`; nulo solo en códigos heredados |
+| Permiso | Derivado: `padre`/`madre` → administrador; `hijo`/`hija`/`tio`/`tia`/`abuelo`/`abuela`/`sobrino`/`sobrina`/`otro` o nulo → miembro |
 | Vínculo familiar (`parentesco`) | Obligatorio solo si el rol es `otro`; en el resto debe ser nulo |
 | Estado | `activo` \| `inactivo` |
 | Inmutabilidad | El rol no se cambia en esta etapa (fuera de alcance) |
@@ -47,7 +47,8 @@ para trazabilidad de las reglas.
 | `expira_en` | Fecha-hora | Creación + 7 días |
 | `usado` | Booleano | Un solo uso; pasa a verdadero al completar la unión |
 | `fecha_uso` | Fecha-hora | Nula hasta el uso |
-| **`rol_familiar`** | **Enum, nullable** | **`padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `abuelo` \| `otro`. Nulo solo en códigos anteriores a B2** |
+| **`revocada_en`** | **Fecha-hora, nullable** | **Marca la revocación manual por un administrador (FR-052). No nula ⇒ el código no puede usarse y no se lista** |
+| **`rol_familiar`** | **Enum, nullable** | **`padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `tia` \| `abuelo` \| `abuela` \| `sobrino` \| `sobrina` \| `otro`. Nulo solo en códigos anteriores a B2** |
 | **`parentesco`** | **Texto(80), nullable** | **Vínculo familiar. Obligatorio si y solo si `rol_familiar = otro`; en el resto debe ser nulo** |
 
 **Índices**: los existentes (`family_id, usado` y `codigo, usado`) se mantienen; no hace falta uno
@@ -60,6 +61,10 @@ nuevo porque el acceso sigue siendo por `codigo` o `token`.
 - **Nueva** revisión Alembic (`006_family_role_extra_values`): `ALTER TYPE familyroleenum ADD VALUE
   IF NOT EXISTS 'tio'`, `'abuelo'`, `'otro'`. En PostgreSQL el alta de valores de enum no es
   reversible de forma limpia; `downgrade()` documenta la limitación y no elimina valores en uso.
+- **Nueva** revisión Alembic (`010_invitation_revoked_at`): añade `revocada_en` (fecha-hora,
+  nullable). `downgrade()` elimina la columna; no requiere relleno de datos. Numeración posterior a
+  las migraciones ya aplicadas (`007_user_status`, `008_finance_catalog_movements`,
+  `009_family_role_more_values`).
 
 No se rellena ningún dato: los códigos existentes quedan con `rol_familiar = null` (ver R4 en
 `research.md`).
@@ -68,17 +73,19 @@ No se rellena ningún dato: los códigos existentes quedan con `rol_familiar = n
 
 ```text
 Invitación
-  emitida        (usado = false, expira_en futura)
+  emitida        (usado = false, revocada_en = null, expira_en futura)
     ├─ usada     (usado = true, fecha_uso, membresía creada con el rol de la invitación)
     ├─ caducada  (expira_en pasada, usado = false)  → no se puede usar
-    └─ anulada   → no existe en esta etapa; caducar es la única salida
+    └─ revocada  (revocada_en no nula, usado = false) → no se puede usar y no se lista
+
+Pendiente = usado = false ∧ revocada_en = null ∧ expira_en futura
 
 Unión
   persona sin familia + código válido
     → membresía activa con rol = invitación.rol_familiar
-      ├─ padre|madre                    → permiso administrador
-      ├─ hijo|hija|tio|abuelo|otro      → permiso miembro
-      └─ null                           → permiso miembro, rol familiar nulo (código heredado)
+      ├─ padre|madre                                       → permiso administrador
+      ├─ hijo|hija|tio|tia|abuelo|abuela|sobrino|sobrina|otro → permiso miembro
+      └─ null                                              → permiso miembro, rol familiar nulo (código heredado)
 ```
 
 ### Invariante del vínculo
@@ -92,7 +99,7 @@ rol_familiar ≠ otro  ⇔  parentesco nulo
 
 | Regla | Origen | Respuesta esperada |
 | --- | --- | --- |
-| Rol obligatorio al crear la invitación | FR-011 | 422 si falta o no es uno de los siete |
+| Rol obligatorio al crear la invitación | FR-011 | 422 si falta o no es uno de los once |
 | Vínculo obligatorio si el rol es `otro` | FR-031 | 422 si falta o está vacío |
 | Vínculo prohibido si el rol no es `otro` | FR-031 | 422 si llega con valor; el cliente debe omitirlo |
 | Solo administradores crean invitaciones | FR-015 / D4 | 403 |
@@ -101,6 +108,9 @@ rol_familiar ≠ otro  ⇔  parentesco nulo
 | Código caducado | FR-010 | 400 con motivo "caducado" |
 | Límite de 10 integrantes | FR-010 | 400 con motivo "límite alcanzado" |
 | Persona ya en una familia | R2 | 400 |
+| Revocar invitación: solo administrador | FR-015 / FR-052 | 403 |
+| Revocar invitación ya usada o caducada | FR-052 | 409 sin efecto; el motivo se explica |
+| Invitación revocada en el listado o al unirse | FR-052 / R4 | No aparece en el listado; unirse responde 400 "no válida" |
 | Unión simultánea con el mismo código | Edge case | La primera gana; la segunda recibe 400/409 sin dejar estado parcial |
 | Rol elegido por quien se une | FR-009/FR-012 | No se acepta: se ignora el campo y manda la invitación |
 

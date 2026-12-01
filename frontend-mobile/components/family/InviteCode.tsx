@@ -19,6 +19,8 @@ export interface InviteCodeProps {
   status?: InvitationStatus;
   onCopy: () => void | Promise<void>;
   onShare?: () => void | Promise<void>;
+  onCancel?: () => void;
+  cancelLoading?: boolean;
   loading?: boolean;
   error?: string | null;
 }
@@ -31,6 +33,8 @@ export function InviteCode({
   status = "active",
   onCopy,
   onShare,
+  onCancel,
+  cancelLoading = false,
   loading = false,
   error,
 }: InviteCodeProps) {
@@ -109,6 +113,14 @@ export function InviteCode({
           {onShare ? (
             <Button title={t("common.shareCode")} variant="text" onPress={() => void onShare()} />
           ) : null}
+          {onCancel ? (
+            <Button
+              title={t("family.deleteInvitationCode")}
+              variant="danger"
+              loading={cancelLoading}
+              onPress={onCancel}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -131,8 +143,7 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+    alignItems: "stretch",
     gap: spacing[2],
   },
 });

@@ -25,6 +25,7 @@ import {
 import { api, ApiError, refreshSession } from "@/lib/api";
 import { errorDescriptorText, toErrorDescriptor, type ErrorDescriptor } from "@/lib/errors";
 import { invitationCode, invitationDaysRemaining, invitationStatus } from "@/lib/invitation";
+import { sortMembersByRole } from "@/lib/members";
 import { applyFamilyLeft, clearSession } from "@/lib/session";
 import type { FamilyDetail, FamilyRole, Invitation, Member } from "@/lib/types";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
@@ -47,7 +48,7 @@ const iconLinkClass =
 
 export default function FamilyMembersPage() {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, formatLocale } = useI18n();
   const { session, ready } = useAuthGuard(true);
   const [family, setFamily] = useState<FamilyDetail | null>(null);
   const [error, setError] = useState<ErrorDescriptor | null>(null);
@@ -67,6 +68,8 @@ export default function FamilyMembersPage() {
   const [inviteRelationError, setInviteRelationError] = useState(false);
   const [createdInvitation, setCreatedInvitation] = useState<Invitation | null>(null);
   const [pendingInvitations, setPendingInvitations] = useState<Invitation[]>([]);
+  const [pendingCancellation, setPendingCancellation] = useState<Invitation | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [invitationsError, setInvitationsError] = useState(false);
   const [invitationsFeedback, setInvitationsFeedback] = useState<{
     kind: "success" | "error";
@@ -203,6 +206,27 @@ export default function FamilyMembersPage() {
     }
   };
 
+  const cancelInvitation = async (invitation: Invitation) => {
+    setCancellingId(invitation.invitation_id);
+    setInvitationsFeedback(null);
+    try {
+      await api.cancelInvitation(invitation.invitation_id);
+      setPendingInvitations((current) =>
+        current.filter((item) => item.invitation_id !== invitation.invitation_id),
+      );
+      setCreatedInvitation((current) =>
+        current?.invitation_id === invitation.invitation_id ? null : current,
+      );
+      setInvitationsFeedback({ kind: "success", text: t("family.cancelInvitationSuccess") });
+    } catch (err) {
+      const text = await resolveActionError(err);
+      if (text) setInvitationsFeedback({ kind: "error", text });
+    } finally {
+      setCancellingId(null);
+      setPendingCancellation(null);
+    }
+  };
+
   const shareCode = async (invitation: Invitation) => {
     const text = t("family.inviteShareMessage", {
       code: invitationCode(invitation),
@@ -323,6 +347,9 @@ export default function FamilyMembersPage() {
   const invitationRoleLabel = (invitation: Invitation) =>
     invitation.rol_familiar ? familyRoleLabels[invitation.rol_familiar] : undefined;
   const memberLimitReached = (family?.member_count ?? 0) >= 10;
+  const orderedMembers = family
+    ? sortMembersByRole(family.members, formatLocale)
+    : [];
 
   return (
     <Page
@@ -384,69 +411,68 @@ export default function FamilyMembersPage() {
             <EmptyState title={t("family.membersHeading")} description={t("family.membersEmpty")} />
           ) : (
             <ul className="divide-y divide-outline-variant">
-              {family.members.map((member) => (
-                <li
-                  key={member.user_id}
-                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
+              {orderedMembers.map((member) => (
+                <li key={member.user_id} className="flex items-center gap-3 py-4">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <Avatar
                       name={member.nombre_visualizacion}
                       seed={member.user_id}
                       src={member.foto_avatar}
                       size="md"
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-body-large font-semibold text-on-surface">
                         {member.nombre_visualizacion || t("common.noName")}
                       </p>
-                      <p className="text-body-small text-on-surface-variant">
+                      <p className="truncate text-body-small text-on-surface-variant">
                         {memberRelation(member)}
                         {member.user_id === session.user.id ? ` · ${t("common.you")}` : ""}
                       </p>
                     </div>
                   </div>
 
-                  {member.user_id === session.user.id ? (
-                    <Link
-                      href="/profile/edit"
-                      aria-label={t("family.editMe")}
-                      className={iconLinkClass}
-                    >
-                      <Pencil size={20} aria-hidden="true" />
-                    </Link>
-                  ) : null}
+                  <div className="flex shrink-0 flex-nowrap items-center gap-2">
+                    {member.user_id === session.user.id ? (
+                      <Link
+                        href="/profile/edit"
+                        aria-label={t("family.editMe")}
+                        className={iconLinkClass}
+                      >
+                        <Pencil size={20} aria-hidden="true" />
+                      </Link>
+                    ) : null}
 
-                  {isAdmin && member.user_id !== session.user.id ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(member.rol_permiso ?? member.role) !== "admin" ? (
+                    {isAdmin && member.user_id !== session.user.id ? (
+                      <>
+                        {(member.rol_permiso ?? member.role) !== "admin" ? (
+                          <IconButton
+                            label={t("family.promote")}
+                            tone="primary"
+                            loading={
+                              memberAction?.type === "promote" &&
+                              memberAction.userId === member.user_id
+                            }
+                            disabled={Boolean(memberAction)}
+                            onClick={() => void promote(member.user_id)}
+                          >
+                            <ArrowUpCircle size={20} aria-hidden="true" />
+                          </IconButton>
+                        ) : null}
                         <IconButton
-                          label={t("family.promote")}
-                          tone="primary"
+                          label={t("family.remove")}
+                          tone="danger"
                           loading={
-                            memberAction?.type === "promote" &&
+                            memberAction?.type === "remove" &&
                             memberAction.userId === member.user_id
                           }
                           disabled={Boolean(memberAction)}
-                          onClick={() => void promote(member.user_id)}
+                          onClick={() => setPendingRemoval(member.user_id)}
                         >
-                          <ArrowUpCircle size={20} aria-hidden="true" />
+                          <X size={20} aria-hidden="true" />
                         </IconButton>
-                      ) : null}
-                      <IconButton
-                        label={t("family.remove")}
-                        tone="danger"
-                        loading={
-                          memberAction?.type === "remove" &&
-                          memberAction.userId === member.user_id
-                        }
-                        disabled={Boolean(memberAction)}
-                        onClick={() => setPendingRemoval(member.user_id)}
-                      >
-                        <X size={20} aria-hidden="true" />
-                      </IconButton>
-                    </div>
-                  ) : null}
+                      </>
+                    ) : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -454,7 +480,8 @@ export default function FamilyMembersPage() {
         </Card>
       ) : null}
 
-      {isAdmin && (invitationsError || pendingInvitations.length > 0) ? (
+      {isAdmin &&
+      (invitationsError || pendingInvitations.length > 0 || invitationsFeedback !== null) ? (
         <Card variant="outlined" className="space-y-3">
           <div className="space-y-1">
             <h2 className="text-title-large text-on-surface">{t("family.invitationsHeading")}</h2>
@@ -474,7 +501,11 @@ export default function FamilyMembersPage() {
           ) : (
             <div className="space-y-3">
               {invitationsFeedback ? (
-                <ErrorMessage message={invitationsFeedback.text} />
+                invitationsFeedback.kind === "success" ? (
+                  <SuccessMessage message={invitationsFeedback.text} />
+                ) : (
+                  <ErrorMessage message={invitationsFeedback.text} />
+                )
               ) : null}
               {pendingInvitations.map((pending) => (
                 <InviteCode
@@ -484,8 +515,10 @@ export default function FamilyMembersPage() {
                   expiresAt={pending.expira_en}
                   daysRemaining={invitationDaysRemaining(pending.expira_en)}
                   status={invitationStatus(pending)}
+                  cancelLoading={cancellingId === pending.invitation_id}
                   onCopy={() => copyCode(pending)}
                   onShare={() => shareCode(pending)}
+                  onCancel={() => setPendingCancellation(pending)}
                 />
               ))}
             </div>
@@ -571,6 +604,27 @@ export default function FamilyMembersPage() {
           </div>
         </Dialog>
       ) : null}
+
+      <ConfirmDialog
+        open={pendingCancellation !== null}
+        title={t("family.cancelInvitation")}
+        description={t("family.cancelInvitationConfirm", {
+          role:
+            (pendingCancellation && invitationRoleLabel(pendingCancellation)) ||
+            t("family.memberRole"),
+        })}
+        confirmLabel={t("family.cancelInvitation")}
+        cancelLabel={t("common.cancel")}
+        destructive
+        loading={cancellingId !== null && cancellingId === pendingCancellation?.invitation_id}
+        disabled={cancellingId !== null}
+        onCancel={() => {
+          if (!cancellingId) setPendingCancellation(null);
+        }}
+        onConfirm={() => {
+          if (pendingCancellation) void cancelInvitation(pendingCancellation);
+        }}
+      />
 
       <ConfirmDialog
         open={pendingRemoval !== null}

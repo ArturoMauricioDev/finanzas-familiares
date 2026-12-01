@@ -24,7 +24,7 @@ aceptarse al **unirse**.
 
 | Campo | Tipo | Obligatorio | Regla |
 | --- | --- | --- | --- |
-| `rol_familiar` | `padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `abuelo` \| `otro` | **Sí** | Fuera del conjunto → `422` |
+| `rol_familiar` | `padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `tia` \| `abuelo` \| `abuela` \| `sobrino` \| `sobrina` \| `otro` | **Sí** | Fuera del conjunto → `422` |
 | `parentesco` | texto 1–80 | Solo si `rol_familiar = otro` | Obligatorio y no vacío con `otro`; prohibido con cualquier otro rol → `422` |
 | `expira_en_horas` | — | — | **Retirado**: la caducidad es fija de 7 días (FR-010); si un cliente antiguo lo envía, se ignora |
 
@@ -106,6 +106,7 @@ o, si llega un enlace heredado:
 | Código no válido | `400` | `errors.details.invalidInvitationCode` |
 | Código ya usado | `400` | `errors.details.invitationCodeUsed` |
 | Código caducado | `400` | `errors.details.invitationCodeExpired` |
+| Código revocado | `400` | `errors.details.invitationCodeRevoked` |
 | Familia inactiva/inexistente | `400` | `errors.details.invitationFamilyNotFound` |
 | Límite de 10 integrantes | `400` | `errors.details.memberLimit` |
 | Ya pertenece a una familia | `400` | `errors.details.userAlreadyInFamily` |
@@ -138,7 +139,8 @@ formato inválido.
 La pantalla de invitación usa la respuesta de creación (código, rol, caducidad) y la lista de
 miembros muestra el rol aplicado. Para que un código ya aceptado deje de mostrarse (FR-045), la
 pantalla vuelve a consultar su estado con el endpoint de §3 al entrar; un código usado se oculta y se
-ofrece generar otro. No se expone un listado de invitaciones.
+ofrece generar otro. Los códigos pendientes se listan en §5; los usados, caducados o revocados no
+aparecen.
 
 **Copy requerido** (`shared/i18n/{es,en}.json`):
 
@@ -149,6 +151,9 @@ ofrece generar otro. No se expone un listado de invitaciones.
 | `family.invitationFor` | Invitación para: {role} | Invitation for: {role} |
 | `family.invitationExpires` | Caduca el {date} · {days} días restantes | Expires on {date} · {days} days remaining |
 | `family.invitationExpiresOne` | Caduca el {date} · 1 día restante | Expires on {date} · 1 day remaining |
+| `family.cancelInvitation` | Cancelar invitación | Cancel invitation |
+| `family.cancelInvitationConfirm` | ¿Cancelar la invitación para {role}? El código dejará de funcionar. | Cancel the invitation for {role}? The code will stop working. |
+| `family.cancelInvitationSuccess` | Invitación cancelada. | Invitation cancelled. |
 | `family.inviteKinshipLabel` | Vínculo familiar | Family relationship |
 | `family.inviteKinshipHint` | Cuéntanos cómo se relaciona con la familia. | Tell us how they are related to the family. |
 | `family.inviteKinshipRequired` | Indica el vínculo familiar para continuar. | Enter the family relationship to continue. |
@@ -158,3 +163,44 @@ ofrece generar otro. No se expone un listado de invitaciones.
 El selector no muestra jerga de modelo: usa `family.familyRolePadre|Madre|Hijo|Hija|Tio|Abuelo|Otro`.
 El campo de vínculo solo existe visualmente cuando el rol es **Otro**; con otro rol no se renderiza ni
 se envía.
+
+---
+
+## 5. Listar invitaciones pendientes
+
+`GET /families/me/invitations`
+
+**Quién**: solo una membresía activa con permiso de administrador (D4). Cualquier otra → `403`.
+
+**Respuesta `200`**: lista de `InvitationResponse`, del más reciente al más antiguo, con **solo** las
+invitaciones pendientes (`usado = false`, `revocada_en = null` y `expira_en` futura).
+
+**Errores**: `403` no administrador · `404` familia inexistente o inactiva.
+
+---
+
+## 6. Cancelar (revocar) una invitación
+
+`DELETE /families/me/invitations/{invitation_id}`
+
+**Quién**: solo una membresía activa con permiso de administrador (D4). Cualquier otra → `403`.
+
+**Qué hace**: marca la invitación como revocada (`revocada_en`), de modo que el código **deja de
+poder usarse** de inmediato y deja de aparecer en el listado. La operación es idempotente sobre una
+invitación ya revocada y no altera membresías existentes.
+
+**Respuesta `204`**: sin cuerpo.
+
+**Errores**
+
+| Caso | Código | Mensaje de interfaz |
+| --- | --- | --- |
+| No administrador | `403` | `errors.details.adminOnly` |
+| Invitación inexistente o de otra familia | `404` | `errors.details.invitationNotFound` |
+| Invitación ya usada o caducada | `409` | `errors.details.invitationNotCancellable` |
+| Id con formato inválido | `422` | `errors.details.invitationInvalidId` |
+
+**Copy requerido** (además de las claves de §4): `family.cancelInvitation`,
+`family.cancelInvitationConfirm` (nombra el rol de la invitación) y `family.cancelInvitationSuccess`.
+La acción se presenta como icono X con nombre accesible y confirmación destructiva que nombra el rol
+afectado (FR-021, FR-052).

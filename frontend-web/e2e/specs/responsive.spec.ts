@@ -65,3 +65,36 @@ test.describe("Navegación responsive", () => {
     }
   });
 });
+
+/**
+ * 003 · Enmienda 2026-12-01 (FR-028/FR-054).
+ * La fila de integrante mantiene identidad y acciones en la misma línea en web, como en móvil.
+ */
+test.describe("Fila única de integrantes en web", () => {
+  for (const width of WIDTHS) {
+    test(`a ${width}px la identidad y las acciones comparten fila`, async ({ openAs }) => {
+      const page = await openAs("admin", {
+        path: "/family/members",
+        context: { viewport: { width, height: 900 } },
+      });
+      await expect(page.getByRole("heading", { level: 1, name: "Familia E2E" })).toBeVisible();
+
+      const row = page.locator("li").filter({ hasText: "Beto Miembro" });
+      await expect(row).toBeVisible();
+      await expect(row.getByRole("button", { name: "Promover" })).toBeVisible();
+      await expect(row.getByRole("button", { name: "Expulsar" })).toBeVisible();
+
+      const identity = await row.locator(":scope > div").nth(0).boundingBox();
+      const actions = await row.locator(":scope > div").nth(1).boundingBox();
+      expect(identity).not.toBeNull();
+      expect(actions).not.toBeNull();
+
+      const overlap =
+        Math.min(identity!.y + identity!.height, actions!.y + actions!.height) -
+        Math.max(identity!.y, actions!.y);
+      expect(overlap, "identidad y acciones deben compartir la misma línea").toBeGreaterThan(0);
+
+      await expectNoHorizontalScroll(page);
+    });
+  }
+});

@@ -90,4 +90,24 @@ test.describe("Estados de carga, error y vacío", () => {
     await expect(button).toHaveAttribute("aria-busy", "true");
     await expect(page.getByText("Invitación para: Hijo")).toBeVisible({ timeout: 15_000 });
   });
+
+  /** 003 · Enmienda 2026-12-01. El modal de invitar queda centrado, sin depender del viewport. */
+  for (const width of [768, 1024, 1440]) {
+    test(`el modal de invitar queda centrado a ${width}px`, async ({ openAs }) => {
+      const page = await openAs("admin", {
+        context: { viewport: { width, height: 900 } },
+      });
+      await page.goto("/family/members");
+      await page.getByRole("button", { name: "Invitar" }).click();
+
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      const box = await dialog.boundingBox();
+      expect(box).not.toBeNull();
+      const centerX = box!.x + box!.width / 2;
+      const centerY = box!.y + box!.height / 2;
+      expect(Math.abs(centerX - width / 2), "centrado horizontal").toBeLessThanOrEqual(2);
+      expect(Math.abs(centerY - 450), "centrado vertical").toBeLessThanOrEqual(2);
+    });
+  }
 });

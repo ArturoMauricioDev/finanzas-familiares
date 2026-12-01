@@ -128,6 +128,38 @@ ningún ancho; la caducidad se muestra con el formato del idioma activo.
 **Esperado**: los copys aparecen en ambos idiomas, sin claves crudas, y no queda ningún "crear
 grupo" ni "invita a tu familia" visible.
 
+## Escenario 8 — Cancelar una invitación pendiente
+
+1. Con la cuenta A (administradora), generar dos códigos.
+2. En web, pulsar la X; en móvil, pulsar **Eliminar código** (tercer botón de la invitación).
+3. Confirmar la cancelación en el diálogo.
+4. Intentar unirse con el código revocado desde una cuenta sin familia.
+5. Recargar la pantalla Familia.
+
+**Esperado**: el código desaparece del listado, el mensaje de confirmación nombra su rol y se anuncia
+junto a la tarjeta; quien intenta unirse recibe "no válida"; el otro código sigue vigente. Repetir la
+cancelación sobre el mismo código antiguo no produce error visible (`204` idempotente). En móvil los
+tres botones de la invitación (Copiar, Compartir, Eliminar código) aparecen apilados a ancho completo y
+centrados.
+
+## Escenario 9 — Orden, fila única y centrado del modal
+
+1. Crear una familia con integrantes de varios roles (padre, madre, hijo, hija, abuelo, tío, sobrino
+   y un código heredado sin rol).
+2. Abrir **Integrantes** en web y en móvil.
+3. Repetir con un nombre de visualización largo (más de 30 caracteres).
+4. En web, recorrer **Integrantes** a 320, 375, 768, 1024 y 1440 px con un integrante que muestre
+   lápiz, flecha y X.
+5. En móvil, comprobar que la X y la flecha de cada fila quedan agrupadas y pegadas a la derecha, sin
+   desbordar a una segunda fila.
+6. En web, pulsar **Invitar** a 1440, 1024 y 768 px.
+
+**Esperado**: la lista sigue el orden padre, madre, hijo/hija, abuelo/abuela, tío/tía,
+sobrino/sobrina, otro y al final sin rol, con desempate alfabético; en web y móvil cada integrante ocupa
+una sola fila con el nombre y el rol truncados y el lápiz/flecha/X visibles a la derecha, sin desbordar a
+una segunda fila ni provocar scroll horizontal; en web el modal aparece centrado horizontal y
+verticalmente y cabe con scroll interno si el viewport es bajo.
+
 ## Verificación automatizada
 
 ```bash
@@ -155,6 +187,10 @@ nuevas.
 La normalización del código acepta mayúsculas/minúsculas, espacios internos y guiones; las
 confirmaciones destructivas nombran la familia o la persona; la caducidad usa singular cuando
 queda un día; `check-contrast` valida 4.5:1 en texto y 3:1 en componentes.
+Se suman los tests de la enmienda 2026-12-01: revocar una invitación (`204`, idempotente, `409` si ya
+fue usada o caducada), que el listado y la unión excluyan las revocadas, el orden por rol con
+desempate alfabético en web y móvil, y el renderizado de la fila móvil en una sola fila con nombre
+largo (FR-052...FR-055).
 
 ## Limpieza
 

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
@@ -39,6 +39,16 @@ def get_invitation(
     current_user: dict = Depends(get_current_user),
 ):
     return invitation_service.get_invitation(db, current_user["user_id"], invitation_id)
+
+
+@router.delete("/families/me/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_invitation(
+    invitation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    invitation_service.revoke_invitation(db, current_user["user_id"], invitation_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/invitations/join", response_model=JoinInvitationResponse)

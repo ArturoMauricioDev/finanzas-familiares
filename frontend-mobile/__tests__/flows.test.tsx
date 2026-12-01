@@ -75,6 +75,7 @@ jest.mock("../lib/api", () => {
       getFamily: jest.fn(),
       createInvitation: jest.fn(),
       listInvitations: jest.fn(),
+      cancelInvitation: jest.fn(),
       joinInvitation: jest.fn(),
       joinFamilyByCode: jest.fn(),
       leaveFamily: jest.fn(),
@@ -959,5 +960,77 @@ describe("mobile account settings", () => {
     );
     expect(mockSession.clearSession).not.toHaveBeenCalled();
     expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("deletes the pending invitation code after a confirmation that names its role", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "madre",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 1,
+    });
+    mockApi.listInvitations.mockResolvedValue([
+      {
+        invitation_id: "invitation-1",
+        codigo: "ABCD1234",
+        rol_familiar: "abuela",
+        usado: false,
+        expira_en: "2026-12-03T00:00:00Z",
+      },
+    ]);
+    mockApi.cancelInvitation.mockResolvedValue(undefined);
+
+    await render(<FamilyMembersScreen />);
+
+    expect(await screen.findByText("Invitación para: Abuela")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Eliminar código" }));
+    expect(
+      screen.getByText("¿Eliminar el código para Abuela? Dejará de funcionar."),
+    ).toBeTruthy();
+    const confirmButtons = screen.getAllByRole("button", { name: "Eliminar código" });
+    await fireEvent.press(confirmButtons[confirmButtons.length - 1]);
+
+    await waitFor(() =>
+      expect(mockApi.cancelInvitation).toHaveBeenCalledWith("invitation-1"),
+    );
+    expect(await screen.findByText("Código eliminado.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("ABCD-1234")).toBeNull());
+  });
+
+  it("renders a member with a long name on a single line with its actions", async () => {
+    const longName = "Alejandra María de los Ángeles Fernández de Córdoba";
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: longName,
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "madre",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 1,
+    });
+    mockApi.listInvitations.mockResolvedValue([]);
+
+    await render(<FamilyMembersScreen />);
+
+    const name = await screen.findByText(longName);
+    expect(name.props.numberOfLines).toBe(1);
+    expect(screen.getByRole("button", { name: "Editar mi perfil" })).toBeTruthy();
   });
 });

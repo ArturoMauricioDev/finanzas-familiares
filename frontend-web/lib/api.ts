@@ -249,6 +249,12 @@ export const api = {
     return request<Invitation>(`/families/me/invitations/${encodeURIComponent(invitationId)}`);
   },
 
+  cancelInvitation(invitationId: string): Promise<void> {
+    return request<void>(`/families/me/invitations/${encodeURIComponent(invitationId)}`, {
+      method: "DELETE",
+    });
+  },
+
   joinFamilyByCode(payload: { codigo: string }): Promise<JoinInvitationResponse> {
     return request<JoinInvitationResponse>("/invitations/join", {
       method: "POST",
