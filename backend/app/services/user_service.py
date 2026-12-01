@@ -66,10 +66,7 @@ def delete_account(db: Session, user_id: str) -> None:
 
     if membership:
         family = (
-            db.query(Family)
-            .filter(Family.id == membership.family_id)
-            .with_for_update()
-            .first()
+            db.query(Family).filter(Family.id == membership.family_id).with_for_update().first()
         )
         if family and family.estado == FamilyStatusEnum.activo:
             active_count = (

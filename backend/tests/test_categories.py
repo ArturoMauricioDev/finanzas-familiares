@@ -61,17 +61,11 @@ def test_list_categories_filters_by_type_and_excludes_archived(client, db):
     user = create_user(db)
     _create_family(client, user)
 
-    archived = (
-        db.query(Category)
-        .filter(Category.seed_key == "leisure")
-        .first()
-    )
+    archived = db.query(Category).filter(Category.seed_key == "leisure").first()
     archived.archived_at = datetime.now(timezone.utc)
     db.commit()
 
-    response = client.get(
-        "/api/v1/categories?tipo=expense", headers=auth_headers(user)
-    )
+    response = client.get("/api/v1/categories?tipo=expense", headers=auth_headers(user))
 
     assert response.status_code == 200
     items = response.json()["items"]
@@ -149,15 +143,11 @@ def test_admin_can_create_rename_and_archive_category(client, db):
     assert renamed.status_code == 200
     assert renamed.json()["nombre"] == "Educación hijos"
 
-    archived = client.post(
-        f"/api/v1/categories/{body['id']}/archive", headers=auth_headers(admin)
-    )
+    archived = client.post(f"/api/v1/categories/{body['id']}/archive", headers=auth_headers(admin))
     assert archived.status_code == 200
     assert archived.json()["archived_at"] is not None
 
-    again = client.post(
-        f"/api/v1/categories/{body['id']}/archive", headers=auth_headers(admin)
-    )
+    again = client.post(f"/api/v1/categories/{body['id']}/archive", headers=auth_headers(admin))
     assert again.status_code == 200
 
 

@@ -46,13 +46,11 @@ def test_month_close_notifications_go_only_to_admins_and_are_idempotent(client, 
 
 def test_mark_read_and_read_all(client, db):
     admin, member, family_id = _setup(client, db)
-    notification = notification_service.create_month_close_notifications(
-        db, family_id, "2026-10"
-    )[0]
+    notification = notification_service.create_month_close_notifications(db, family_id, "2026-10")[
+        0
+    ]
 
-    read = client.post(
-        f"/api/v1/notifications/{notification.id}/read", headers=auth_headers(admin)
-    )
+    read = client.post(f"/api/v1/notifications/{notification.id}/read", headers=auth_headers(admin))
     assert read.status_code == 200
     assert read.json()["read_at"] is not None
 
@@ -101,6 +99,7 @@ def test_push_token_requires_family(client, db):
     )
 
     assert response.status_code == 403
+
 
 def test_month_close_notifications_are_silenced_after_close(client, db):
     from app.models.monthly_close import MonthlyClose

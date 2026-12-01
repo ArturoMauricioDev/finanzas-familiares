@@ -43,11 +43,7 @@ def test_delete_account_soft_deletes_user_and_sole_family(client, db):
     db.expire_all()
     deleted_user = db.query(User).filter(User.id == user.id).one()
     family = db.query(Family).filter(Family.id == family_id).one()
-    membership = (
-        db.query(Membership)
-        .filter(Membership.user_id == user.id)
-        .one()
-    )
+    membership = db.query(Membership).filter(Membership.user_id == user.id).one()
 
     assert deleted_user.estado == UserStatusEnum.eliminado
     assert deleted_user.fecha_eliminacion is not None
@@ -69,9 +65,7 @@ def test_delete_account_leaves_family_and_reassigns_admin(client, db):
     db.expire_all()
     family = db.query(Family).filter(Family.id == family_id).one()
     deleted_user = db.query(User).filter(User.id == admin.id).one()
-    deleted_membership = (
-        db.query(Membership).filter(Membership.user_id == admin.id).one()
-    )
+    deleted_membership = db.query(Membership).filter(Membership.user_id == admin.id).one()
     promoted = db.query(Membership).filter(Membership.user_id == member.id).one()
 
     assert family.estado == FamilyStatusEnum.activo
@@ -84,9 +78,7 @@ def test_delete_account_leaves_family_and_reassigns_admin(client, db):
 def test_deleted_account_cannot_authenticate(client, db, monkeypatch):
     user = create_user(db, email="gone@example.com", google_id="google-gone")
     _create_family(client, user)
-    assert (
-        client.delete("/api/v1/users/me", headers=auth_headers(user)).status_code == 204
-    )
+    assert client.delete("/api/v1/users/me", headers=auth_headers(user)).status_code == 204
 
     def fake_verify(_token, _request, _audience):
         return {"sub": "google-gone", "email": "gone@example.com"}
@@ -111,9 +103,7 @@ def test_deleted_account_session_is_rejected(client, db):
 def test_deleted_account_refresh_token_is_rejected(client, db):
     user = create_user(db, email="refresh@example.com")
     refresh_token = create_refresh_token({"user_id": str(user.id)})
-    assert (
-        client.delete("/api/v1/users/me", headers=auth_headers(user)).status_code == 204
-    )
+    assert client.delete("/api/v1/users/me", headers=auth_headers(user)).status_code == 204
 
     response = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh_token})
 

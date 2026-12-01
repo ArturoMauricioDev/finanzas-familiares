@@ -77,9 +77,7 @@ def create_invitation(db: Session, user_id, request):
     expira_en = _utcnow() + timedelta(days=INVITATION_EXPIRY_DAYS)
 
     parentesco = (
-        (request.parentesco or "").strip()
-        if request.rol_familiar == FamilyRoleEnum.otro
-        else None
+        (request.parentesco or "").strip() if request.rol_familiar == FamilyRoleEnum.otro else None
     )
 
     invitation = Invitation(

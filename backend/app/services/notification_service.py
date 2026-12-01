@@ -41,9 +41,7 @@ def serialize_notification(notification: Notification) -> NotificationRead:
 
 
 def serialize_token(token: PushToken) -> PushTokenRead:
-    return PushTokenRead(
-        id=str(token.id), token=token.token, platform=token.platform.value
-    )
+    return PushTokenRead(id=str(token.id), token=token.token, platform=token.platform.value)
 
 
 def list_notifications(db: Session, user_id) -> NotificationListResponse:
@@ -169,9 +167,7 @@ def create_month_close_notifications(db: Session, family_id, period: str) -> lis
 
 
 def create_month_close_notifications_all(db: Session, period: str) -> int:
-    families = (
-        db.query(Family.id).filter(Family.estado == FamilyStatusEnum.activo).all()
-    )
+    families = db.query(Family.id).filter(Family.estado == FamilyStatusEnum.activo).all()
     total = 0
     for (family_id,) in families:
         total += len(create_month_close_notifications(db, family_id, period))

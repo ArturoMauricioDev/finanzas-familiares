@@ -424,9 +424,7 @@ def test_join_as_extended_roles_stays_member(client, db):
         ("otro", "Cuñada"),
     ]
     for index, (role, kinship) in enumerate(cases):
-        invitation = _create_invitation(
-            client, admin, rol_familiar=role, parentesco=kinship
-        )
+        invitation = _create_invitation(client, admin, rol_familiar=role, parentesco=kinship)
         invited = create_user(db, email=f"extended{index}@example.com")
         response = client.post(
             "/api/v1/invitations/join",

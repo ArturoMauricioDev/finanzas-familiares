@@ -30,9 +30,7 @@ def get_invitation(
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    return invitation_service.get_invitation(
-        db, current_user["user_id"], invitation_id
-    )
+    return invitation_service.get_invitation(db, current_user["user_id"], invitation_id)
 
 
 @router.post("/invitations/join", response_model=JoinInvitationResponse)

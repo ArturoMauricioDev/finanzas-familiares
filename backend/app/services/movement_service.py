@@ -48,9 +48,7 @@ def serialize_movement(db: Session, movement: Movement) -> MovementRead:
         id=str(movement.id),
         tipo=movement.tipo.value,
         monto=movement.monto,
-        category=CategoryBrief(
-            id=str(category.id), nombre=category.nombre, icono=category.icono
-        ),
+        category=CategoryBrief(id=str(category.id), nombre=category.nombre, icono=category.icono),
         product=(
             ProductBrief(id=str(product.id), nombre=product.nombre) if product is not None else None
         ),
@@ -138,9 +136,7 @@ def _product_for(db: Session, family_id, category: Category, product_id) -> Prod
 
 def _assert_editable(db: Session, family_id, period: str) -> None:
     if not is_editable(db, family_id, period):
-        raise finance_error(
-            409, "period_closed", "El mes ya está cerrado.", {"period": period}
-        )
+        raise finance_error(409, "period_closed", "El mes ya está cerrado.", {"period": period})
 
 
 def create_movement(db: Session, user_id, family_id, payload: MovementCreate):
@@ -390,10 +386,7 @@ def summary(
             entry.expense = entry.expense + amount
         entry.total = entry.income - entry.expense
 
-    last = (
-        breakdown_source.order_by(Movement.fecha.desc(), Movement.created_at.desc())
-        .first()
-    )
+    last = breakdown_source.order_by(Movement.fecha.desc(), Movement.created_at.desc()).first()
 
     return MovementSummaryResponse(
         period=period,
@@ -401,9 +394,7 @@ def summary(
         editable=is_editable(db, family_id, period),
         totals=totals,
         family_totals=family_totals,
-        by_category=sorted(
-            by_category.values(), key=lambda item: abs(item.total), reverse=True
-        ),
+        by_category=sorted(by_category.values(), key=lambda item: abs(item.total), reverse=True),
         last_movement=serialize_movement(db, last) if last is not None else None,
     )
 

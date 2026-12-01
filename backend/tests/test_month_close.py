@@ -94,9 +94,7 @@ def test_close_month_blocks_writes_and_is_idempotent(client, db, frozen_day):
     assert edit.status_code == 409
     assert edit.json()["detail"]["code"] == "period_closed"
 
-    delete = client.delete(
-        f"/api/v1/movements/{movement['id']}", headers=auth_headers(admin)
-    )
+    delete = client.delete(f"/api/v1/movements/{movement['id']}", headers=auth_headers(admin))
     assert delete.status_code == 409
 
     blocked = client.post(
@@ -151,9 +149,7 @@ def test_member_cannot_delete_others_movement(client, db, frozen_day):
     admin, member, family_id, categories = _setup(client, db)
     movement = _create_previous_month(client, admin, categories)
 
-    response = client.delete(
-        f"/api/v1/movements/{movement['id']}", headers=auth_headers(member)
-    )
+    response = client.delete(f"/api/v1/movements/{movement['id']}", headers=auth_headers(member))
 
     assert response.status_code == 403
 
