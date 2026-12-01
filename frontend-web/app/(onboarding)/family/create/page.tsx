@@ -189,15 +189,20 @@ export default function FamilyCreatePage() {
           ) : null}
 
           {step === 2 ? (
-            <CurrencySelect
-              label={t("family.currencyLabel")}
-              value={moneda}
-              suggestions={selection.suggested}
-              localCode={selection.suggested.find((option) => option.isLocal)?.code ?? null}
-              loading={detecting}
-              disabled={saving}
-              onChange={setMoneda}
-            />
+            <div className="space-y-2">
+              <p className="text-body-medium text-on-surface-variant">
+                {t("family.wizardStepCurrencyHint")}
+              </p>
+              <CurrencySelect
+                label={t("family.currencyLabel")}
+                value={moneda}
+                suggestions={selection.suggested}
+                localCode={selection.suggested.find((option) => option.isLocal)?.code ?? null}
+                loading={detecting}
+                disabled={saving}
+                onChange={setMoneda}
+              />
+            </div>
           ) : null}
 
           {step === 3 ? (
@@ -223,7 +228,9 @@ export default function FamilyCreatePage() {
                 ]}
                 onChange={(value) => setRole(value as FamilyCreatorRole)}
               />
-              <p className="text-body-small text-on-surface-variant">{t("family.wizardRoleHint")}</p>
+              <p className="text-body-small text-on-surface-variant">
+                {t("family.wizardRoleHint")}
+              </p>
             </div>
           ) : null}
 

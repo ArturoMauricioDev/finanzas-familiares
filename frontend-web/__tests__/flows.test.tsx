@@ -349,9 +349,22 @@ describe("web onboarding flows", () => {
 
     render(<FamilyCreatePage />);
 
+    expect(
+      await screen.findByText(
+        "Crea tu familia, invita a sus integrantes y mantén todo organizado en un solo lugar.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/La moneda se elige ahora/)).not.toBeInTheDocument();
+
     const nameField = await screen.findByLabelText("Nombre de la familia");
     fireEvent.change(nameField, { target: { value: "Familia Pérez" } });
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    expect(
+      await screen.findByText(
+        "La moneda se elige ahora y se aplica a todos los registros de la familia. No se puede cambiar después.",
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.change(await screen.findByLabelText(/Moneda local/), {
       target: { value: "EUR" },
@@ -674,9 +687,7 @@ describe("web onboarding flows", () => {
 
     fireEvent.click(screen.getByText("Generar invitación"));
     await waitFor(() => expect(mockApi.createInvitation).not.toHaveBeenCalled());
-    expect(
-      screen.getByText("Indica el vínculo familiar para continuar."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Indica el vínculo familiar para continuar.")).toBeInTheDocument();
 
     fireEvent.change(kinshipField, { target: { value: "Cuñada" } });
     fireEvent.click(screen.getByText("Generar invitación"));
@@ -1004,7 +1015,9 @@ describe("web account settings", () => {
     const buttons = screen.getAllByRole("button", { name: "Eliminar cuenta" });
     fireEvent.click(buttons[buttons.length - 1]);
 
-    expect(await screen.findByText("No pudimos eliminar tu cuenta. Inténtalo de nuevo.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No pudimos eliminar tu cuenta. Inténtalo de nuevo."),
+    ).toBeInTheDocument();
     expect(mockSession.clearSession).not.toHaveBeenCalled();
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });

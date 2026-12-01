@@ -46,7 +46,7 @@ No se promete foto obligatoria: la foto se edita después desde Perfil (`profile
 | `family.selectTitle` | Empecemos por tu familia | Start with your family |
 | `family.selectSubtitle` | Kitho organiza a tu familia en un solo lugar. Las finanzas se activarán en una próxima entrega. | Kitho keeps your family organized in one place. Finances will be enabled in a future release. |
 | `family.createHeading` | Crear una familia | Create a family |
-| `family.createBody` | Creas la familia, eliges su moneda y quedas como administrador. | You create the family, choose its currency, and become the administrator. |
+| `family.createBody` | Creas la familia, quedas como administrador y puedes invitar a tus integrantes. | You create the family, become the administrator, and can invite its members. |
 | `family.createCta` | Crear mi familia | Create my family |
 
 Jerarquía **contextual** (FR-029, decisión 2026-11-19):
@@ -75,7 +75,7 @@ Copy adicional:
 | Clave | Español | Inglés |
 | --- | --- | --- |
 | `family.createTitle` | Crear familia | Create family |
-| `family.createSubtitle` | La moneda se elige ahora y se aplica a todos los registros de la familia. No se puede cambiar después. | The currency is chosen now and applies to every record in the family. It cannot be changed later. |
+| `family.createSubtitle` | Crea tu familia, invita a sus integrantes y mantén todo organizado en un solo lugar. | Create your family, invite its members, and keep everything organized in one place. |
 | `family.nameLabel` | Nombre de la familia | Family name |
 | `family.currencyLabel` | Moneda local (ISO 4217) | Local currency (ISO 4217) |
 | `family.creatorRoleLabel` | Tu rol en la familia | Your role in the family |
@@ -100,6 +100,7 @@ usa el término canónico **familia**, nunca "grupo".
 | `family.wizardStepNameTitle` | ¿Cómo se llama tu familia? | What is your family called? |
 | `family.wizardStepNameHint` | Entre 1 y 120 caracteres. | Between 1 and 120 characters. |
 | `family.wizardStepCurrencyTitle` | Elige la moneda de la familia | Choose the family currency |
+| `family.wizardStepCurrencyHint` | La moneda se elige ahora y se aplica a todos los registros de la familia. No se puede cambiar después. | The currency is chosen now and applies to every record in the family. It cannot be changed later. |
 | `family.wizardStepRoleTitle` | Tu rol en la familia | Your role in the family |
 | `family.wizardRoleHint` | Padre y madre administran con los mismos permisos. | Father and mother administer with the same permissions. |
 | `family.wizardSummaryTitle` | Revisa antes de crear | Review before creating |
@@ -112,8 +113,8 @@ usa el término canónico **familia**, nunca "grupo".
 | `family.wizardExitConfirmBody` | Se perderán los datos que has introducido. | The information you entered will be lost. |
 | `family.wizardExitConfirm` | Descartar | Discard |
 
-El paso 2 reutiliza `family.createSubtitle` (consecuencia de la moneda) y las claves `family.currency*`;
-el botón final sigue siendo `family.createFamily` ("Crear familia").
+El paso 2 muestra `family.wizardStepCurrencyHint` (consecuencia de la moneda) antes del selector y
+usa las claves `family.currency*`; el botón final sigue siendo `family.createFamily` ("Crear familia").
 
 ## 5. Unirme con un código
 

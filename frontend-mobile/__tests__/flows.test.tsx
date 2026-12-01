@@ -328,10 +328,22 @@ describe("mobile onboarding flows", () => {
 
     await render(<FamilyCreateScreen />);
 
+    expect(
+      await screen.findByText(
+        "Crea tu familia, invita a sus integrantes y mantén todo organizado en un solo lugar.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/La moneda se elige ahora/)).toBeNull();
+
     const name = await screen.findByPlaceholderText("Ej. Familia Pérez");
     await fireEvent.changeText(name, "Familia Pérez");
     await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
 
+    expect(
+      await screen.findByText(
+        "La moneda se elige ahora y se aplica a todos los registros de la familia. No se puede cambiar después.",
+      ),
+    ).toBeTruthy();
     await waitFor(() => expect(screen.getByText("Moneda local (ISO 4217)")).toBeTruthy());
     await waitFor(() => expect(useFamilyDraft.getState().moneda).not.toBe(""));
     await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));

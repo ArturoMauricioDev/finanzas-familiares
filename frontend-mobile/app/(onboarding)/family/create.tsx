@@ -205,15 +205,20 @@ export default function FamilyCreateScreen() {
         ) : null}
 
         {step === 2 ? (
-          <CurrencySelect
-            label={t("family.currencyLabel")}
-            value={moneda}
-            suggestions={selection.suggested}
-            localCode={selection.suggested.find((option) => option.isLocal)?.code ?? null}
-            loading={detecting}
-            disabled={saving}
-            onChange={setMoneda}
-          />
+          <View style={{ gap: spacing[2] }}>
+            <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
+              {t("family.wizardStepCurrencyHint")}
+            </Text>
+            <CurrencySelect
+              label={t("family.currencyLabel")}
+              value={moneda}
+              suggestions={selection.suggested}
+              localCode={selection.suggested.find((option) => option.isLocal)?.code ?? null}
+              loading={detecting}
+              disabled={saving}
+              onChange={setMoneda}
+            />
+          </View>
         ) : null}
 
         {step === 3 ? (

@@ -41,6 +41,11 @@ el ciclo de vida de la familia."
 - Q: ¿Cómo se presentan las acciones sobre integrantes en la lista? → A: **Promover** y **Expulsar** pasan a ser controles solo-icono con nombre accesible (flecha ascendente y cruz); la fila de la propia persona muestra un lápiz que abre **Editar perfil**.
 - Q: ¿Qué secciones quedan en Ajustes? → A: se retira de Ajustes la tarjeta de **Perfil** (editar datos y avatar); esas acciones viven solo en Perfil y en el lápiz de Integrantes. Ajustes mantiene Apariencia, Idioma, Cuenta (Eliminar cuenta), Acerca de y Legal.
 
+### Session 2026-12-01
+
+- Q: ¿Qué copy debe encabezar Crear familia y dónde se explica la moneda? → A: el subtítulo de entrada comunica la familia y sus beneficios, sin moneda; la consecuencia de la moneda se explica en el paso 2, antes del selector (`family.wizardStepCurrencyHint`), y la tarjeta de entrada deja de mencionarla.
+- Q: ¿El wizard debe reiniciar siempre en el paso 1? → A: no; una entrada nueva abre en el paso 1 y una recarga retoma el paso guardado, preservando FR-043/SC-015.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Entrar y entender para qué sirve Kitho (Priority: P1)
