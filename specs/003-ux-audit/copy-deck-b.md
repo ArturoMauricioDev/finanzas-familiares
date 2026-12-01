@@ -44,9 +44,9 @@ No se promete foto obligatoria: la foto se edita después desde Perfil (`profile
 | Clave | Español | Inglés |
 | --- | --- | --- |
 | `family.selectTitle` | Empecemos por tu familia | Start with your family |
-| `family.selectSubtitle` | Kitho organiza a tu familia en un solo lugar. Las finanzas se activarán en una próxima entrega. | Kitho keeps your family organized in one place. Finances will be enabled in a future release. |
+| `family.selectSubtitle` | Crea tu familia o únete a la que te invitó y mantén todo organizado en un solo lugar. | Create your family or join the one that invited you, and keep everything organized in one place. |
 | `family.createHeading` | Crear una familia | Create a family |
-| `family.createBody` | Creas la familia, quedas como administrador y puedes invitar a tus integrantes. | You create the family, become the administrator, and can invite its members. |
+| `family.createBody` | Serás administrador y podrás invitar a tus integrantes. | You will be the administrator and can invite your members. |
 | `family.createCta` | Crear mi familia | Create my family |
 
 Jerarquía **contextual** (FR-029, decisión 2026-11-19):
@@ -63,11 +63,11 @@ Copy adicional:
 
 | Clave | Español | Inglés |
 | --- | --- | --- |
-| `family.joinWithCodeTitle` | Ya tenemos tu código | We have your code |
-| `family.joinWithCodeBody` | Confirma y entras a la familia que te invitó. | Confirm and you join the family that invited you. |
+| `family.joinWithCodeTitle` | Tu código está listo | Your code is ready |
+| `family.joinWithCodeBody` | Confirma y únete a la familia que te invitó. | Confirm and join the family that invited you. |
 | `family.joinWithCodeCta` | Unirme con mi código | Join with my code |
 | `family.invitedHeading` | Me invitaron | I was invited |
-| `family.invitedBody` | Si tienes un código de invitación, úsalo aquí. | If you have an invitation code, use it here. |
+| `family.invitedBody` | Ingresa el código que te compartieron para unirte a la familia. | Enter the code you were given to join the family. |
 | `family.invitedCta` | Tengo un código | I have a code |
 
 ## 4. Crear familia

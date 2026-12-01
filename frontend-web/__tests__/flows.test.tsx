@@ -317,12 +317,13 @@ describe("web onboarding flows", () => {
 
     render(<FamilySelectPage />);
 
-    const create = screen.getByRole("link", { name: "Crear familia" });
+    const create = screen.getByRole("link", { name: "Crear mi familia" });
     const invited = screen.getByRole("link", { name: "Tengo un código" });
     expect(create).toHaveAttribute("href", "/family/create");
     expect(invited).toHaveAttribute("href", "/invite");
     expect(create.className).toContain("bg-primary");
     expect(invited.className).toContain("border-outline");
+    expect(screen.queryByText(/próxima entrega/)).not.toBeInTheDocument();
   });
 
   it("offers join as the primary action when an invitation code is pending", () => {
@@ -332,7 +333,7 @@ describe("web onboarding flows", () => {
     render(<FamilySelectPage />);
 
     const join = screen.getByRole("link", { name: "Unirme con mi código" });
-    const create = screen.getByRole("link", { name: "Crear familia" });
+    const create = screen.getByRole("link", { name: "Crear mi familia" });
     expect(join).toHaveAttribute("href", "/invite");
     expect(create).toHaveAttribute("href", "/family/create");
     expect(join.className).toContain("bg-primary");

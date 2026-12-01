@@ -45,6 +45,8 @@ el ciclo de vida de la familia."
 
 - Q: ¿Qué copy debe encabezar Crear familia y dónde se explica la moneda? → A: el subtítulo de entrada comunica la familia y sus beneficios, sin moneda; la consecuencia de la moneda se explica en el paso 2, antes del selector (`family.wizardStepCurrencyHint`), y la tarjeta de entrada deja de mencionarla.
 - Q: ¿El wizard debe reiniciar siempre en el paso 1? → A: no; una entrada nueva abre en el paso 1 y una recarga retoma el paso guardado, preservando FR-043/SC-015.
+- Q: ¿Qué copy debe tener la pantalla de elección de familia? → A: se elimina la promesa de finanzas "en una próxima entrega"; el subtítulo invita a crear o unirse y cada tarjeta declara su consecuencia (ser administrador o unirse con el código recibido).
+- Q: ¿Qué pasa con el copy de Ajustes y Aviso legal que aún anunciaba finanzas futuras? → A: se alinea con la spec 004 ya implementada: "Acerca de Kitho" y el aviso legal describen la organización de la familia y sus finanzas en presente, sin prometer entregas futuras ni presupuestos aún no disponibles.
 
 ## User Scenarios & Testing *(mandatory)*
 

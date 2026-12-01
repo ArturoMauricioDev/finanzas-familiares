@@ -299,12 +299,13 @@ describe("mobile onboarding flows", () => {
     mockSession.getPendingInviteCode.mockResolvedValue(null);
 
     await render(<FamilySelectScreen />);
-    await waitFor(() => expect(screen.getByText("Crear familia")).toBeTruthy());
-    await fireEvent.press(screen.getByText("Crear familia"));
+    await waitFor(() => expect(screen.getByText("Crear mi familia")).toBeTruthy());
+    await fireEvent.press(screen.getByText("Crear mi familia"));
     await fireEvent.press(screen.getByRole("button", { name: "Tengo un código" }));
 
     expect(mockRouter.push).toHaveBeenCalledWith("/family/create");
     expect(mockRouter.push).toHaveBeenCalledWith("/invite");
+    expect(screen.queryByText(/próxima entrega/)).toBeNull();
   });
 
   it("offers join as the primary action when an invitation code is pending", async () => {
@@ -312,7 +313,7 @@ describe("mobile onboarding flows", () => {
     mockSession.getPendingInviteCode.mockResolvedValue("ABCD1234");
 
     await render(<FamilySelectScreen />);
-    await waitFor(() => expect(screen.getByText("Ya tenemos tu código")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Tu código está listo")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Unirme con mi código" }));
 
     expect(mockRouter.push).toHaveBeenCalledWith("/invite");
