@@ -46,7 +46,9 @@ def test_month_close_notifications_go_only_to_admins_and_are_idempotent(client, 
 
 def test_mark_read_and_read_all(client, db):
     admin, member, family_id = _setup(client, db)
-    notification = notification_service.create_month_close_notifications(db, family_id, "2026-10")[0]
+    notification = notification_service.create_month_close_notifications(
+        db, family_id, "2026-10"
+    )[0]
 
     read = client.post(
         f"/api/v1/notifications/{notification.id}/read", headers=auth_headers(admin)

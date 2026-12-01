@@ -116,7 +116,9 @@ def create_category(db: Session, family_id, role, payload: CategoryCreate) -> Ca
     return _to_read(category)
 
 
-def update_category(db: Session, family_id, role, category_id, payload: CategoryUpdate) -> CategoryRead:
+def update_category(
+    db: Session, family_id, role, category_id, payload: CategoryUpdate
+) -> CategoryRead:
     _assert_admin(role)
     category = _get_category(db, family_id, category_id)
     data = payload.model_dump(exclude_unset=True)
@@ -156,7 +158,11 @@ def list_products(db: Session, family_id, category_id, q: str | None = None) -> 
     products = query.order_by(Product.nombre.asc()).all()
     return ProductListResponse(
         items=[
-            ProductRead(id=str(product.id), category_id=str(product.category_id), nombre=product.nombre)
+            ProductRead(
+                id=str(product.id),
+                category_id=str(product.category_id),
+                nombre=product.nombre,
+            )
             for product in products
         ]
     )
@@ -194,6 +200,10 @@ def create_product(db: Session, user_id, family_id, category_id, payload: Produc
     db.commit()
     db.refresh(product)
     return (
-        ProductRead(id=str(product.id), category_id=str(product.category_id), nombre=product.nombre),
+        ProductRead(
+            id=str(product.id),
+            category_id=str(product.category_id),
+            nombre=product.nombre,
+        ),
         True,
     )

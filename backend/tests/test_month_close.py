@@ -130,7 +130,9 @@ def test_delete_and_restore_within_window(client, db, frozen_day):
     movement = _create_previous_month(client, admin, categories)
 
     assert (
-        client.delete(f"/api/v1/movements/{movement['id']}", headers=auth_headers(admin)).status_code
+        client.delete(
+            f"/api/v1/movements/{movement['id']}", headers=auth_headers(admin)
+        ).status_code
         == 204
     )
     assert (

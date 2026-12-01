@@ -133,7 +133,6 @@ def test_rejects_product_from_another_category(client, db):
 
 
 def test_rejects_archived_category(client, db):
-    from datetime import datetime, timezone
 
     user, family_id, categories = _setup(client, db)
     categories["food"].archived_at = datetime.now(timezone.utc)

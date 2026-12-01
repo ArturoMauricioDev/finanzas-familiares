@@ -4,8 +4,8 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
-from app.models.monthly_close import MonthlyClose
 from app.models.membership import RoleEnum
+from app.models.monthly_close import MonthlyClose
 
 
 def now() -> datetime:

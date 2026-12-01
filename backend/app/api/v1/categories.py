@@ -36,7 +36,9 @@ def create_category(
     db: Session = Depends(get_db),
     membership: dict = Depends(require_active_membership),
 ):
-    return category_service.create_category(db, membership["family_id"], membership["role"], payload)
+    return category_service.create_category(
+        db, membership["family_id"], membership["role"], payload
+    )
 
 
 @router.patch("/{category_id}", response_model=CategoryRead)

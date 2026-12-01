@@ -1,7 +1,6 @@
 import uuid
-from datetime import date
 
-from app.core.period import period_of, today as app_today
+from app.core.period import today as app_today
 from app.models.category import Category
 from app.models.membership import Membership, RoleEnum, StatusEnum
 from tests.conftest import auth_headers, create_user

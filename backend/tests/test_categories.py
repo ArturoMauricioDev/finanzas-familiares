@@ -212,7 +212,6 @@ def test_icon_and_color_outside_catalog_are_rejected(client, db):
 
 
 def test_archiving_category_keeps_historical_movements(client, db):
-    from datetime import date
 
     from app.core.period import today as app_today
     from app.models.movement import Movement

@@ -271,7 +271,9 @@ def list_movements(
     if not admin:
         if author_user_id is not None and str(author_user_id) != str(user_id):
             raise finance_error(
-                403, "author_filter_forbidden", "Solo un administrador puede filtrar por integrante."
+                403,
+                "author_filter_forbidden",
+                "Solo un administrador puede filtrar por integrante.",
             )
         scope_author = user_id
     else:
@@ -310,7 +312,11 @@ def list_movements(
     current: MovementDay | None = None
     for movement in page:
         if current is None or current.fecha != movement.fecha:
-            current = MovementDay(fecha=movement.fecha, totals=MovementTotals(income=ZERO, expense=ZERO, balance=ZERO), movements=[])
+            current = MovementDay(
+                fecha=movement.fecha,
+                totals=MovementTotals(income=ZERO, expense=ZERO, balance=ZERO),
+                movements=[],
+            )
             days.append(current)
         read = serialize_movement(db, movement)
         current.movements.append(read)
@@ -340,7 +346,9 @@ def get_movement(db: Session, user_id, role, family_id, movement_id) -> Movement
     return serialize_movement(db, movement)
 
 
-def summary(db: Session, user_id, family_id, role, period: str | None = None) -> MovementSummaryResponse:
+def summary(
+    db: Session, user_id, family_id, role, period: str | None = None
+) -> MovementSummaryResponse:
     admin = _is_admin(role)
     period = period or period_of(today())
 
@@ -400,7 +408,9 @@ def summary(db: Session, user_id, family_id, role, period: str | None = None) ->
     )
 
 
-def update_movement(db: Session, user_id, role, family_id, movement_id, payload: MovementUpdate) -> MovementRead:
+def update_movement(
+    db: Session, user_id, role, family_id, movement_id, payload: MovementUpdate
+) -> MovementRead:
     movement = _get_movement(db, family_id, movement_id)
     _assert_author_or_admin(movement, user_id, role)
     _assert_editable(db, family_id, period_of(movement.fecha))
