@@ -1,12 +1,33 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from app.api.v1 import auth, categories, families, invitations, months, movements, notifications, users
+from app.api.v1 import (
+    auth,
+    categories,
+    families,
+    invitations,
+    months,
+    movements,
+    notifications,
+    users,
+)
 from app.core.config import settings
-from app.core.errors import http_exception_handler, validation_exception_handler
+from app.core.deps import get_db
+from app.core.errors import (
+    UnhandledExceptionMiddleware,
+    http_exception_handler,
+    validation_exception_handler,
+)
 
 app = FastAPI(title="Finanzas Familiares API", version="1.0.0")
+
+# El middleware de errores va primero para que CORS quede por fuera y las
+# respuestas 500 conserven las cabeceras de origen.
+app.add_middleware(UnhandledExceptionMiddleware)
 
 cors_origins = [origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]
 
@@ -32,5 +53,12 @@ app.include_router(notifications.router, prefix="/api/v1/notifications", tags=["
 
 
 @app.get("/health")
-def health_check():
-    return {"status": "ok"}
+def health_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "error"},
+        )
+    return {"status": "ok", "database": "ok"}
