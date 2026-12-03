@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { TextField } from "@/components/ui";
 import { api } from "@/lib/api";
+import { readProductsCache, writeProductsCache } from "@/lib/finance/cache";
+import { getSession } from "@/lib/session";
 import type { Product } from "@/lib/types";
 
 function normalize(value: string): string {
@@ -47,12 +49,19 @@ export function ProductField({
     }
     setLoading(true);
     setFailed(false);
+    const userId = getSession()?.user.id ?? null;
     try {
       const data = await api.listProducts(categoryId);
       setProducts(data.items);
+      if (userId) writeProductsCache(userId, categoryId, data.items);
     } catch {
-      setFailed(true);
-      setProducts([]);
+      const cached = userId ? readProductsCache(userId, categoryId) : null;
+      if (cached && cached.length > 0) {
+        setProducts(cached);
+      } else {
+        setFailed(true);
+        setProducts([]);
+      }
     } finally {
       setLoading(false);
     }

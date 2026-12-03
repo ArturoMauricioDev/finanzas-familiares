@@ -11,6 +11,8 @@ TUNNEL_ATTEMPTS="${TUNNEL_ATTEMPTS:-3}"
 START_DOCKER=1
 START_EXPO=0
 CLEAR_CACHE=0
+MIN_NODE_MAJOR=20
+ENV_BACKUP=""
 
 PID_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 PID_FILE="$PID_DIR/kitho-cloudflared.pid"
@@ -206,6 +208,33 @@ compose_cmd() {
   fi
 }
 
+check_expo_prerequisites() {
+  local expo_bin="${EXPO_CMD%% *}" node_version node_major
+
+  if ! command -v "$expo_bin" >/dev/null 2>&1; then
+    echo "No se encontró '$expo_bin' en PATH; no se puede iniciar Expo." >&2
+    echo "Instala Node.js 20+ y pnpm (ver README > Requisitos)." >&2
+    return 1
+  fi
+
+  # pnpm se distribuye como binario autónomo y arranca sin Node en PATH, pero
+  # Expo y los scripts de instalación (postinstall) sí lo necesitan.
+  if ! command -v node >/dev/null 2>&1; then
+    echo "No se encontró 'node' en PATH; no se puede iniciar Expo." >&2
+    echo "pnpm puede ejecutarse sin Node, pero Expo y los postinstall lo requieren." >&2
+    echo "Instala Node.js $MIN_NODE_MAJOR+ o agrega su directorio bin al PATH (ver README > Requisitos)." >&2
+    return 1
+  fi
+
+  node_version="$(node -v 2>/dev/null || true)"
+  node_major="${node_version#v}"
+  node_major="${node_major%%.*}"
+  if ! [[ "$node_major" =~ ^[0-9]+$ ]] || [ "$node_major" -lt "$MIN_NODE_MAJOR" ]; then
+    echo "Node.js $MIN_NODE_MAJOR+ es obligatorio; versión detectada: ${node_version:-desconocida}." >&2
+    return 1
+  fi
+}
+
 start_backend() {
   compose_cmd
   echo "Levantando backend y base de datos..."
@@ -246,6 +275,10 @@ update_env_file() {
   mv "$tmp" "$file"
 }
 
+if [ "$START_EXPO" -eq 1 ]; then
+  check_expo_prerequisites
+fi
+
 CLOUDFLARED="$(find_cloudflared)"
 stop_tunnel
 
@@ -279,9 +312,18 @@ wait_for_tunnel_url() {
 }
 
 cleanup() {
+  local status=$?
   if [ -n "${TUNNEL_PID:-}" ] && kill -0 "$TUNNEL_PID" 2>/dev/null; then
     kill "$TUNNEL_PID" 2>/dev/null || true
     wait "$TUNNEL_PID" 2>/dev/null || true
+  fi
+  if [ -n "${ENV_BACKUP:-}" ]; then
+    if [ "$status" -ne 0 ] && [ "$status" -ne 130 ]; then
+      cp -p "$ENV_BACKUP" "$ENV_FILE" 2>/dev/null || true
+      echo "Expo no arrancó; se restauró $ENV_FILE para no dejar una URL muerta." >&2
+    fi
+    rm -f "$ENV_BACKUP"
+    ENV_BACKUP=""
   fi
   rm -f "$PID_FILE"
 }
@@ -318,6 +360,11 @@ if [ -z "$TUNNEL_URL" ]; then
   exit 1
 fi
 
+if [ "$START_EXPO" -eq 1 ] && [ -f "$ENV_FILE" ]; then
+  ENV_BACKUP="$(mktemp "${TMPDIR:-/tmp}/kitho-env.XXXXXX")"
+  cp -p "$ENV_FILE" "$ENV_BACKUP"
+fi
+
 update_env_file "$ENV_FILE" "$TUNNEL_URL"
 
 echo
@@ -326,8 +373,10 @@ echo "Health:          $TUNNEL_URL/health"
 echo "Actualizado:     $ENV_FILE"
 echo
 echo "Túnel activo (PID $TUNNEL_PID). Ctrl+C para cerrarlo."
-echo "Si Metro ya estaba corriendo, reinícialo para tomar la nueva URL:"
-echo "  cd frontend-mobile && $EXPO_CMD"
+if [ "$START_EXPO" -eq 0 ]; then
+  echo "Si Metro ya estaba corriendo, reinícialo para tomar la nueva URL:"
+  echo "  cd frontend-mobile && $EXPO_CMD"
+fi
 echo
 
 if [ "$START_EXPO" -eq 1 ]; then

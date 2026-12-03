@@ -6,7 +6,9 @@ import { useI18n } from "../providers/LocaleProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { Button, Field } from "../ui";
 import { api } from "../../lib/api";
+import { readProductsCache, writeProductsCache } from "../../lib/finance/cache";
 import { iconSize, shape, spacing, touchTarget } from "../../lib/generated/tokens";
+import { getSession } from "../../lib/session";
 import type { Product } from "../../lib/types";
 import { typeStyle } from "../../lib/ui-styles";
 
@@ -50,12 +52,20 @@ export function ProductField({
     }
     setLoading(true);
     setFailed(false);
+    const session = await getSession();
+    const userId = session?.user.id ?? null;
     try {
       const data = await api.listProducts(categoryId);
       setProducts(data.items);
+      if (userId) await writeProductsCache(userId, categoryId, data.items);
     } catch {
-      setFailed(true);
-      setProducts([]);
+      const cached = userId ? await readProductsCache(userId, categoryId) : null;
+      if (cached && cached.length > 0) {
+        setProducts(cached);
+      } else {
+        setFailed(true);
+        setProducts([]);
+      }
     } finally {
       setLoading(false);
     }

@@ -416,3 +416,19 @@ Task: "frontend-mobile/components/finance/AmountKeypad.tsx"
 - DoD de UI en cada pantalla: 8 estados, copy es/en, cero valores fuera de tokens, foco/teclado/live regions, `jest-axe` y 375/768/1024/1440 px.
 - Sin jerga de modelo en la UI; permisos explicados, nunca ocultos sin explicación.
 - Commit tras cada tarea o grupo lógico.
+
+---
+
+## Phase 11: Convergence
+
+Tareas de remediación derivadas de la auditoría de convergencia contra `spec.md`, `plan.md` y la
+constitución (v1.2.0). Se añaden al final; no reescriben ni renumeran tareas existentes.
+
+- [X] T118 Hacer que el botón `✓` del teclado confirme y guarde el movimiento cuando no haya operación pendiente, en web y móvil, manteniendo `=` para resolver operaciones y actualizando las pruebas de flujo per US1/AC4, FR-005, FR-006 (contradicts).
+- [X] T119 Cachear familia y catálogo (categorías y productos) en almacenamiento local y usar esa caché para renderizar y validar el alta cuando no haya red, de modo que registrar sin conexión no dependa de `getFamily()` ni `listCategories()` per FR-037, US6/AC1, contracts/offline-sync.md (partial).
+- [X] T120 Añadir al historial móvil los filtros por producto y por integrante autor (solo administrador) y conectarlos a `productId`/`authorUserId` del listado per FR-017, FR-036, US2/AC6, US4/AC7 (partial).
+- [X] T121 Implementar navegación por flechas, Home y End con tabindex móvil en el componente `Tabs` web para que las pestañas Gastos e Ingresos sean alcanzables y operables por teclado per FR-052, SC-010, T113 (partial).
+- [X] T122 Distinguir `period_closed` de `category_unavailable` en la cola offline de web y móvil, y mostrar `finance.offline.periodClosed` con la acción de ajustar fecha o categoría antes de reintentar per FR-041, US6/AC5, US7/AC3 (partial).
+- [X] T123 Conservar `product_id` y los nombres de categoría/producto al encolar un movimiento offline en web y móvil, en lugar de enviar `product_id: null`, para no perder el producto elegido per FR-037, FR-040, contracts/offline-sync.md (partial).
+- [X] T124 Mostrar en móvil los totales consolidados de la familia de ingresos, gastos y balance (no solo el balance) tanto en el historial como en Home per US2/AC5, US5/AC3 (partial).
+- [X] T125 Añadir expiración temporizada al aviso de eliminación con deshacer en web y móvil para que desaparezca a los pocos segundos, manteniendo la acción accesible mientras esté visible per FR-025, US3/AC2 (partial).

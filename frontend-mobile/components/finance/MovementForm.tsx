@@ -23,7 +23,8 @@ import {
   type ErrorDescriptor,
 } from "../../lib/errors";
 import { isOnline } from "../../lib/finance/connectivity";
-import { enqueue } from "../../lib/finance/offline-queue";
+import { readCategoriesCache, writeCategoriesCache } from "../../lib/finance/cache";
+import { enqueue, type QueuePayload } from "../../lib/finance/offline-queue";
 import {
   buildMonthMatrix,
   formatFullDate,
@@ -53,6 +54,13 @@ export interface MovementDraft {
   monto: string;
   fecha: string;
   nota?: string | null;
+  productName?: string | null;
+}
+
+interface PickedProduct {
+  id: string;
+  nombre: string;
+  category_id?: string;
 }
 
 export interface MovementFormProps {
@@ -233,7 +241,10 @@ export function MovementForm({
   const [expression, setExpression] = useState(initial?.monto ?? draft?.monto ?? "");
   const [fecha, setFecha] = useState(initial?.fecha ?? draft?.fecha ?? todayISO());
   const [dateOpen, setDateOpen] = useState(false);
-  const [product, setProduct] = useState(initial?.product?.nombre ?? "");
+  const [product, setProduct] = useState(
+    initial?.product?.nombre ?? draft?.productName ?? "",
+  );
+  const [pickedProduct, setPickedProduct] = useState<PickedProduct | null>(initial?.product ?? null);
   const [note, setNote] = useState(initial?.nota ?? draft?.nota ?? "");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -267,12 +278,25 @@ export function MovementForm({
   const loadCategories = useCallback(async (nextTipo: MovementType) => {
     setLoadingCategories(true);
     setCategoriesError(null);
+    const session = await getSession();
+    const userId = session?.user.id ?? null;
     try {
       const response = await api.listCategories({ tipo: nextTipo });
       setCategories(response.items);
+      if (userId) {
+        const existing = await readCategoriesCache(userId);
+        const others = (existing ?? []).filter((category) => category.tipo !== nextTipo);
+        await writeCategoriesCache(userId, [...others, ...response.items]);
+      }
     } catch (err) {
-      setCategoriesError(toErrorDescriptor(err));
-      setCategories([]);
+      const cached = userId ? await readCategoriesCache(userId) : null;
+      const cachedForTipo = cached?.filter((category) => category.tipo === nextTipo) ?? [];
+      if (cachedForTipo.length > 0) {
+        setCategories(cachedForTipo);
+      } else {
+        setCategoriesError(toErrorDescriptor(err));
+        setCategories([]);
+      }
     } finally {
       setLoadingCategories(false);
     }
@@ -298,16 +322,13 @@ export function MovementForm({
     return null;
   };
 
-  const handleConfirmAmount = () => {
-    if (pendingOperation) return;
-    if (!amountValid) {
-      setFieldError(t("finance.new.validation.positive"));
-      return;
-    }
-    setFieldError(null);
-  };
+  useEffect(() => {
+    setPickedProduct((current) =>
+      current && current.category_id && current.category_id !== selectedCategoryId ? null : current,
+    );
+  }, [selectedCategoryId]);
 
-  const queueOffline = async (payload: Omit<MovementInput, "client_id">): Promise<boolean> => {
+  const queueOffline = async (payload: QueuePayload): Promise<boolean> => {
     const session = await getSession();
     if (!session?.user.id) return false;
     await enqueue(session.user.id, payload);
@@ -343,23 +364,30 @@ export function MovementForm({
       nota: note.trim() || null,
       allow_duplicate: allowDuplicate || undefined,
     };
+    const trimmedProduct = product.trim();
+    const productId = tipo === "expense" ? (pickedProduct?.id ?? null) : null;
+    const queuePayload: QueuePayload = {
+      ...base,
+      product_id: productId,
+      category_nombre: selectedCategory?.nombre ?? null,
+      product_nombre: tipo === "expense" ? trimmedProduct || null : null,
+    };
 
     setSaving(true);
     try {
       const online = await isOnline();
       if (!online && !initial) {
-        await queueOffline({ ...base, product_id: null });
+        await queueOffline(queuePayload);
         return;
       }
 
-      let productId: string | null = null;
-      const trimmedProduct = product.trim();
-      if (tipo === "expense" && trimmedProduct && selectedCategoryId) {
+      let resolvedProductId = productId;
+      if (tipo === "expense" && trimmedProduct && selectedCategoryId && !resolvedProductId) {
         const created = await api.createProduct(selectedCategoryId, trimmedProduct);
-        productId = created.id;
+        resolvedProductId = created.id;
       }
 
-      const payload: MovementInput = { ...base, product_id: productId };
+      const payload: MovementInput = { ...base, product_id: resolvedProductId };
       const movement = initial
         ? await api.updateMovement(initial.id, payload)
         : await api.createMovement(payload);
@@ -368,7 +396,7 @@ export function MovementForm({
       track("movement_entry_success", {
         platform: "mobile",
         tipo,
-        used_product: Boolean(productId),
+        used_product: Boolean(resolvedProductId),
         used_calculator: /[+-]/.test(expression),
       });
       setDuplicateOpen(false);
@@ -376,7 +404,7 @@ export function MovementForm({
       onSaved?.(movement);
     } catch (err) {
       const networkFailure = err instanceof ApiError && err.status === 0;
-      if (!initial && networkFailure && (await queueOffline({ ...base, product_id: null }))) {
+      if (!initial && networkFailure && (await queueOffline(queuePayload))) {
         return;
       }
       const duplicate =
@@ -392,6 +420,16 @@ export function MovementForm({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleConfirmAmount = () => {
+    if (pendingOperation) return;
+    if (!amountValid) {
+      setFieldError(t("finance.new.validation.positive"));
+      return;
+    }
+    setFieldError(null);
+    void save(false);
   };
 
   const changeTipo = (next: string) => {
@@ -508,7 +546,13 @@ export function MovementForm({
               categoryId={selectedCategoryId}
               value={product}
               disabled={saving || readOnly}
-              onChange={setProduct}
+              onChange={(next) => {
+                setProduct(next);
+                setPickedProduct((current) =>
+                  current && next.trim() === current.nombre ? current : null,
+                );
+              }}
+              onPick={setPickedProduct}
             />
           ) : null}
 

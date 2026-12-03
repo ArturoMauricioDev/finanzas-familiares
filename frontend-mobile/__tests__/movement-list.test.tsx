@@ -25,7 +25,9 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("../hooks/useAuthGuard", () => {
-  const session = { user: { id: "user-1", nombre_visualizacion: "Ana" } };
+  const session = {
+    user: { id: "user-1", nombre_visualizacion: "Ana", role: "admin" },
+  };
   return { useAuthGuard: () => ({ session, ready: true }) };
 });
 
@@ -37,6 +39,7 @@ jest.mock("../lib/api", () => {
       ...actual.api,
       getFamily: jest.fn(),
       listCategories: jest.fn(),
+      listProducts: jest.fn(),
       listMovements: jest.fn(),
     },
   };
@@ -64,8 +67,25 @@ const family: FamilyDetail = {
     creado_por: "user-1",
     fecha_creacion: "2026-01-01T00:00:00Z",
   },
-  members: [],
-  member_count: 3,
+  members: [
+    {
+      user_id: "user-1",
+      nombre_visualizacion: "Ana",
+      foto_avatar: null,
+      role: "admin",
+      parentesco: null,
+      estado: "activo",
+    },
+    {
+      user_id: "user-2",
+      nombre_visualizacion: "Luis",
+      foto_avatar: null,
+      role: "member",
+      parentesco: null,
+      estado: "activo",
+    },
+  ],
+  member_count: 2,
 };
 
 function movement(id: string, fecha: string, monto: string, nombre = "Alimentación"): Movement {
@@ -182,9 +202,13 @@ describe("mobile movements screen", () => {
   beforeEach(() => {
     mockedApi.getFamily.mockReset();
     mockedApi.listCategories.mockReset();
+    mockedApi.listProducts.mockReset();
     mockedApi.listMovements.mockReset();
     mockedApi.getFamily.mockResolvedValue(family);
     mockedApi.listCategories.mockResolvedValue({ items: [foodCategory] });
+    mockedApi.listProducts.mockResolvedValue({
+      items: [{ id: "prod-1", category_id: "cat-food", nombre: "Leche" }],
+    });
     mockedApi.listMovements.mockResolvedValue(listResponse);
   });
 
@@ -216,6 +240,32 @@ describe("mobile movements screen", () => {
           expect.objectContaining({ categoryId: "cat-food", q: "leche" }),
         ),
       { timeout: 1500 },
+    );
+  });
+
+  it("filters by product and author for administrators", async () => {
+    await renderWithProviders(<MovementsScreen />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Alimentación" }));
+
+    await waitFor(() => expect(mockedApi.listProducts).toHaveBeenCalledWith("cat-food"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Leche" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Leche" }));
+
+    await waitFor(() =>
+      expect(mockedApi.listMovements).toHaveBeenLastCalledWith(
+        expect.objectContaining({ categoryId: "cat-food", productId: "prod-1" }),
+      ),
+    );
+
+    await fireEvent.press(screen.getByRole("button", { name: "Ana" }));
+    await waitFor(() =>
+      expect(mockedApi.listMovements).toHaveBeenLastCalledWith(
+        expect.objectContaining({ authorUserId: "user-1" }),
+      ),
     );
   });
 

@@ -3,6 +3,8 @@ import { axe } from "jest-axe";
 
 import { MovementForm } from "../components/finance/MovementForm";
 import { api, ApiError } from "../lib/api";
+import { writeCategoriesCache } from "../lib/finance/cache";
+import { clearSession, saveSession } from "../lib/session";
 
 jest.mock("../lib/api", () => {
   class MockApiError extends Error {
@@ -121,6 +123,19 @@ describe("web finance flow", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(movement));
   });
 
+  it("saves when the keypad confirm button is pressed", async () => {
+    const onSaved = jest.fn();
+    render(<MovementForm currency="MXN" onSaved={onSaved} />);
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    typeDigits("2500");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
+
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(movement));
+  });
+
   it("offers a non-blocking duplicate confirmation", async () => {
     mockedApi.createMovement.mockRejectedValueOnce(
       new ApiError(409, "errors.details.duplicateMovement"),
@@ -140,5 +155,23 @@ describe("web finance flow", () => {
         expect.objectContaining({ allow_duplicate: true }),
       ),
     );
+  });
+
+  it("falls back to cached categories when the catalog cannot be loaded", async () => {
+    saveSession({
+      access_token: "token",
+      refresh_token: "refresh",
+      user: { id: "user-1" } as never,
+      needs_profile_setup: false,
+      needs_family_setup: false,
+    });
+    writeCategoriesCache("user-1", categories as never);
+    mockedApi.listCategories.mockRejectedValueOnce(new Error("offline"));
+
+    render(<MovementForm currency="MXN" />);
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    expect(screen.getByRole("button", { name: /Alimentación/ })).toBeInTheDocument();
+    clearSession();
   });
 });

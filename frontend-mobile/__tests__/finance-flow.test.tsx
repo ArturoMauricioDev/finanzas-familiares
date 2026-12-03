@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { MovementForm } from "../components/finance/MovementForm";
 import { ApiError, api } from "../lib/api";
+import { writeCategoriesCache } from "../lib/finance/cache";
+import { clearSession, saveSession } from "../lib/session";
 import type { Category, Movement } from "../lib/types";
 
 import { renderWithProviders } from "./helpers/renderWithProviders";
@@ -111,6 +113,20 @@ describe("mobile finance flow (US1)", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it("saves when the keypad confirm button is pressed", async () => {
+    const onSaved = jest.fn();
+    await renderWithProviders(
+      <MovementForm currency="MXN" locale="es-MX" onSaved={onSaved} />,
+    );
+
+    await openCategory();
+    await enterChainedAmount();
+    await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
+
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+    expect(onSaved).toHaveBeenCalledWith(savedMovement);
+  });
+
   it("explains that the amount must be greater than zero", async () => {
     await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
 
@@ -170,5 +186,24 @@ describe("mobile finance flow (US1)", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Salario" }));
 
     expect(screen.queryByText("Producto (opcional)")).toBeNull();
+  });
+
+  it("falls back to cached categories when the catalog cannot be loaded", async () => {
+    await saveSession({
+      access_token: "token",
+      refresh_token: "refresh",
+      user: { id: "user-cache" } as never,
+      needs_profile_setup: false,
+      needs_family_setup: false,
+    });
+    await writeCategoriesCache("user-cache", [expenseCategory]);
+    mockedApi.listCategories.mockRejectedValueOnce(new Error("offline"));
+
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    await clearSession();
   });
 });

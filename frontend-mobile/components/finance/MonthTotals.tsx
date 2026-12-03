@@ -86,9 +86,28 @@ export function MonthTotals({
               {formatMoney(totals.balance, currency, locale)}
             </Text>
           </View>
+          <Text style={[typeStyle("labelLarge"), { color: colors.onSurfaceVariant }]}>
+            {t("finance.history.familyTotals")}
+          </Text>
           <View style={styles.familyRow}>
             <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-              {t("finance.history.familyTotals")}
+              {t("finance.history.income")}
+            </Text>
+            <Text style={[typeStyle("titleSmall"), { color: colors.success }]}>
+              {formatMoney(familyTotals.income, currency, locale)}
+            </Text>
+          </View>
+          <View style={styles.familyRow}>
+            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+              {t("finance.history.expense")}
+            </Text>
+            <Text style={[typeStyle("titleSmall"), { color: colors.error }]}>
+              {formatMoney(familyTotals.expense, currency, locale)}
+            </Text>
+          </View>
+          <View style={styles.familyRow}>
+            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+              {t("finance.history.balance")}
             </Text>
             <Text style={[typeStyle("titleSmall"), { color: colors.onSurface }]}>
               {formatMoney(familyTotals.balance, currency, locale)}

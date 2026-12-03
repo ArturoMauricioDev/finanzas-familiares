@@ -79,6 +79,12 @@ export default function MovementDetailScreen() {
     if (ready && session) void load();
   }, [ready, session, load]);
 
+  useEffect(() => {
+    if (!actionMessage) return;
+    const timer = setTimeout(() => setActionMessage(null), 8000);
+    return () => clearTimeout(timer);
+  }, [actionMessage]);
+
   const undo = async () => {
     setActionError(null);
     try {

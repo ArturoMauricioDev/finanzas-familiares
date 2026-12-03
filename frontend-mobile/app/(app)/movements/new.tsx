@@ -11,6 +11,7 @@ import {
   toErrorDescriptor,
   type ErrorDescriptor,
 } from "../../../lib/errors";
+import { readFamilyCache, writeFamilyCache } from "../../../lib/finance/cache";
 import { listEntries, removeEntry, type QueueEntry } from "../../../lib/finance/offline-queue";
 import { clearSession, getSession } from "../../../lib/session";
 import type { FamilyDetail } from "../../../lib/types";
@@ -53,10 +54,20 @@ export default function NewMovementScreen() {
   const loadFamily = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const current = await getSession();
+    const userId = current?.user.id ?? null;
     try {
-      setFamily(await api.getFamily());
+      const data = await api.getFamily();
+      setFamily(data);
+      if (userId) await writeFamilyCache(userId, data);
     } catch (err) {
-      await handleError(err);
+      const cached = userId ? await readFamilyCache(userId) : null;
+      const offline = err instanceof ApiError && err.status === 0;
+      if (offline && cached) {
+        setFamily(cached);
+      } else {
+        await handleError(err);
+      }
     } finally {
       setLoading(false);
     }
@@ -122,6 +133,7 @@ export default function NewMovementScreen() {
                   monto: orphan.payload.monto,
                   fecha: orphan.payload.fecha,
                   nota: orphan.payload.nota ?? null,
+                  productName: orphan.payload.product_nombre ?? null,
                 }
               : null
           }

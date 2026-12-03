@@ -70,6 +70,12 @@ export default function MovementDetailPage() {
     if (ready && session) void load();
   }, [ready, session, load]);
 
+  useEffect(() => {
+    if (!actionMessage) return;
+    const timer = window.setTimeout(() => setActionMessage(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [actionMessage]);
+
   const undo = async () => {
     setActionError(null);
     try {

@@ -138,6 +138,46 @@ describe("mobile offline movement queue", () => {
     expect(await pendingCount("user-a", storage)).toBe(0);
   });
 
+  it("marks period_closed entries with a distinct reason", async () => {
+    const storage = memoryStorage();
+    const entry = await enqueue("user-a", payload, storage, 1_000);
+    const api = {
+      createMovement: jest
+        .fn()
+        .mockRejectedValue({ status: 409, messageKey: "errors.details.periodClosed" }),
+    };
+
+    const result = await syncQueue("user-a", api, storage, 1_000, online);
+
+    expect(result.orphaned).toEqual([entry.client_id]);
+    const [orphan] = await listEntries("user-a", storage);
+    expect(orphan.status).toBe("orphan");
+    expect(orphan.orphan_reason).toBe("period_closed");
+  });
+
+  it("preserves the chosen product and drops display names when syncing", async () => {
+    const storage = memoryStorage();
+    const entry = await enqueue(
+      "user-a",
+      {
+        ...payload,
+        product_id: "prod-1",
+        category_nombre: "Comida",
+        product_nombre: "Pan",
+      },
+      storage,
+      1_000,
+    );
+    const api = { createMovement: jest.fn().mockResolvedValue(movement) };
+
+    await syncQueue("user-a", api, storage, 1_000, online);
+
+    const sent = api.createMovement.mock.calls[0][0];
+    expect(sent).toMatchObject({ product_id: "prod-1", client_id: entry.client_id });
+    expect(sent).not.toHaveProperty("category_nombre");
+    expect(sent).not.toHaveProperty("product_nombre");
+  });
+
   it("removes entries explicitly and grows the backoff exponentially", async () => {
     const storage = memoryStorage();
     const entry = await enqueue("user-a", payload, storage, 1_000);

@@ -137,15 +137,24 @@ export default function NotificationsPage() {
           <ul className="divide-y divide-outline-variant">
             {localEntries.map((entry) => {
               const orphan = entry.status === "orphan";
+              const periodClosed = orphan && entry.orphan_reason === "period_closed";
               return (
                 <li key={entry.client_id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block text-body-medium text-on-surface">
-                      {orphan ? t("finance.offline.orphanTitle") : t("finance.notifications.pending")}
+                      {orphan
+                        ? periodClosed
+                          ? t("finance.offline.periodClosed")
+                          : t("finance.offline.orphanTitle")
+                        : t("finance.notifications.pending")}
                     </span>
                     <span className="block text-body-small text-on-surface-variant">
                       {orphan
-                        ? t("finance.offline.orphanBody")
+                        ? periodClosed
+                          ? [entry.payload.category_nombre, entry.payload.monto, entry.payload.fecha]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : t("finance.offline.orphanBody")
                         : `${entry.payload.monto} · ${entry.payload.fecha}`}
                     </span>
                   </span>

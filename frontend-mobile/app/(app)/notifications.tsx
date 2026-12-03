@@ -132,17 +132,24 @@ export default function NotificationsScreen() {
           </Text>
           {localEntries.map((entry) => {
             const orphan = entry.status === "orphan";
+            const periodClosed = orphan && entry.orphan_reason === "period_closed";
             return (
               <View key={entry.client_id} style={[styles.row, { borderColor: colors.outlineVariant }]}>
                 <View style={styles.copy}>
                   <Text style={[typeStyle("bodyMedium"), { color: colors.onSurface }]}>
                     {orphan
-                      ? t("finance.offline.orphanTitle")
+                      ? periodClosed
+                        ? t("finance.offline.periodClosed")
+                        : t("finance.offline.orphanTitle")
                       : t("finance.notifications.pending")}
                   </Text>
                   <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
                     {orphan
-                      ? t("finance.offline.orphanBody")
+                      ? periodClosed
+                        ? [entry.payload.category_nombre, entry.payload.monto, entry.payload.fecha]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : t("finance.offline.orphanBody")
                       : `${entry.payload.monto} · ${entry.payload.fecha}`}
                   </Text>
                 </View>

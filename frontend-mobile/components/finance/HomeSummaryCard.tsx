@@ -99,13 +99,34 @@ export function HomeSummaryCard({
             </View>
 
             {summary.scope === "self" ? (
-              <View style={[styles.familyRow, { borderColor: colors.outlineVariant }]}>
-                <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+              <View style={[styles.familyBlock, { borderColor: colors.outlineVariant }]}>
+                <Text style={[typeStyle("labelLarge"), { color: colors.onSurfaceVariant }]}>
                   {t("finance.home.familyTotals")}
                 </Text>
-                <Text style={[typeStyle("titleSmall"), { color: colors.onSurface }]}>
-                  {formatMoney(summary.family_totals.balance, currency, locale)}
-                </Text>
+                <View style={styles.familyRow}>
+                  <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                    {t("finance.home.income")}
+                  </Text>
+                  <Text style={[typeStyle("titleSmall"), { color: colors.success }]}>
+                    {formatMoney(summary.family_totals.income, currency, locale)}
+                  </Text>
+                </View>
+                <View style={styles.familyRow}>
+                  <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                    {t("finance.home.expense")}
+                  </Text>
+                  <Text style={[typeStyle("titleSmall"), { color: colors.error }]}>
+                    {formatMoney(summary.family_totals.expense, currency, locale)}
+                  </Text>
+                </View>
+                <View style={styles.familyRow}>
+                  <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                    {t("finance.home.balance")}
+                  </Text>
+                  <Text style={[typeStyle("titleSmall"), { color: colors.onSurface }]}>
+                    {formatMoney(summary.family_totals.balance, currency, locale)}
+                  </Text>
+                </View>
               </View>
             ) : null}
 
@@ -211,14 +232,17 @@ const styles = StyleSheet.create({
     padding: spacing[3],
     gap: spacing[1],
   },
+  familyBlock: {
+    borderWidth: 1,
+    borderRadius: shape.sm,
+    padding: spacing[3],
+    gap: spacing[1],
+  },
   familyRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing[2],
-    borderWidth: 1,
-    borderRadius: shape.sm,
-    padding: spacing[3],
   },
   section: {
     gap: spacing[2],

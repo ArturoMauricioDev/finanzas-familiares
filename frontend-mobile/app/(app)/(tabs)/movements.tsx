@@ -34,6 +34,7 @@ import type {
   Category,
   FamilyDetail,
   MovementListResponse,
+  Product,
 } from "../../../lib/types";
 import { typeStyle } from "../../../lib/ui-styles";
 
@@ -49,6 +50,9 @@ export default function MovementsScreen() {
   const [familyError, setFamilyError] = useState<ErrorDescriptor | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productId, setProductId] = useState<string | null>(null);
+  const [authorUserId, setAuthorUserId] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [data, setData] = useState<MovementListResponse | null>(null);
@@ -111,6 +115,8 @@ export default function MovementsScreen() {
         await api.listMovements({
           period,
           categoryId: categoryId ?? undefined,
+          productId: productId ?? undefined,
+          authorUserId: authorUserId ?? undefined,
           q: query || undefined,
           limit: 100,
         }),
@@ -122,7 +128,7 @@ export default function MovementsScreen() {
     } finally {
       setListLoading(false);
     }
-  }, [categoryId, handleAuthError, period, query]);
+  }, [authorUserId, categoryId, handleAuthError, period, productId, query]);
 
   useEffect(() => {
     if (ready && session) {
@@ -143,6 +149,25 @@ export default function MovementsScreen() {
     const timer = setTimeout(() => setQuery(searchInput.trim()), 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    if (!categoryId) {
+      setProducts([]);
+      return;
+    }
+    let active = true;
+    void api
+      .listProducts(categoryId)
+      .then((response) => {
+        if (active) setProducts(response.items);
+      })
+      .catch(() => {
+        if (active) setProducts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [categoryId]);
 
   if (!ready || !session) return <Loading />;
 
@@ -236,14 +261,68 @@ export default function MovementsScreen() {
               <Chip
                 label={t("finance.history.allCategories")}
                 selected={categoryId === null}
-                onPress={() => setCategoryId(null)}
+                onPress={() => {
+                  setCategoryId(null);
+                  setProductId(null);
+                }}
               />
               {categories.map((category) => (
                 <Chip
                   key={category.id}
                   label={category.nombre}
                   selected={categoryId === category.id}
-                  onPress={() => setCategoryId(category.id)}
+                  onPress={() => {
+                    setCategoryId(category.id);
+                    setProductId(null);
+                  }}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+
+          {categoryId && products.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filters}
+              accessibilityRole="tablist"
+              accessibilityLabel={t("finance.history.filterProduct")}
+            >
+              <Chip
+                label={t("finance.history.allProducts")}
+                selected={productId === null}
+                onPress={() => setProductId(null)}
+              />
+              {products.map((product) => (
+                <Chip
+                  key={product.id}
+                  label={product.nombre}
+                  selected={productId === product.id}
+                  onPress={() => setProductId(product.id)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+
+          {isAdmin && (family?.members.length ?? 0) > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filters}
+              accessibilityRole="tablist"
+              accessibilityLabel={t("finance.history.filterAuthor")}
+            >
+              <Chip
+                label={t("finance.history.allAuthors")}
+                selected={authorUserId === null}
+                onPress={() => setAuthorUserId(null)}
+              />
+              {(family?.members ?? []).map((member) => (
+                <Chip
+                  key={member.user_id}
+                  label={member.nombre_visualizacion ?? t("common.noName")}
+                  selected={authorUserId === member.user_id}
+                  onPress={() => setAuthorUserId(member.user_id)}
                 />
               ))}
             </ScrollView>

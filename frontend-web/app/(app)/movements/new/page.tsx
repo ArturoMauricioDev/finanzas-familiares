@@ -8,6 +8,7 @@ import { useI18n } from "@/components/providers/LocaleProvider";
 import { Button, ErrorMessage, Loading, Page } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { readFamilyCache, writeFamilyCache } from "@/lib/finance/cache";
 import { listEntries, removeEntry, type QueueEntry } from "@/lib/finance/offline-queue";
 import { getSession } from "@/lib/session";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
@@ -26,11 +27,18 @@ export default function NewMovementPage() {
   const loadFamily = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const userId = getSession()?.user.id ?? null;
     try {
       const family = await api.getFamily();
       setCurrency(family.family.moneda_local);
+      if (userId) writeFamilyCache(userId, family);
     } catch (err) {
-      setError(errorText(err, t, t("common.errorUnexpected")));
+      const cached = userId ? readFamilyCache(userId) : null;
+      if (cached) {
+        setCurrency(cached.family.moneda_local);
+      } else {
+        setError(errorText(err, t, t("common.errorUnexpected")));
+      }
     } finally {
       setLoading(false);
     }
@@ -89,6 +97,7 @@ export default function NewMovementPage() {
                   monto: orphan.payload.monto,
                   fecha: orphan.payload.fecha,
                   nota: orphan.payload.nota ?? null,
+                  productName: orphan.payload.product_nombre ?? null,
                 }
               : null
           }

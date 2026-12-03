@@ -12,9 +12,19 @@ export const QUEUE_STORAGE_KEY = "kitho.finance.queue.v1";
 
 export type QueueStatus = "pending" | "syncing" | "orphan";
 
+/**
+ * Movement data captured on the device. `category_nombre` and `product_nombre`
+ * are copies for display when the catalog changes while offline; they are not
+ * sent to the API.
+ */
+export type QueuePayload = Omit<MovementInput, "client_id"> & {
+  category_nombre?: string | null;
+  product_nombre?: string | null;
+};
+
 export interface QueueEntry {
   client_id: string;
-  payload: Omit<MovementInput, "client_id">;
+  payload: QueuePayload;
   created_at: string;
   attempts: number;
   status: QueueStatus;
@@ -92,7 +102,7 @@ export function listEntries(
 
 export function enqueue(
   userId: string,
-  payload: Omit<MovementInput, "client_id">,
+  payload: QueuePayload,
   storage: Storage | null = defaultStorage(),
   now: number = Date.now(),
 ): QueueEntry | null {
@@ -185,6 +195,28 @@ function isDuplicateError(error: unknown): boolean {
   );
 }
 
+/** The API only accepts the MovementInput fields, not the display-only names. */
+function toMovementInput(payload: QueuePayload): Omit<MovementInput, "client_id"> {
+  return {
+    tipo: payload.tipo,
+    monto: payload.monto,
+    category_id: payload.category_id,
+    ...(payload.product_id !== undefined ? { product_id: payload.product_id } : {}),
+    fecha: payload.fecha,
+    nota: payload.nota ?? null,
+    ...(payload.allow_duplicate !== undefined
+      ? { allow_duplicate: payload.allow_duplicate }
+      : {}),
+  };
+}
+
+function orphanReason(error: unknown): "period_closed" | "category_unavailable" {
+  return (error as { messageKey?: string | null } | null)?.messageKey ===
+    "errors.details.periodClosed"
+    ? "period_closed"
+    : "category_unavailable";
+}
+
 /**
  * Flushes due entries. Idempotent: repeated runs reuse the stored `client_id`,
  * so an already-persisted movement resolves as a duplicate and leaves the queue.
@@ -214,7 +246,7 @@ export async function syncQueue(
 
     updateEntry(userId, entry.client_id, { status: "syncing" }, storage);
     try {
-      await api.createMovement({ ...entry.payload, client_id: entry.client_id });
+      await api.createMovement({ ...toMovementInput(entry.payload), client_id: entry.client_id });
       removeEntry(userId, entry.client_id, storage);
       result.synced.push(entry.client_id);
     } catch (error) {
@@ -230,7 +262,7 @@ export async function syncQueue(
           {
             status: "orphan",
             last_error: (error as { messageKey?: string | null }).messageKey ?? null,
-            orphan_reason: "category_unavailable",
+            orphan_reason: orphanReason(error),
           },
           storage,
         );
