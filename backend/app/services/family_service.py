@@ -6,7 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token, create_refresh_token
 from app.models.family import Family, FamilyStatusEnum
-from app.models.membership import Membership, RoleEnum, StatusEnum
+from app.models.membership import (
+    FAMILY_ADMIN_LIMIT,
+    PARENT_ROLES,
+    Membership,
+    RoleEnum,
+    StatusEnum,
+)
 from app.models.user import User
 
 
@@ -181,16 +187,51 @@ def _lock_family(db: Session, family_id):
     return family
 
 
+def _lock_active_admin(db: Session, admin_id, family_id):
+    admin_membership = (
+        db.query(Membership)
+        .filter(
+            Membership.user_id == admin_id,
+            Membership.family_id == family_id,
+            Membership.estado == StatusEnum.activo,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not admin_membership or admin_membership.role != RoleEnum.admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can manage members",
+        )
+    return admin_membership
+
+
+def _active_admin_count(db: Session, family_id) -> int:
+    return (
+        db.query(Membership)
+        .filter(
+            Membership.family_id == family_id,
+            Membership.estado == StatusEnum.activo,
+            Membership.role == RoleEnum.admin,
+        )
+        .count()
+    )
+
+
 def promote_member(db: Session, admin_id, user_id):
     admin_membership = _require_admin(db, admin_id)
+    family_id = admin_membership.family_id
+    _lock_family(db, family_id)
+    _lock_active_admin(db, admin_id, family_id)
 
     target = (
         db.query(Membership)
         .filter(
             Membership.user_id == user_id,
-            Membership.family_id == admin_membership.family_id,
+            Membership.family_id == family_id,
             Membership.estado == StatusEnum.activo,
         )
+        .with_for_update()
         .first()
     )
     if not target:
@@ -199,9 +240,65 @@ def promote_member(db: Session, admin_id, user_id):
             detail="Member not found",
         )
 
+    if target.role == RoleEnum.admin:
+        return {"success": True}
+
+    if _active_admin_count(db, family_id) >= FAMILY_ADMIN_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Family has reached maximum admin limit",
+        )
+
     target.role = RoleEnum.admin
     db.commit()
-    db.refresh(target)
+    return {"success": True}
+
+
+def revoke_member_admin(db: Session, admin_id, user_id):
+    admin_membership = _require_admin(db, admin_id)
+    family_id = admin_membership.family_id
+    _lock_family(db, family_id)
+    admin_membership = _lock_active_admin(db, admin_id, family_id)
+
+    if admin_membership.rol_familiar not in PARENT_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only parent admins can revoke admin access",
+        )
+
+    if str(admin_id) == str(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Admins cannot revoke themselves",
+        )
+
+    target = (
+        db.query(Membership)
+        .filter(
+            Membership.user_id == user_id,
+            Membership.family_id == family_id,
+            Membership.estado == StatusEnum.activo,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Member not found",
+        )
+
+    if target.rol_familiar in PARENT_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Parent roles always remain admins",
+        )
+
+    if target.role != RoleEnum.admin:
+        return {"success": True}
+
+    target.role = RoleEnum.member
+    db.commit()
     return {"success": True}
 
 

@@ -135,7 +135,7 @@ Eliminado en B1: `invite.familyRoleLabel`, `invite.relationshipLabel`,
 | Clave | Español | Inglés |
 | --- | --- | --- |
 | `family.inviteRoleLabel` | Rol de la persona que invitas | Role of the person you invite |
-| `family.inviteRoleHint` | Padre y madre administran la familia; el resto entra como miembro. | Father and mother administer the family; everyone else joins as a member. |
+| `family.inviteRoleHint` | Padre y madre administran desde el inicio; el resto entra como miembro y puede ser promovido. | Father and mother administer from the start; everyone else joins as a member and can be promoted. |
 | `family.inviteKinshipLabel` | Vínculo familiar | Family relationship |
 | `family.inviteKinshipHint` | Cuéntanos cómo se relaciona con la familia. | Tell us how they are related to the family. |
 | `family.inviteKinshipRequired` | Indica el vínculo familiar para continuar. | Enter the family relationship to continue. |
@@ -161,6 +161,34 @@ muestra (y se exige) con el rol **Otro**; con cualquier otro rol no se renderiza
 confirmaciones destructivas nombran siempre el objeto concreto: el nombre de la familia al
 eliminarla o abandonarla y el de la persona al darla de baja.
 Un código heredado sin rol familiar se muestra como `family.memberRole`, nunca con el parentesco.
+
+### 6b. Límites y administración (enmienda 2026-12-15)
+
+| Clave | Español | Inglés |
+| --- | --- | --- |
+| `profile.displayNamePlaceholder` | ana | ana |
+| `family.membersSubtitle` | Moneda local: {currency} · {count} de 5 miembros | Local currency: {currency} · {count} of 5 members |
+| `family.memberLimit` | El grupo admite hasta 5 integrantes activos. | The group allows up to 5 active members. |
+| `family.inviteFullHint` | La familia ya tiene 5 integrantes. | The family already has 5 members. |
+| `family.inviteBody` | Genera un código de un solo uso. El grupo admite hasta 5 miembros activos. | Generate a single-use code. The group allows up to 5 active members. |
+| `family.revokeAdmin` | Revocar administración | Revoke administrator access |
+| `family.revokeAdminSuccess` | Administración revocada. | Administrator access revoked. |
+| `family.adminLimit` | El grupo admite hasta 2 administradores. | The group allows up to 2 administrators. |
+| `family.adminLimitReached` | Ya hay 2 administradores. Revoca una administración para promover a otro integrante. | There are already 2 administrators. Revoke administrator access to promote another member. |
+| `family.revokeAdminConfirmTitle` | Revocar administración | Revoke administrator access |
+| `family.revokeAdminConfirmBody` | ¿Revocar la administración de {name}? Seguirá formando parte de la familia. | Revoke administrator access for {name}? They will remain part of the family. |
+| `family.revokeAdminConfirm` | Revocar administración | Revoke administrator access |
+| `family.inviteAdminFullHint` | Ya hay 2 administradores. Para invitar a un padre o una madre, primero revoca una administración. | There are already 2 administrators. To invite a father or mother, first revoke administrator access. |
+| `errors.details.memberLimit` | El grupo alcanzó el límite de 5 integrantes. | The group reached the 5-member limit. |
+| `errors.details.adminLimit` | El grupo ya tiene 2 administradores. | The group already has 2 administrators. |
+| `errors.details.parentAdminOnlyRevoke` | Solo un administrador con rol padre o madre puede revocar la administración. | Only an administrator with the father or mother role can revoke administrator access. |
+| `errors.details.parentAlwaysAdmin` | Padre y madre siempre administran la familia mientras estén en ella. | Father and mother always administer the family while they are part of it. |
+| `errors.details.adminCannotRevokeSelf` | No puedes revocar tu propia administración. | You cannot revoke your own administrator access. |
+
+El rol familiar (`rol_familiar`) no cambia al promover ni revocar administración; solo cambia el
+permiso. Padre y madre son administradores automáticos y permanentes mientras estén activos. La
+promoción usa flecha ascendente; la revocación usa flecha descendente y confirmación que nombra a la
+persona; las acciones de móvil se agrupan pegadas a la derecha y nunca forman una segunda fila.
 
 ## Matriz de estados (B1)
 

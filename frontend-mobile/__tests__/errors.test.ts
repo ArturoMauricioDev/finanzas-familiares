@@ -9,7 +9,7 @@ import {
 const dictionary: Record<string, string> = {
   "errors.details.userAlreadyInFamily": "Ya perteneces a un grupo familiar.",
   "errors.details.adminOnlyMembers": "Solo los administradores pueden gestionar integrantes.",
-  "errors.details.memberLimit": "El grupo alcanzó el límite de 10 integrantes.",
+  "errors.details.memberLimit": "El grupo alcanzó el límite de 5 integrantes.",
   "errors.status.409": "La acción entra en conflicto con el estado actual. Actualiza e inténtalo de nuevo.",
   "errors.status.422": "Revisa los datos ingresados e inténtalo de nuevo.",
   "errors.status.500": "Ocurrió un error en el servidor. Inténtalo de nuevo.",

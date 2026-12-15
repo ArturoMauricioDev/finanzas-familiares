@@ -23,11 +23,18 @@ para la spec 004.
 orden de la lista de integrantes por rol, fila única del integrante en móvil y centrado del modal de
 invitar en web. Ver `Phase 3 — Enmienda 2026-12-01` y las decisiones R15–R17 en `research.md`.
 
+**Enmienda 2026-12-15** (FR-056...FR-061): límite gratuito de **5 integrantes activos** y **2
+administradores activos**, promoción de miembros a administradores, revocación reservada a padre/madre
+sobre administradores promovidos no padre/madre, rol familiar fijo, grandfathering de familias por
+encima de los límites y placeholder de nombre visible `ana`. Ver `Phase 4 — Enmienda 2026-12-15`.
+
 ## Summary
 
 Quien invita declara el rol de la persona invitada (`padre`, `madre`, `hijo`, `hija`, `tío`,
 `abuelo` u `otro`) al generar un código de un solo uso. Ese rol se guarda con la invitación y se
-aplica al unirse: padre/madre → administrador; hijo/hija/tío/abuelo/otro → miembro. El **vínculo
+aplica al unirse: padre/madre → administrador permanente mientras estén activos (ocupan plaza de las
+2 disponibles); hijo/hija/tío/abuelo/otro → miembro, promovible a administrador. El rol familiar es
+fijo después de unirse; solo se gestiona el permiso de administración. El **vínculo
 familiar** es texto libre, obligatorio solo cuando el rol es **Otro**, y no se muestra ni se envía
 con cualquier otro rol. Quien se une deja de elegir rol; su pantalla queda con un solo campo. Los
 códigos ya emitidos sin rol incorporan como miembro.
@@ -67,8 +74,9 @@ tablas nuevas)
 la pantalla de invitar se renderiza sin esperas adicionales y el campo de vínculo aparece sin
 recargar
 
-**Constraints**: máximo 10 integrantes activos por familia; códigos de un solo uso con 7 días de
-validez; una sola moneda por familia (sin cambios); rol inmutable durante esta etapa; la entrada
+**Constraints**: máximo 5 integrantes activos y 2 administradores activos por familia (plan gratuito);
+códigos de un solo uso con 7 días de validez; una sola moneda por familia (sin cambios); rol familiar
+inmutable tras unirse (solo cambia el permiso de administración); la entrada
 exige sesión y respeta el orden login → perfil → ciclo → Home (FR-034/FR-035); el código de
 invitación pendiente se conserva a través del login (FR-030); el wizard de crear familia hace una
 sola llamada a `POST /families` al confirmar el paso 3 (FR-041); verificación responsive en
@@ -87,7 +95,7 @@ guard de entrada en web y móvil con pruebas de gating, Home (copy de invitació
 | --- | --- | --- |
 | I. Naturaleza y alcance | ✅ | El trabajo está en `spec.md`; finanzas quedan para la spec 004 |
 | II. Stack obligatorio | ✅ | FastAPI + SQLAlchemy + PostgreSQL, Next.js, Expo; se añade **una** dependencia de cliente (`zustand`) justificada para el borrador del wizard y el piloto de estado de la spec 004 |
-| III. Reglas de dominio | ✅ | "Administrador (Padre/Madre)" se mantiene; tío/abuelo/otro son miembros; moneda única intacta |
+| III. Reglas de dominio | ✅ | Enmienda 2026-12-15: el permiso de administrador es independiente del rol familiar; padre/madre son administradores permanentes, el resto entra como miembro y puede promoverse mientras haya plaza (máx. 2); moneda única intacta |
 | IV. No objetivos | ✅ | Sin bancos, pagos, SMS ni PDF |
 | V. Estructura y errores | ✅ | Códigos 400/403/409/422; validación de rol y vínculo en backend; mensajes traducidos |
 | VI. Cero código sombra | ✅ | `specs/003-ux-audit/spec.md` aprobada antes de tocar modelo y UI |
@@ -268,6 +276,90 @@ shared/i18n/{es,en}.json                # family.cancelInvitation*
 **Constitution Check (enmienda)**: sin violaciones. La autoridad de permisos y estado sigue en el
 backend (Principio V); cero dependencias o valores visuales nuevos (Principios II y UX); la revocación
 es aditiva y reversible (`downgrade` elimina la columna).
+
+## Phase 4 — Enmienda 2026-12-15: límites de plan gratuito y administración
+
+**Alcance**: FR-056...FR-061 (límite de 5 integrantes activos, máximo 2 administradores, promoción
+y revocación de administración, rol familiar fijo, grandfathering y placeholder `ana`). No introduce
+dependencias ni tablas nuevas; los límites viven como constantes de dominio y son validados en
+backend.
+
+**Technical Context (delta)**
+
+- **Storage**: sin migraciones; solo columnas existentes (`memberships.role`, `memberships.rol_familiar`,
+  `memberships.estado`).
+- **Contract**: `POST /api/v1/families/me/members/{user_id}/promote` existente gana validación de
+  límite de 2 administradores e idempotencia; nuevo `POST
+  /api/v1/families/me/members/{user_id}/revoke-admin`; las invitaciones y uniones validan 5
+  integrantes y 2 administradores y bloquean familias heredadas por encima de los límites.
+- **UI**: sin librerías nuevas; reutiliza `IconButton` (con `hint` accesible en móvil),
+  `ConfirmDialog`/`Dialog` y los tokens existentes.
+- **Copy**: `shared/i18n/{es,en}.json` y `shared/errors/error-keys.json`; artefactos regenerados con
+  `scripts/generate-shared.mjs`; placeholder `profile.displayNamePlaceholder = "ana"`.
+
+**Diseño**
+
+1. **Reglas de dominio**: `FAMILY_MEMBER_LIMIT = 5`, `FAMILY_ADMIN_LIMIT = 2`, `PARENT_ROLES =
+   {padre, madre}`. `promote_member` bloquea la familia, valida administrador activo, es idempotente
+   si el objetivo ya es admin y rechaza con `400` si hay 2 administradores. `revoke_member_admin`
+   exige administrador con rol padre/madre, rechaza autodegradación y objetivos padre/madre, y
+   degrada a miembro solo a administradores promovidos no padre/madre.
+2. **Invitaciones y uniones**: `create_invitation` y `join_invitation` bloquean si hay 5 integrantes
+   activos o si ya hay 2 administradores (y la invitación es padre/madre para el caso de admin); si
+   la familia heredada supera 2 administradores, bloquean cualquier invitación/unión; si supera 5
+   integrantes, bloquean invitaciones/uniones. No se expulsan ni degradan integrantes existentes.
+3. **Reasignación**: `_reassign_admin_if_needed` se mantiene: solo si al salir/eliminar cuenta queda
+   0 administradores activos, se promueve al integrante activo más antiguo; si queda al menos uno,
+   no se toca nada.
+4. **UI web y móvil**: acciones de fila con flecha ascendente (promover), flecha descendente (revocar
+   administración, visible solo si quien mira es padre/madre administrador y el objetivo es admin
+   promovido no padre/madre) y X (expulsar). En móvil las acciones se agrupan pegadas a la derecha y
+   nunca envuelven a una segunda fila. Promover se deshabilita con 2 administradores; invitar se
+   deshabilita con 5 integrantes; invitar padre/madre se bloquea con 2 administradores con aviso
+   local. Revocar pide confirmación que nombra a la persona.
+5. **Placeholder**: `profile.displayNamePlaceholder` exactamente `ana` en es/en.
+
+**Archivos**
+
+```text
+backend/
+├── app/models/membership.py             # constantes de límite y PARENT_ROLES
+├── app/services/family_service.py       # promote límite + revoke_member_admin
+├── app/services/invitation_service.py   # límites y grandfathering
+├── app/api/v1/families.py               # endpoint revoke-admin
+└── tests/test_families.py / test_invitations.py
+
+frontend-web/
+├── app/(app)/family/members/page.tsx    # revocar, límites y deshabilitados
+├── lib/api.ts                           # revokeAdmin
+└── __tests__/flows.test.tsx
+
+frontend-mobile/
+├── app/(app)/(tabs)/family/members.tsx  # revocar, límites y grupo de acciones compacto
+├── components/ui/IconButton.tsx         # hint accesible
+├── lib/api.ts                           # revokeAdmin
+└── __tests__/flows.test.tsx
+
+shared/
+├── errors/error-keys.json
+└── i18n/{es,en}.json
+```
+
+**Matriz de estados (nuevas acciones)**
+
+| Estado | Promover | Revocar administración |
+| --- | --- | --- |
+| Carga de acción | control con spinner y deshabilitado | control con spinner y deshabilitado |
+| Éxito | mensaje local junto a Integrantes | mensaje local junto a Integrantes |
+| Error local | mensaje traducido; cupo no consumido | mensaje traducido; permiso intacto |
+| Sin permiso | no visible para quien no administra | solo visible para administrador padre/madre sobre admin promovido no padre/madre |
+| Límite | deshabilitado y aviso con 2 administradores | disponible mientras el objetivo sea promovido no padre/madre |
+| Offline | bloqueado con explicación | bloqueado con explicación |
+
+**Constitution Check (enmienda)**: se documenta/actualiza la redacción de "Administrador
+(Padre/Madre)" en `.specify/memory/constitution.md` (v1.3.0) para reflejar que la administración es
+un permiso que padre/madre tienen siempre y que otros miembros pueden recibir y perder según las
+reglas; la autoridad sigue en backend (Principio V), sin dependencias ni valores visuales nuevos.
 
 ## UX Gate (skill `kitho-ux`)
 

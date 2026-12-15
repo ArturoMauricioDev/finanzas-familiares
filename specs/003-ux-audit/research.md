@@ -254,13 +254,14 @@ administrador y comprobación de estado; el contrato añade §6 y el error `invi
 `otro` 7, `null` 8. Empate con `Intl.Collator` del locale activo sobre `nombre_visualizacion`. Misma
 función en web y móvil.
 
-**Rationale**: la lista está acotada a 10 integrantes; ordenar en cliente evita un cambio de contrato
-y un orden distinto entre plataformas. El collator respeta acentos y mayúsculas del idioma activo.
+**Rationale**: la lista está acotada a 5 integrantes activos (plan gratuito); ordenar en cliente evita
+un cambio de contrato y un orden distinto entre plataformas. El collator respeta acentos y mayúsculas
+del idioma activo.
 
 **Alternativas consideradas**:
 
 - *Ordenar en el backend*: añade parámetros de orden al contrato y pruebas de servidor para algo que
-  la vista ya conoce; no aporta valor con 10 filas.
+  la vista ya conoce; no aporta valor con 5 filas.
 - *Orden alfabético global*: ignora la jerarquía familiar pedida.
 - *Orden por fecha de alta*: no refleja la relación familiar.
 

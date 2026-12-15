@@ -20,19 +20,23 @@ para trazabilidad de las reglas.
 | Nombre | 1–120 caracteres, sin espacios sobrantes |
 | Moneda | Código de 3 letras válido; inmutable después de crear |
 | Estado | `activo`; solo familias activas admiten uniones |
-| Integrantes | Máximo 10 membresías activas |
+| Integrantes | Máximo 5 membresías activas (plan gratuito) |
+| Administradores | Máximo 2 membresías activas con permiso `admin`; familias heredadas por encima del límite se conservan y quedan bloqueadas para nuevas uniones/invitaciones/promociones |
 
 ## Membresía (existente: `memberships`)
 
 | Campo | Regla |
 | --- | --- |
 | Rol familiar | `padre` \| `madre` \| `hijo` \| `hija` \| `tio` \| `tia` \| `abuelo` \| `abuela` \| `sobrino` \| `sobrina` \| `otro`; nulo solo en códigos heredados |
-| Permiso | Derivado: `padre`/`madre` → administrador; `hijo`/`hija`/`tio`/`tia`/`abuelo`/`abuela`/`sobrino`/`sobrina`/`otro` o nulo → miembro |
+| Permiso (`role`) | `admin` \| `member`. `padre`/`madre` → `admin` automático y permanente mientras estén activos; el resto entra como `member` y puede promoverse a `admin` mientras haya una plaza libre (máx. 2 admins). Solo un admin con rol `padre`/`madre` puede revocar a un admin promovido no padre/madre. |
 | Vínculo familiar (`parentesco`) | Obligatorio solo si el rol es `otro`; en el resto debe ser nulo |
 | Estado | `activo` \| `inactivo` |
-| Inmutabilidad | El rol no se cambia en esta etapa (fuera de alcance) |
+| Inmutabilidad | El rol familiar (`rol_familiar`) es fijo tras unirse; solo cambia el permiso `role` al promover o revocar administración. |
 
-**Invariante**: cada familia conserva al menos una membresía activa con permiso de administrador.
+**Invariantes**:
+- Cada familia conserva al menos una membresía activa con permiso de administrador; si una salida, eliminación de cuenta o expulsión deja 0 administradores, se promueve al integrante activo más antiguo; si queda ≥1, no se modifica nada.
+- Una familia no supera 2 administradores activos ni 5 integrantes activos tras uniones o promociones. Las familias existentes por encima se conservan sin bajas ni degradaciones automáticas, pero bloquean nuevas uniones, invitaciones y promociones hasta volver a los límites.
+- `padre`/`madre` siempre tienen `role = admin` mientras estén activos; no pueden ser revocados ni autodegradarse.
 
 ## Invitación (existente: `invitations`) — **cambia**
 
@@ -83,9 +87,14 @@ Pendiente = usado = false ∧ revocada_en = null ∧ expira_en futura
 Unión
   persona sin familia + código válido
     → membresía activa con rol = invitación.rol_familiar
-      ├─ padre|madre                                       → permiso administrador
-      ├─ hijo|hija|tio|tia|abuelo|abuela|sobrino|sobrina|otro → permiso miembro
+      ├─ padre|madre                                       → permiso administrador (ocupa plaza de las 2)
+      ├─ hijo|hija|tio|tia|abuelo|abuela|sobrino|sobrina|otro → permiso miembro (promovible)
       └─ null                                              → permiso miembro, rol familiar nulo (código heredado)
+
+Promoción / revocación
+  miembro (no padre/madre) + admin + cupo libre (<2 admins) → role = admin
+  admin promovido (no padre/madre) + admin padre/madre    → role = member
+  padre/madre                                             → siempre admin; no revocable
 ```
 
 ### Invariante del vínculo
@@ -106,7 +115,11 @@ rol_familiar ≠ otro  ⇔  parentesco nulo
 | Código inexistente | FR-010 | 400 con motivo "no válido" |
 | Código usado | FR-010 | 400 con motivo "ya utilizado" |
 | Código caducado | FR-010 | 400 con motivo "caducado" |
-| Límite de 10 integrantes | FR-010 | 400 con motivo "límite alcanzado" |
+| Límite de 5 integrantes | FR-010 / FR-056 | 400 con motivo "límite alcanzado" |
+| Límite de 2 administradores (promoción o invitación/unión padre/madre) | FR-010 / FR-057 | 400 con motivo "límite de administradores alcanzado" |
+| Familia heredada por encima de 2 admins o 5 integrantes | FR-056 / FR-060 | Bloquea invitaciones/uniones (y promociones si admins > 2) sin alterar membresías |
+| Revocar administración: solo admin padre/madre sobre admin promovido no padre/madre | FR-059 | 403 si el actor no es padre/madre; 400 si objetivo padre/madre o autodegradación |
+| Promover: cualquier admin con cupo libre | FR-057 | 200 idempotente si ya es admin; 400 si ya hay 2 admins |
 | Persona ya en una familia | R2 | 400 |
 | Revocar invitación: solo administrador | FR-015 / FR-052 | 403 |
 | Revocar invitación ya usada o caducada | FR-052 | 409 sin efecto; el motivo se explica |

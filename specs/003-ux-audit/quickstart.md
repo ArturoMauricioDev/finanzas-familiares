@@ -92,7 +92,9 @@ Al cambiar a Hijo, el campo se oculta y no se envía `parentesco`.
 | Repetir un código ya usado | Mensaje "ya utilizado" asociado al campo del código |
 | Usar un código caducado | Mensaje "caducado" y opción de volver |
 | Unirse con una cuenta que ya tiene familia | Mensaje "ya perteneces a un grupo familiar" |
-| Familia con 10 integrantes activos | Se impide la unión y se explica el límite |
+| Familia con 5 integrantes activos | Se impide la unión y se explica el límite |
+| Invitación padre/madre con 2 administradores activos | Se impide crear o usar la invitación y se explica el límite |
+| Promover con 2 administradores activos | El control queda deshabilitado y el backend rechaza con `400` |
 | Enviar rol en el cuerpo de unión (cliente antiguo) | Se ignora; el rol aplicado es el de la invitación |
 
 ## Escenario 5 — Elegir familia con jerarquía contextual
@@ -160,6 +162,29 @@ una sola fila con el nombre y el rol truncados y el lápiz/flecha/X visibles a l
 una segunda fila ni provocar scroll horizontal; en web el modal aparece centrado horizontal y
 verticalmente y cabe con scroll interno si el viewport es bajo.
 
+## Escenario 10 — Límites, promoción y revocación de administración
+
+1. Crear una familia con una cuenta padre o madre (administrador 1) e invitar/expulsar hasta dejar
+   integrantes miembro (hijo, hija, tío, abuelo u otro).
+2. Promover a un miembro con la flecha ascendente: su permiso pasa a administrador y su rol familiar
+   no cambia. Verificar que con 2 administradores la promoción de un tercer miembro queda
+   deshabilitada y el backend responde `400`.
+3. Intentar revocar a un integrante promovido desde una cuenta administradora promovida: la flecha
+   descendente no aparece y el backend responde `403`. Intentar revocar a padre o madre o a uno
+   mismo: el backend responde `400`. Padre y madre siempre conservan administración.
+4. Desde una cuenta padre/madre, revocar al administrador promovido con la flecha descendente y
+   confirmar el diálogo que nombra a la persona: vuelve a miembro, sigue en la familia y su rol
+   familiar no cambia.
+5. Añadir integrantes hasta 5 activos: invitar queda deshabilitado y una unión con código vigente es
+   rechazada por límite de integrantes.
+6. En una familia heredada con más de 5 integrantes o más de 2 administradores: verificar que no se
+   expulsa ni degrada a nadie automáticamente y que se bloquean nuevas invitaciones, uniones y
+   promociones.
+7. Si sale/expulsa/elimina el último administrador, verificar que el integrante activo más antiguo es
+   promovido automáticamente; si queda al menos un administrador, no cambia ningún permiso.
+8. Abrir el perfil y verificar que el placeholder del nombre visible es exactamente `ana` en español
+   e inglés.
+
 ## Verificación automatizada
 
 ```bash
@@ -191,6 +216,11 @@ Se suman los tests de la enmienda 2026-12-01: revocar una invitación (`204`, id
 fue usada o caducada), que el listado y la unión excluyan las revocadas, el orden por rol con
 desempate alfabético en web y móvil, y el renderizado de la fila móvil en una sola fila con nombre
 largo (FR-052...FR-055).
+Se suman los tests de la enmienda 2026-12-15: límite de 5 integrantes y 2 administradores, promoción
+idempotente y bloqueo con 2 administradores, revocación solo por padre/madre sobre promovidos no
+padre/madre, inmutabilidad de `rol_familiar`, reasignación al más antiguo solo con 0 administradores,
+grandfathering de familias por encima de límites, bloqueo de invitaciones/uniones/promociones y
+placeholder `ana` en español e inglés (FR-056...FR-061).
 
 ## Limpieza
 

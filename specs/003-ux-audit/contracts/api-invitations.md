@@ -51,8 +51,16 @@ rol_familiar ≠ otro  →  parentesco ausente o nulo
 `rol_familiar` y `parentesco` viajan en la respuesta para que la interfaz muestre para quién es el
 código sin una segunda consulta; `parentesco` es `null` salvo en **Otro**.
 
-**Errores**: `403` no administrador · `404` familia inexistente o inactiva · `422` rol inválido o
-vínculo incoherente · `500` no se pudo generar el código.
+**Errores**: `403` no administrador · `400` límite de 5 integrantes activos (`errors.details.memberLimit`)
+o límite de 2 administradores para invitaciones padre/madre o familias heredadas por encima de 2
+administradores (`errors.details.adminLimit`) · `404` familia inexistente o inactiva · `422` rol
+inválido o vínculo incoherente · `500` no se pudo generar el código.
+
+**Límites y grandfathering**: con 5 integrantes activos no se crean invitaciones. Con 2
+administradores activos no se crean invitaciones con rol `padre`/`madre`; el resto de roles sí se
+puede invitar mientras haya cupo de integrantes. Si una familia heredada tiene más de 2
+administradores activos se bloquean todas las invitaciones; si tiene más de 5 integrantes activos se
+bloquean todas las invitaciones. No se expulsa ni degrada a ningún integrante existente.
 
 ---
 
@@ -108,7 +116,8 @@ o, si llega un enlace heredado:
 | Código caducado | `400` | `errors.details.invitationCodeExpired` |
 | Código revocado | `400` | `errors.details.invitationCodeRevoked` |
 | Familia inactiva/inexistente | `400` | `errors.details.invitationFamilyNotFound` |
-| Límite de 10 integrantes | `400` | `errors.details.memberLimit` |
+| Límite de 5 integrantes | `400` | `errors.details.memberLimit` |
+| Límite de 2 administradores (código padre/madre o familia heredada >2 admins) | `400` | `errors.details.adminLimit` |
 | Ya pertenece a una familia | `400` | `errors.details.userAlreadyInFamily` |
 | Conflicto de concurrencia | `409` | `errors.details.invitationConflict` |
 
@@ -147,7 +156,7 @@ aparecen.
 | Clave | Español | Inglés |
 | --- | --- | --- |
 | `family.inviteRoleLabel` | Rol de la persona que invitas | Role of the person you invite |
-| `family.inviteRoleHint` | Padre y madre administran la familia; el resto entra como miembro. | Father and mother administer the family; everyone else joins as a member. |
+| `family.inviteRoleHint` | Padre y madre administran desde el inicio; el resto entra como miembro y puede ser promovido. | Father and mother administer from the start; everyone else joins as a member and can be promoted. |
 | `family.invitationFor` | Invitación para: {role} | Invitation for: {role} |
 | `family.invitationExpires` | Caduca el {date} · {days} días restantes | Expires on {date} · {days} days remaining |
 | `family.invitationExpiresOne` | Caduca el {date} · 1 día restante | Expires on {date} · 1 day remaining |
@@ -204,3 +213,52 @@ invitación ya revocada y no altera membresías existentes.
 `family.cancelInvitationConfirm` (nombra el rol de la invitación) y `family.cancelInvitationSuccess`.
 La acción se presenta como icono X con nombre accesible y confirmación destructiva que nombra el rol
 afectado (FR-021, FR-052).
+
+---
+
+## 7. Administración de integrantes (enmienda 2026-12-15)
+
+**Reglas comunes**: solo una membresía activa con permiso `admin` gestiona integrantes; el rol
+familiar no cambia. Máximo 2 administradores activos y 5 integrantes activos por familia (plan
+gratuito); las familias heredadas por encima se conservan y bloquean nuevas uniones, invitaciones y
+promociones.
+
+### Promover a administrador
+
+`POST /families/me/members/{user_id}/promote`
+
+- **Quién**: cualquier administrador activo. El objetivo debe ser miembro activo de la misma familia;
+  si ya es administrador responde `200 {"success": true}` (idempotente).
+- **Regla**: si ya hay 2 administradores activos → `400` (`errors.details.adminLimit`).
+- **Respuesta `200`**: `{"success": true}`. `role` cambia a `admin`; `rol_familiar` no cambia.
+
+### Revocar administración
+
+`POST /families/me/members/{user_id}/revoke-admin`
+
+- **Quién**: solo un administrador activo con rol familiar `padre` o `madre`; otro administrador
+  promovido → `403` (`errors.details.parentAdminOnlyRevoke`).
+- **Objetivo**: solo administradores promovidos cuyo rol no sea `padre` ni `madre`; objetivo
+  `padre`/`madre` → `400` (`errors.details.parentAlwaysAdmin`); autodegradación → `400`
+  (`errors.details.adminCannotRevokeSelf`). Si el objetivo ya es miembro responde `200
+  {"success": true}` (idempotente).
+- **Respuesta `200`**: `{"success": true}`. `role` vuelve a `member`; `rol_familiar` no cambia.
+
+### Reasignación automática
+
+Si salir, expulsar o eliminar la cuenta deja la familia con 0 administradores activos, se promueve
+al integrante activo más antiguo (`fecha_union`, desempate por `id`). Si queda al menos un
+administrador, no se cambia ningún permiso.
+
+### Copy requerido
+
+| Clave | Español | Inglés |
+| --- | --- | --- |
+| `family.revokeAdmin` | Revocar administración | Revoke administrator access |
+| `family.revokeAdminSuccess` | Administración revocada. | Administrator access revoked. |
+| `family.adminLimit` | El grupo admite hasta 2 administradores. | The group allows up to 2 administrators. |
+| `family.adminLimitReached` | Ya hay 2 administradores. Revoca una administración para promover a otro integrante. | There are already 2 administrators. Revoke administrator access to promote another member. |
+| `family.revokeAdminConfirmTitle` | Revocar administración | Revoke administrator access |
+| `family.revokeAdminConfirmBody` | ¿Revocar la administración de {name}? Seguirá formando parte de la familia. | Revoke administrator access for {name}? They will remain part of the family. |
+| `family.revokeAdminConfirm` | Revocar administración | Revoke administrator access |
+| `family.inviteAdminFullHint` | Ya hay 2 administradores. Para invitar a un padre o una madre, primero revoca una administración. | There are already 2 administrators. To invite a father or mother, first revoke administrator access. |

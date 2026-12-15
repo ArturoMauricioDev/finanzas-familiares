@@ -237,5 +237,12 @@ están en `specs/002-ui-styles-and-views/quickstart.md`.
 - El backend valida firma, audiencia, emisor y expiración del `id_token` de Google; cualquier
   token inválido responde `401` sin crear cuentas.
 - Los JWT propios incluyen `user_id`, `family_id` y `role`.
-- Solo los administradores pueden invitar, promover y expulsar integrantes.
-- Un grupo admite como máximo 10 miembros activos y cada usuario pertenece a un solo grupo activo.
+- Solo los administradores pueden invitar, promover, revocar administración y expulsar integrantes.
+- Un grupo admite como máximo 5 integrantes activos (límite del plan gratuito) y 2 administradores
+  activos. Padre y madre son administradores automáticamente mientras estén activos; el resto entra
+  como miembro y puede ser promovido por cualquier administrador con cupo libre. Solo un
+  administrador padre/madre puede revocar la administración de un administrador promovido no
+  padre/madre. El rol familiar no cambia al promover o revocar.
+- Las familias existentes por encima de los límites se conservan sin bajas ni degradaciones
+  automáticas, pero no admiten nuevas uniones, invitaciones ni promociones hasta volver a los
+  límites. Cada usuario pertenece a un solo grupo activo.

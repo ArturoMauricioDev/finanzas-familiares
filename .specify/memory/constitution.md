@@ -1,15 +1,17 @@
 <!--
 Sync Impact Report
-- Version change: 1.1.0 → 1.2.0 (MINOR)
-- Bump rationale: se amplía materialmente una regla de dominio (ventana de edición y cierre mensual)
-  sin eliminar principios ni invalidar datos ni contratos existentes; no requiere migración de datos.
-- Modified principles: III. Reglas de Dominio y Lógica de Negocio (cierre temporal y edición)
+- Version change: 1.2.0 → 1.3.0 (MINOR)
+- Bump rationale: se amplía materialmente la regla de dominio de administración familiar para
+  separar el rol familiar del permiso de administración (padre/madre administran siempre; otros
+  miembros pueden ser promovidos hasta 2 administradores y revocados solo por padre/madre), sin
+  eliminar principios ni invalidar datos o contratos existentes; no requiere migración de datos.
+- Modified principles: III. Reglas de Dominio y Lógica de Negocio (gestión de usuarios y roles)
 - Added principles: none
 - Added sections: none
-- Modified sections:
-  - Restricciones Adicionales (inmutabilidad del Cierre Mensual)
+- Modified sections: Restricciones Adicionales (límites del plan gratuito y rol familiar fijo)
 - Removed sections: none
-- Governance: sin cambios de procedimiento; la enmienda sigue el proceso de aprobación vigente.
+- Governance: sin cambios de procedimiento; enmienda aprobada mediante las decisiones de producto
+  del 2026-12-15 (spec 003) y documentada aquí antes de cerrar la implementación.
 - Follow-up TODOs: none
 -->
 
@@ -53,10 +55,20 @@ y aseguran reproducibilidad del sistema financiero.
 - **Cuentas independientes**: cada usuario se autentica de manera individual, tanto en Web como
   en Móvil.
 - **Núcleo familiar**: las cuentas se vinculan a un Grupo Familiar mediante código o invitación.
-- **Administrador (Padre/Madre)**: tiene visibilidad global de todas las transacciones,
-  categorías y presupuestos del grupo.
+- **Administrador**: permiso que otorga visibilidad global de todas las transacciones, categorías
+  y presupuestos del grupo. Los roles familiares `padre` y `madre` son administradores
+  automáticamente y conservan el permiso mientras estén activos en la familia. Cualquier
+  administrador puede promover a otro miembro mientras haya cupo (máximo 2 administradores activos);
+  solo un administrador con rol `padre` o `madre` puede revocar la administración de un
+  administrador promovido cuyo rol no sea `padre` ni `madre`. El rol familiar es fijo después de
+  unirse y no cambia al promover o revocar administración.
 - **Miembro**: tiene visibilidad exclusiva de sus propios registros individuales y de los totales
-  consolidados globales del grupo familiar.
+  consolidados globales del grupo familiar. Puede ser promovido a administrador según las reglas
+  anteriores.
+- **Límites del plan gratuito**: una familia admite como máximo 5 integrantes activos y 2
+  administradores activos. Las familias existentes por encima de esos límites se conservan sin
+  bajas ni degradaciones automáticas, pero no admiten nuevas uniones, invitaciones ni promociones
+  mientras superen los límites.
 
 **2. Moneda y Manejo Numérico**
 
@@ -158,6 +170,11 @@ documentación.
   No-Objetivos del Principio IV.
 - La persistencia y los cálculos financieros DEBEN preservar la semántica ACID de PostgreSQL y la
   precisión `DECIMAL` definida en el Principio III.
+- El rol familiar (`rol_familiar`) es fijo tras unirse; solo el permiso de administración puede
+  cambiar mediante promoción o revocación conforme al Principio III.
+- Si una salida, expulsión o eliminación de cuenta deja la familia sin administradores activos, se
+  promueve automáticamente al integrante activo más antiguo; si queda al menos un administrador, no
+  se modifica ningún permiso.
 
 ## Flujo de Desarrollo y Puertas de Calidad
 
@@ -188,4 +205,4 @@ documentación.
   reportar el conflicto y solicitar la actualización de la especificación; no DEBE implementar la
   excepción.
 
-**Version**: 1.2.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-11-30
+**Version**: 1.3.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-12-15

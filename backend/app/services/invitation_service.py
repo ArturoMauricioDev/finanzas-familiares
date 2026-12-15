@@ -9,7 +9,14 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token, create_refresh_token
 from app.models.family import Family, FamilyStatusEnum
 from app.models.invitation import Invitation
-from app.models.membership import FamilyRoleEnum, Membership, RoleEnum, StatusEnum
+from app.models.membership import (
+    FAMILY_ADMIN_LIMIT,
+    FAMILY_MEMBER_LIMIT,
+    PARENT_ROLES,
+    Membership,
+    RoleEnum,
+    StatusEnum,
+)
 
 INVITATION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 INVITATION_CODE_LENGTH = 8
@@ -58,6 +65,29 @@ def _active_membership(db: Session, user_id):
     )
 
 
+def _active_member_count(db: Session, family_id) -> int:
+    return (
+        db.query(Membership)
+        .filter(
+            Membership.family_id == family_id,
+            Membership.estado == StatusEnum.activo,
+        )
+        .count()
+    )
+
+
+def _active_admin_count(db: Session, family_id) -> int:
+    return (
+        db.query(Membership)
+        .filter(
+            Membership.family_id == family_id,
+            Membership.estado == StatusEnum.activo,
+            Membership.role == RoleEnum.admin,
+        )
+        .count()
+    )
+
+
 def create_invitation(db: Session, user_id, request):
     membership = _active_membership(db, user_id)
     if not membership or membership.role != RoleEnum.admin:
@@ -66,11 +96,32 @@ def create_invitation(db: Session, user_id, request):
             detail="Only admins can create invitations",
         )
 
-    family = db.query(Family).filter(Family.id == membership.family_id).first()
+    family = (
+        db.query(Family)
+        .filter(Family.id == membership.family_id)
+        .with_for_update()
+        .first()
+    )
     if not family or family.estado != FamilyStatusEnum.activo:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Family not found",
+        )
+
+    member_count = _active_member_count(db, membership.family_id)
+    if member_count >= FAMILY_MEMBER_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Family has reached maximum member limit",
+        )
+
+    admin_count = _active_admin_count(db, membership.family_id)
+    if admin_count > FAMILY_ADMIN_LIMIT or (
+        request.rol_familiar in PARENT_ROLES and admin_count >= FAMILY_ADMIN_LIMIT
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Family has reached maximum admin limit",
         )
 
     codigo = _generate_invitation_code(db)
@@ -257,27 +308,25 @@ def join_invitation(db: Session, user_id, request):
             detail="Invitation family not found",
         )
 
-    member_count = (
-        db.query(Membership)
-        .filter(
-            Membership.family_id == invitation.family_id,
-            Membership.estado == StatusEnum.activo,
-        )
-        .count()
-    )
-    if member_count >= 10:
+    member_count = _active_member_count(db, invitation.family_id)
+    if member_count >= FAMILY_MEMBER_LIMIT:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Family has reached maximum member limit",
         )
 
-    try:
-        rol_familiar = invitation.rol_familiar
-        membership_role = (
-            RoleEnum.admin
-            if rol_familiar in (FamilyRoleEnum.padre, FamilyRoleEnum.madre)
-            else RoleEnum.member
+    rol_familiar = invitation.rol_familiar
+    membership_role = RoleEnum.admin if rol_familiar in PARENT_ROLES else RoleEnum.member
+    admin_count = _active_admin_count(db, invitation.family_id)
+    if admin_count > FAMILY_ADMIN_LIMIT or (
+        membership_role == RoleEnum.admin and admin_count >= FAMILY_ADMIN_LIMIT
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Family has reached maximum admin limit",
         )
+
+    try:
         membership = Membership(
             user_id=user_id,
             family_id=invitation.family_id,

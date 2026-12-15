@@ -100,7 +100,7 @@ describe("mobile api client", () => {
         jsonResponse({
           invitation_id: "i",
           codigo: "ABCD",
-          expira_en: "2026-11-02T00:00:00Z",
+          expira_en: "2027-11-02T00:00:00Z",
           usado: false,
         }),
       )

@@ -76,6 +76,7 @@ jest.mock("@/lib/api", () => {
       leaveFamily: jest.fn(),
       deleteFamily: jest.fn(),
       promoteMember: jest.fn(),
+      revokeAdmin: jest.fn(),
       removeMember: jest.fn(),
     },
   };
@@ -505,7 +506,7 @@ describe("web onboarding flows", () => {
       codigo: "ABCD1234",
       rol_familiar: "madre",
       usado: false,
-      expira_en: "2026-11-02T00:00:00Z",
+      expira_en: "2027-11-02T00:00:00Z",
     });
     mockApi.promoteMember.mockResolvedValue({ success: true });
     mockApi.removeMember.mockResolvedValue({ success: true });
@@ -537,6 +538,122 @@ describe("web onboarding flows", () => {
     expect(screen.getByText("¿Dar de baja a Luis del grupo?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dar de baja" }));
     await waitFor(() => expect(mockApi.removeMember).toHaveBeenCalledWith("user-2"));
+  });
+
+  it("disables promotion when both admin slots are occupied", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "padre",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-2",
+          nombre_visualizacion: "Elena",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "madre",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-3",
+          nombre_visualizacion: "Luis",
+          foto_avatar: null,
+          role: "member",
+          rol_familiar: "hijo",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 3,
+    });
+
+    render(<FamilyMembersPage />);
+    await screen.findByText("Familia Pérez");
+
+    expect(screen.getByRole("button", { name: "Promover" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Revocar administración" })).not.toBeInTheDocument();
+  });
+
+  it("lets a parent admin revoke a promoted admin after confirmation", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "padre",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-2",
+          nombre_visualizacion: "Luis",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "hijo",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 2,
+    });
+    mockApi.revokeAdmin.mockResolvedValue({ success: true });
+
+    render(<FamilyMembersPage />);
+    await screen.findByText("Familia Pérez");
+    fireEvent.click(screen.getByRole("button", { name: "Revocar administración" }));
+    expect(
+      screen.getByText("¿Revocar la administración de Luis? Seguirá formando parte de la familia."),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Revocar administración" })[1],
+    );
+    await waitFor(() => expect(mockApi.revokeAdmin).toHaveBeenCalledWith("user-2"));
+    expect(await screen.findByText("Administración revocada.")).toBeInTheDocument();
+  });
+
+  it("hides the revoke action from a promoted admin", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "hijo",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-2",
+          nombre_visualizacion: "Elena",
+          foto_avatar: null,
+          role: "admin",
+          rol_familiar: "madre",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 2,
+    });
+
+    render(<FamilyMembersPage />);
+    await screen.findByText("Familia Pérez");
+    expect(screen.queryByRole("button", { name: "Revocar administración" })).not.toBeInTheDocument();
   });
 
   it("links your own member row to edit your profile", async () => {
@@ -611,7 +728,7 @@ describe("web onboarding flows", () => {
         codigo: "ABCD1234",
         rol_familiar: "abuela",
         usado: false,
-        expira_en: "2026-12-03T00:00:00Z",
+        expira_en: "2027-12-03T00:00:00Z",
       },
     ]);
 
@@ -674,7 +791,7 @@ describe("web onboarding flows", () => {
         codigo: "ABCD1234",
         rol_familiar: "abuela",
         usado: false,
-        expira_en: "2026-12-03T00:00:00Z",
+        expira_en: "2027-12-03T00:00:00Z",
       },
     ]);
     mockApi.cancelInvitation.mockResolvedValue(undefined);
@@ -758,7 +875,7 @@ describe("web onboarding flows", () => {
       codigo: "ABCD1234",
       rol_familiar: "abuela",
       usado: false,
-      expira_en: "2026-11-02T00:00:00Z",
+      expira_en: "2027-11-02T00:00:00Z",
     });
 
     render(<FamilyMembersPage />);
@@ -819,7 +936,7 @@ describe("web onboarding flows", () => {
       codigo: "ABCD1234",
       rol_familiar: "otro",
       usado: false,
-      expira_en: "2026-11-02T00:00:00Z",
+      expira_en: "2027-11-02T00:00:00Z",
     });
 
     render(<FamilyMembersPage />);
@@ -878,7 +995,7 @@ describe("web onboarding flows", () => {
           estado: "activo",
         },
       ],
-      member_count: 10,
+      member_count: 5,
     });
 
     render(<FamilyMembersPage />);

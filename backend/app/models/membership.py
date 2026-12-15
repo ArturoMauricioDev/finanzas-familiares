@@ -32,6 +32,16 @@ class FamilyRoleEnum(str, enum.Enum):
     otro = "otro"
 
 
+# Límites del plan gratuito. Los planes de pago quedan fuera de esta etapa.
+FAMILY_MEMBER_LIMIT = 5
+FAMILY_ADMIN_LIMIT = 2
+PARENT_ROLES = frozenset({FamilyRoleEnum.padre, FamilyRoleEnum.madre})
+
+
+def is_parent_role(role) -> bool:
+    return role in PARENT_ROLES
+
+
 class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (

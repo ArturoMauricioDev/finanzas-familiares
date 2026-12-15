@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
-import { ArrowUpCircle, Pencil, X } from "lucide-react-native";
+import { ArrowDownCircle, ArrowUpCircle, Pencil, X } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Share, StyleSheet, Text, View } from "react-native";
 
@@ -83,8 +83,9 @@ export default function FamilyMembersScreen() {
     text: string;
   } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
+  const [pendingRevocation, setPendingRevocation] = useState<string | null>(null);
   const [memberAction, setMemberAction] = useState<{
-    type: "promote" | "remove";
+    type: "promote" | "revoke" | "remove";
     userId: string;
   } | null>(null);
   const [actionError, setActionError] = useState<ErrorDescriptor | null>(null);
@@ -297,6 +298,22 @@ export default function FamilyMembersScreen() {
     }
   };
 
+  const revokeAdmin = async (userId: string) => {
+    setMemberAction({ type: "revoke", userId });
+    setMembersFeedback(null);
+    try {
+      await api.revokeAdmin(userId);
+      setMembersFeedback({ kind: "success", text: t("family.revokeAdminSuccess") });
+      await loadFamily();
+    } catch (err) {
+      const text = await resolveActionError(err);
+      if (text) setMembersFeedback({ kind: "error", text });
+    } finally {
+      setMemberAction(null);
+      setPendingRevocation(null);
+    }
+  };
+
   const remove = async (userId: string) => {
     setMemberAction({ type: "remove", userId });
     setMembersFeedback(null);
@@ -317,6 +334,12 @@ export default function FamilyMembersScreen() {
 
   const currentMember = family?.members.find((member) => member.user_id === session.user.id);
   const isAdmin = (currentMember?.rol_permiso ?? currentMember?.role) === "admin";
+  const isParentAdmin =
+    isAdmin && (currentMember?.rol_familiar === "padre" || currentMember?.rol_familiar === "madre");
+  const adminCount =
+    family?.members.filter((member) => (member.rol_permiso ?? member.role) === "admin").length ?? 0;
+  const adminLimitReached = adminCount >= 2;
+  const isParentRole = (role?: string | null) => role === "padre" || role === "madre";
   const familyRoleLabels: Record<string, string> = {
     padre: t("family.familyRolePadre"),
     madre: t("family.familyRoleMadre"),
@@ -350,7 +373,8 @@ export default function FamilyMembersScreen() {
   }));
   const invitationRoleLabel = (invitation: Invitation) =>
     invitation.rol_familiar ? familyRoleLabels[invitation.rol_familiar] : undefined;
-  const memberLimitReached = (family?.member_count ?? 0) >= 10;
+  const memberLimitReached = (family?.member_count ?? 0) >= 5;
+  const inviteNeedsAdminSlot = isParentRole(inviteGroup) && adminLimitReached;
   const orderedMembers = family
     ? sortMembersByRole(family.members, formatLocale)
     : [];
@@ -383,6 +407,9 @@ export default function FamilyMembersScreen() {
               </Text>
               <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
                 {t("family.memberLimit")}
+              </Text>
+              <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                {t("family.adminLimit")}
               </Text>
             </View>
             {isAdmin ? (
@@ -453,15 +480,31 @@ export default function FamilyMembersScreen() {
                       {(member.rol_permiso ?? member.role) !== "admin" ? (
                         <IconButton
                           label={t("family.promote")}
+                          hint={adminLimitReached ? t("family.adminLimitReached") : undefined}
                           tone="primary"
                           loading={
                             memberAction?.type === "promote" &&
                             memberAction.userId === member.user_id
                           }
-                          disabled={Boolean(memberAction)}
+                          disabled={Boolean(memberAction) || adminLimitReached}
                           onPress={() => void promote(member.user_id)}
                         >
                           <ArrowUpCircle color={colors.primary} size={20} />
+                        </IconButton>
+                      ) : null}
+                      {isParentAdmin &&
+                      (member.rol_permiso ?? member.role) === "admin" &&
+                      !isParentRole(member.rol_familiar) ? (
+                        <IconButton
+                          label={t("family.revokeAdmin")}
+                          loading={
+                            memberAction?.type === "revoke" &&
+                            memberAction.userId === member.user_id
+                          }
+                          disabled={Boolean(memberAction)}
+                          onPress={() => setPendingRevocation(member.user_id)}
+                        >
+                          <ArrowDownCircle color={colors.onSurfaceVariant} size={20} />
                         </IconButton>
                       ) : null}
                       <IconButton
@@ -575,6 +618,11 @@ export default function FamilyMembersScreen() {
           <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
             {t("family.inviteRoleHint")}
           </Text>
+          {inviteNeedsAdminSlot ? (
+            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+              {t("family.inviteAdminFullHint")}
+            </Text>
+          ) : null}
           {inviteGroup === "otro" ? (
             <Select
               label={t("family.inviteRelationLabel")}
@@ -593,6 +641,7 @@ export default function FamilyMembersScreen() {
           <Button
             title={t("family.generateInvitation")}
             loading={generating}
+            disabled={inviteNeedsAdminSlot}
             onPress={() => void generateInvitation()}
           />
           {inviteFeedback ? (
@@ -644,6 +693,31 @@ export default function FamilyMembersScreen() {
       </Dialog>
 
       <Dialog
+        open={pendingRevocation !== null}
+        title={t("family.revokeAdminConfirmTitle")}
+        onClose={() => {
+          if (!memberAction) setPendingRevocation(null);
+        }}
+        closeLabel={t("common.cancel")}
+      >
+        <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
+          {t("family.revokeAdminConfirmBody", {
+            name:
+              family?.members.find((member) => member.user_id === pendingRevocation)
+                ?.nombre_visualizacion || t("common.noName"),
+          })}
+        </Text>
+        <Button
+          title={t("family.revokeAdminConfirm")}
+          loading={memberAction?.type === "revoke" && memberAction.userId === pendingRevocation}
+          disabled={Boolean(memberAction)}
+          onPress={() => {
+            if (pendingRevocation) void revokeAdmin(pendingRevocation);
+          }}
+        />
+      </Dialog>
+
+      <Dialog
         open={pendingRemoval !== null}
         title={t("family.removeConfirmTitle")}
         onClose={() => {
@@ -685,9 +759,10 @@ const styles = StyleSheet.create({
   },
   member: {
     flexDirection: "row",
+    flexWrap: "nowrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing[3],
+    gap: spacing[2],
     paddingVertical: spacing[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
@@ -705,10 +780,12 @@ const styles = StyleSheet.create({
   },
   memberActions: {
     flexDirection: "row",
+    flexWrap: "nowrap",
     alignItems: "center",
     justifyContent: "flex-end",
     flexShrink: 0,
-    gap: spacing[1],
+    marginLeft: "auto",
+    gap: spacing[0],
   },
   invitation: {
     borderRadius: shape.sm,

@@ -236,7 +236,7 @@ def test_member_limit_is_enforced(client, db):
     family_id = _create_family(client, admin)
     invitation = _create_invitation(client, admin)
 
-    for index in range(9):
+    for index in range(4):
         member = create_user(db, email=f"member{index}@example.com")
         db.add(
             Membership(
@@ -413,11 +413,10 @@ def test_join_copies_legacy_parentesco_from_invitation(client, db):
 
 
 def test_join_as_extended_roles_stays_member(client, db):
-    admin = create_user(db, email="admin@example.com")
-    _create_family(client, admin)
-
     cases = ["tio", "tia", "abuelo", "abuela", "sobrino", "sobrina", "otro"]
     for index, role in enumerate(cases):
+        admin = create_user(db, email=f"extended-admin{index}@example.com")
+        _create_family(client, admin)
         invitation = _create_invitation(client, admin, rol_familiar=role)
         invited = create_user(db, email=f"extended{index}@example.com")
         response = client.post(
@@ -701,3 +700,185 @@ def test_join_revoked_invitation_fails(client, db):
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Invitation code revoked"
+
+
+def test_create_invitation_blocked_at_member_limit(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    for index in range(4):
+        member = create_user(db, email=f"limit-member{index}@example.com")
+        db.add(
+            Membership(
+                user_id=member.id,
+                family_id=family_id,
+                role=RoleEnum.member,
+                rol_familiar=FamilyRoleEnum.hijo,
+                estado=StatusEnum.activo,
+            )
+        )
+    db.commit()
+
+    response = client.post(
+        "/api/v1/families/me/invitations",
+        json={"rol_familiar": "hijo"},
+        headers=auth_headers(admin),
+    )
+    assert response.status_code == 400
+    assert "member limit" in response.json()["detail"].lower()
+
+
+def test_parent_invitation_blocked_when_admin_slots_full(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    second_admin = create_user(db, email="second-admin@example.com")
+    db.add(
+        Membership(
+            user_id=second_admin.id,
+            family_id=family_id,
+            role=RoleEnum.admin,
+            rol_familiar=FamilyRoleEnum.madre,
+            estado=StatusEnum.activo,
+        )
+    )
+    db.commit()
+
+    blocked = client.post(
+        "/api/v1/families/me/invitations",
+        json={"rol_familiar": "padre"},
+        headers=auth_headers(admin),
+    )
+    assert blocked.status_code == 400
+    assert "admin limit" in blocked.json()["detail"].lower()
+
+    allowed = client.post(
+        "/api/v1/families/me/invitations",
+        json={"rol_familiar": "hijo"},
+        headers=auth_headers(admin),
+    )
+    assert allowed.status_code == 201
+
+
+def test_join_parent_blocked_when_admin_slots_full(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    invitation = _create_invitation(client, admin, rol_familiar="madre")
+
+    second_admin = create_user(db, email="second-admin@example.com")
+    db.add(
+        Membership(
+            user_id=second_admin.id,
+            family_id=family_id,
+            role=RoleEnum.admin,
+            rol_familiar=FamilyRoleEnum.padre,
+            estado=StatusEnum.activo,
+        )
+    )
+    db.commit()
+
+    invited = create_user(db, email="mother@example.com")
+    response = client.post(
+        "/api/v1/invitations/join",
+        json={"codigo": invitation["codigo"]},
+        headers=auth_headers(invited),
+    )
+    assert response.status_code == 400
+    assert "admin limit" in response.json()["detail"].lower()
+    assert (
+        db.query(Membership)
+        .filter(Membership.user_id == invited.id, Membership.family_id == family_id)
+        .first()
+        is None
+    )
+    db.refresh(admin)
+    persisted = db.query(Invitation).filter(Invitation.codigo == invitation["codigo"]).one()
+    assert persisted.usado is False
+
+
+def test_legacy_family_over_member_limit_blocks_invitation_and_join(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    invitation = _create_invitation(client, admin, rol_familiar="hijo")
+
+    for index in range(5):
+        member = create_user(db, email=f"legacy-member{index}@example.com")
+        db.add(
+            Membership(
+                user_id=member.id,
+                family_id=family_id,
+                role=RoleEnum.member,
+                rol_familiar=FamilyRoleEnum.hijo,
+                estado=StatusEnum.activo,
+            )
+        )
+    db.commit()
+
+    create_response = client.post(
+        "/api/v1/families/me/invitations",
+        json={"rol_familiar": "hijo"},
+        headers=auth_headers(admin),
+    )
+    assert create_response.status_code == 400
+    assert "member limit" in create_response.json()["detail"].lower()
+
+    invited = create_user(db, email="late@example.com")
+    join_response = client.post(
+        "/api/v1/invitations/join",
+        json={"codigo": invitation["codigo"]},
+        headers=auth_headers(invited),
+    )
+    assert join_response.status_code == 400
+    assert "member limit" in join_response.json()["detail"].lower()
+
+    active_count = (
+        db.query(Membership)
+        .filter(Membership.family_id == family_id, Membership.estado == StatusEnum.activo)
+        .count()
+    )
+    assert active_count == 6
+
+
+def test_legacy_family_over_admin_limit_blocks_invitation_and_join(client, db):
+    admin = create_user(db, email="admin@example.com")
+    family_id = _create_family(client, admin)
+    invitation = _create_invitation(client, admin, rol_familiar="hijo")
+
+    for index in range(2):
+        extra_admin = create_user(db, email=f"legacy-admin{index}@example.com")
+        db.add(
+            Membership(
+                user_id=extra_admin.id,
+                family_id=family_id,
+                role=RoleEnum.admin,
+                rol_familiar=FamilyRoleEnum.hijo,
+                estado=StatusEnum.activo,
+            )
+        )
+    db.commit()
+
+    create_response = client.post(
+        "/api/v1/families/me/invitations",
+        json={"rol_familiar": "hijo"},
+        headers=auth_headers(admin),
+    )
+    assert create_response.status_code == 400
+    assert "admin limit" in create_response.json()["detail"].lower()
+
+    invited = create_user(db, email="late@example.com")
+    join_response = client.post(
+        "/api/v1/invitations/join",
+        json={"codigo": invitation["codigo"]},
+        headers=auth_headers(invited),
+    )
+    assert join_response.status_code == 400
+    assert "admin limit" in join_response.json()["detail"].lower()
+
+    admin_count = (
+        db.query(Membership)
+        .filter(
+            Membership.family_id == family_id,
+            Membership.estado == StatusEnum.activo,
+            Membership.role == RoleEnum.admin,
+        )
+        .count()
+    )
+    assert admin_count == 3

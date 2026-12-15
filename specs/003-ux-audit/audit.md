@@ -597,3 +597,31 @@ notificaciones. En el mismo cambio se corrige el copy que las anunciaba como fut
 
 Verificación: `node scripts/check-shared.mjs`, tests de login en web y móvil y `brand.spec.ts`
 (comprueba que la palabra «en camino» ya no aparece en login ni en Home).
+
+### Enmienda 2026-12-15 · límites gratuitos, promoción y revocación de administración
+
+Se aplican las decisiones de producto de la sesión 2026-12-15 (spec 003, FR-056...FR-061):
+
+- **Límites del plan gratuito**: máximo 5 integrantes activos y 2 administradores activos. Las
+  familias heredadas por encima de los límites se conservan sin bajas ni degradaciones automáticas,
+  pero quedan bloqueadas para nuevas uniones, invitaciones y promociones hasta volver a los límites.
+  Los planes de pago y la facturación quedan fuera de alcance.
+- **Rol familiar fijo y permiso de administración**: `rol_familiar` no cambia tras unirse; solo
+  cambia `role` (`admin`/`member`). Padre y madre son administradores automáticos y permanentes
+  mientras estén activos. Cualquier administrador con cupo libre puede promover a un miembro; solo
+  un administrador padre/madre puede revocar a un administrador promovido no padre/madre. La
+  promoción usa flecha ascendente y la revocación flecha descendente con confirmación que nombra a
+  la persona.
+- **Reasignación**: se mantiene `_reassign_admin_if_needed`: solo si una salida, expulsión o
+  eliminación de cuenta deja 0 administradores activos se promueve al integrante activo más antiguo;
+  si queda al menos un administrador, no se cambia ningún permiso.
+- **Aclaración de T058**: la Assumption "Roles fijos en esta etapa" se refiere al rol familiar; la
+  promoción y revocación gestionan únicamente el permiso de administración, por lo que se alinean
+  spec 003, spec 001 y constitución v1.3.0.
+- **Perfil**: el placeholder de nombre visible es exactamente `ana` en español e inglés.
+- **Fila móvil de Integrantes**: acciones agrupadas y pegadas a la derecha, sin `flexWrap`, sin
+  desbordar a una segunda fila.
+
+Verificación: `pytest -q` 157 passed / 2 skipped; web 216 passed con 1 fallo previo y ajeno
+(`movement-edit.test.tsx` por fecha del sistema); móvil 217 passed; typecheck/lint sin errores;
+`check-shared`, `check-contrast` y `check-ui` en verde. Tareas T103–T122 en `tasks.md`.

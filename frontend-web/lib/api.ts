@@ -284,6 +284,15 @@ export const api = {
     });
   },
 
+  revokeAdmin(userId: string): Promise<{ success: boolean }> {
+    return request<{ success: boolean }>(
+      `/families/me/members/${userId}/revoke-admin`,
+      {
+        method: "POST",
+      },
+    );
+  },
+
   removeMember(userId: string): Promise<{ success: boolean }> {
     return request<{ success: boolean }>(`/families/me/members/${userId}`, {
       method: "DELETE",

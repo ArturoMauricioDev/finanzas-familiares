@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: B1 implementado · B2 pendiente
+**Status**: B1 y B2 implementados · Enmienda 2026-12-15 aplicada
 
 **Input**: User description: "B2: el rol viaja en el código de invitación; spec nueva de 003 con el
 ciclo de familia (B1 + B2). Las finanzas se desarrollan después (spec 004); esta etapa cubre solo
@@ -47,7 +47,7 @@ el ciclo de vida de la familia."
 - Q: ¿El wizard debe reiniciar siempre en el paso 1? → A: no; una entrada nueva abre en el paso 1 y una recarga retoma el paso guardado, preservando FR-043/SC-015.
 - Q: ¿Qué copy debe tener la pantalla de elección de familia? → A: se elimina la promesa de finanzas "en una próxima entrega"; el subtítulo invita a crear o unirse y cada tarjeta declara su consecuencia (ser administrador o unirse con el código recibido).
 - Q: ¿Qué pasa con el copy de Ajustes y Aviso legal que aún anunciaba finanzas futuras? → A: se alinea con la spec 004 ya implementada: "Acerca de Kitho" y el aviso legal describen la organización de la familia y sus finanzas en presente, sin prometer entregas futuras ni presupuestos aún no disponibles.
-- Q: ¿Dónde vive la invitación en la pantalla Familia? → A: la sección deja el cuerpo y pasa a un botón **Invitar** arriba a la derecha del card **Integrantes**, visible solo para administradores; el botón abre la invitación en un **diálogo modal**. Con 10 integrantes activos el botón queda deshabilitado.
+- Q: ¿Dónde vive la invitación en la pantalla Familia? → A: la sección deja el cuerpo y pasa a un botón **Invitar** arriba a la derecha del card **Integrantes**, visible solo para administradores; el botón abre la invitación en un **diálogo modal**. Con 5 integrantes activos el botón queda deshabilitado.
 - Q: ¿Cómo se eligen los roles al invitar? → A: en dos niveles. El primer selector ofrece padre, madre, hijo, hija y otro. Al elegir **Otro**, aparece un segundo selector con abuelo, abuela, tío, tía, sobrino, sobrina y otro; este último no pide texto y se guarda como `otro`. El wizard de creación no cambia: sigue ofreciendo solo padre y madre.
 - Q: ¿Qué ocurre con los códigos pendientes que ya se generaron? → A: se muestran en una tarjeta **Invitaciones** debajo de **Integrantes**, visible solo para administradores y solo cuando hay códigos pendientes (no usados y no caducados), cada uno con copiar y compartir. Se alimenta de un endpoint nuevo `GET /api/v1/families/me/invitations`.
 - Q: ¿Qué ve quien no administra? → A: no ve el botón **Invitar**, ni la tarjeta de invitaciones, ni códigos; se elimina el mensaje que explicaba por qué no podía invitar.
@@ -60,6 +60,17 @@ el ciclo de vida de la familia."
 - Q: ¿La fila única de integrante aplica también a web? → A: sí. En web, en todos los anchos (320–1440), identidad a la izquierda y acciones (lápiz, flecha y X) a la derecha, sin desbordar a una segunda fila, con el mismo truncado que móvil.
 - Q: ¿Cómo se presenta la cancelación en la invitación pendiente de móvil? → A: solo en móvil se quita la X de la cabecera; la cancelación pasa a un botón **Eliminar código** al final de la tarjeta (misma revocación, confirmación que nombra el rol). Los tres botones de la invitación (Copiar, Compartir, Eliminar código) van apilados a ancho completo y centrados.
 - Q: ¿Qué cambia en la fila de integrante de móvil? → A: la X y la flecha se agrupan más pegadas a la derecha, sin desbordar a una segunda fila.
+
+### Session 2026-12-15
+
+- Q: ¿Cuántos integrantes activos admite una familia en el plan gratuito? → A: máximo **5** integrantes activos; los planes de pago y la facturación quedan fuera de alcance.
+- Q: ¿Cuántas personas pueden administrar una familia? → A: máximo **2** administradores activos. Cualquier administrador puede promover a otro integrante mientras haya un cupo libre.
+- Q: ¿El rol familiar cambia al promover o revocar administración? → A: no. El rol familiar (`rol_familiar`) queda fijo tras unirse; solo cambia el permiso de administración.
+- Q: ¿Qué ocurre con padre y madre? → A: al crear o unirse con rol `padre` o `madre` obtienen administración automáticamente y la conservan mientras estén en la familia; ocupan una de las 2 plazas de administrador.
+- Q: ¿Quién puede revocar administración y a quién? → A: solo un administrador con rol `padre` o `madre`, y solo a administradores promovidos que no tienen rol `padre` ni `madre`. La promoción usa flecha ascendente y la revocación flecha descendente, con confirmación que nombra a la persona.
+- Q: ¿Qué pasa si sale o se elimina el último administrador? → A: se promueve automáticamente al integrante activo más antiguo; si todavía queda al menos un administrador, no se cambia nada.
+- Q: ¿Qué ocurre con familias existentes por encima de los límites? → A: se conservan sin bajas ni degradaciones automáticas (grandfathering), pero se bloquean nuevas uniones, invitaciones y promociones mientras sigan por encima de los límites.
+- Q: ¿Qué placeholder debe mostrar el nombre visible en el perfil? → A: exactamente `ana`, en español e inglés.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -215,7 +226,9 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - Código inexistente, ya usado o caducado: mensaje específico y salida (corregir o volver).
 - Código ya aceptado: para quien lo emitió deja de mostrarse como activo en cuanto vuelve a la
   pantalla; se le ofrece generar uno nuevo.
-- Código válido pero la familia ya tiene 10 integrantes activos: se impide la unión y se explica.
+- Código válido pero la familia ya tiene 5 integrantes activos: se impide la unión y se explica.
+- Código válido de padre/madre con 2 administradores activos: se impide la unión y se explica.
+- Familia heredada con más de 2 administradores o más de 5 integrantes: no se expulsa ni degrada a nadie automáticamente; se bloquean nuevas uniones, invitaciones y promociones hasta volver a los límites.
 - Persona que ya pertenece a una familia intenta unirse con un código: se impide con mensaje claro.
 - Doble envío (doble toque/doble clic) al crear o unirse: la acción se ejecuta una sola vez.
 - Sin conexión o respuesta lenta: mensaje distinto del error del servidor y opción de reintentar.
@@ -272,18 +285,24 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **FR-009**: Unirse MUST requerir únicamente el código; la pantalla MUST NOT pedir rol familiar ni
   parentesco.
 - **FR-010**: Un código MUST ser de un solo uso, MUST caducar a los 7 días y MUST NOT permitir
-  superar los 10 integrantes activos.
+  superar los 5 integrantes activos del plan gratuito ni los 2 administradores activos. Si la
+  familia supera alguno de esos límites por datos heredados, MUST bloquear nuevas uniones e
+  invitaciones sin expulsar ni degradar a nadie automáticamente.
 - **FR-011**: Quien invita MUST declarar el rol de la persona invitada en dos niveles: primero
   padre, madre, hijo, hija u otro; si elige **Otro**, después abuelo, abuela, tío, tía, sobrino,
   sobrina u otro.
 - **FR-012**: Al unirse, la persona MUST recibir el rol declarado en el código, sin posibilidad de
-  elegir otro.
-- **FR-013**: Los roles padre y madre MUST otorgar administración; hijo, hija, tío, tía, abuelo,
-  abuela, sobrino, sobrina y otro MUST entrar como miembros sin administración.
+  elegir otro; el rol familiar MUST quedar fijo después de unirse y no MUST cambiar al promover ni
+  revocar administración.
+- **FR-013**: Los roles padre y madre MUST otorgar administración automáticamente y MUST conservarla
+  mientras permanezcan activos en la familia; hijo, hija, tío, tía, abuelo, abuela, sobrino, sobrina
+  y otro MUST entrar como miembros sin administración.
 - **FR-014**: Un código emitido sin rol declarado MUST incorporar a la persona como miembro, sin rol
   familiar, y la lista MUST mostrarla como "Miembro" (nunca "Sin nombre").
 - **FR-015**: Solo quien administra MUST poder generar códigos. Quien no administra MUST NOT ver el
-  botón **Invitar**, ni la tarjeta de invitaciones, ni códigos pendientes.
+  botón **Invitar**, ni la tarjeta de invitaciones, ni códigos pendientes. Con 2 administradores
+  activos no se MUST poder invitar con rol padre/madre ni promover a otro integrante; con 5
+  integrantes activos no se MUST poder invitar.
 
 **Estados, idioma y accesibilidad**
 
@@ -314,7 +333,7 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   MUST NOT usarse un aviso global lejano, ni introducir skeletons o toasts como patrón nuevo.
 - **FR-027**: La pantalla Familia MUST mostrar un botón **Invitar** arriba a la derecha del card
   **Integrantes** (solo administradores), que abre la invitación en un diálogo modal **centrado
-  horizontal y verticalmente** en la ventana; con 10 integrantes activos el botón MUST quedar
+  horizontal y verticalmente** en la ventana; con 5 integrantes activos el botón MUST quedar
   deshabilitado. Los códigos pendientes MUST listarse en una tarjeta **Invitaciones** debajo de
   Integrantes, visible solo si existen, mostrando el rol y la caducidad de cada uno con acciones de
   copiar, compartir y cancelar.
@@ -383,13 +402,14 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **FR-049**: **Eliminar cuenta** MUST desactivar la cuenta sin borrar su fila (soft delete): MUST
   bloquear el acceso en login, sesión y refresh, y MUST conservar los datos mínimos para no romper
   las referencias. Si la persona fuera el único integrante activo, la familia MUST marcarse como
-  eliminada; si hubiera más integrantes, la membresía MUST quedar inactiva y el rol de administrador
-  MUST reasignarse. La operación MUST ser idempotente: una segunda solicitud sin sesión válida
-  responde `401`.
+  eliminada; si hubiera más integrantes, la membresía MUST quedar inactiva. Si al salir o eliminar
+  una cuenta no queda ningún administrador activo, MUST promoverse automáticamente al integrante
+  activo más antiguo; si al menos queda un administrador, MUST NOT cambiarse ningún permiso. La
+  operación MUST ser idempotente: una segunda solicitud sin sesión válida responde `401`.
 - **FR-050**: En la lista de **Integrantes**, las acciones sobre otras personas MUST ser controles
-  solo-icono con nombre accesible: **Promover** con una flecha ascendente y **Expulsar** con una
-  cruz, conservando la confirmación destructiva que nombra a la persona. La fila de la propia
-  persona MUST ofrecer un lápiz que abre **Editar perfil**.
+  solo-icono con nombre accesible: **Promover** con una flecha ascendente, **Revocar administración**
+  con una flecha descendente y **Expulsar** con una cruz, conservando la confirmación destructiva que
+  nombra a la persona. La fila de la propia persona MUST ofrecer un lápiz que abre **Editar perfil**.
 - **FR-051**: La pantalla de Ajustes MUST NOT duplicar las acciones de Perfil (editar datos o
   avatar); esas acciones MUST ofrecerse solo en Perfil y en el acceso de edición de la fila propia
   de Integrantes.
@@ -411,16 +431,40 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   de estados: sin conexión se bloquea con explicación y el éxito se anuncia junto a la tarjeta
   **Invitaciones**. En móvil, los tres botones de una invitación pendiente (Copiar, Compartir,
   Eliminar código) MUST mostrarse apilados a ancho completo y con su contenido centrado.
+- **FR-056**: Una familia del plan gratuito MUST admitir como máximo 5 integrantes activos. Las
+  familias existentes por encima de ese límite MUST conservarse sin bajas automáticas, pero MUST
+  bloquear nuevas uniones e invitaciones mientras sigan por encima de 5.
+- **FR-057**: Una familia MUST admitir como máximo 2 administradores activos. Cualquier
+  administrador MUST poder promover a otro integrante miembro mientras haya un cupo libre; con 2
+  administradores la promoción MUST rechazarse y el control MUST deshabilitarse o no mostrarse como
+  disponible.
+- **FR-058**: Los roles familiares `padre` y `madre` MUST ser administradores automáticamente y
+  MUST conservar la administración mientras estén activos en la familia; ocupan una plaza de las 2
+  disponibles. El resto de roles MUST entrar como miembros y MAY ser promovidos a administradores;
+  el rol familiar MUST NOT cambiar en ninguna de estas operaciones.
+- **FR-059**: Solo un administrador activo con rol familiar `padre` o `madre` MUST poder revocar la
+  administración de un administrador promovido cuyo rol no sea `padre` ni `madre`. La revocación
+  MUST rechazar autodegradaciones y objetivos con rol `padre`/`madre`; la interfaz MUST usar flecha
+  descendente con confirmación que nombre a la persona y MUST ocultar la acción a quien no cumpla
+  las reglas.
+- **FR-060**: Las familias heredadas con más de 2 administradores activos MUST conservarse sin
+  degradaciones automáticas; MUST bloquear invitaciones, uniones que impliquen administración y
+  promociones mientras sigan por encima de 2 administradores. Las familias heredadas con más de 5
+  integrantes activos MUST bloquear invitaciones y uniones mientras sigan por encima de 5.
+- **FR-061**: El campo de nombre visible en el perfil MUST mostrar el placeholder exacto `ana` en
+  español e inglés.
 
 ### Key Entities
 
 - **Persona**: quien usa Kitho. Se identifica con su cuenta de Google y tiene un nombre visible.
   Pertenece como máximo a una familia activa.
-- **Familia**: núcleo familiar con nombre, una única moneda para todos sus registros y hasta 10
-  integrantes activos.
-- **Membresía**: vínculo entre una persona y una familia. Tiene un rol familiar (padre, madre, hijo,
-  hija, tío, tía, abuelo, abuela, sobrino, sobrina u otro) y un permiso derivado (administrador solo
-  para padre y madre; miembro para el resto).
+- **Familia**: núcleo familiar con nombre, una única moneda para todos sus registros, hasta 5
+  integrantes activos (plan gratuito) y hasta 2 administradores activos.
+- **Membresía**: vínculo entre una persona y una familia. Tiene un rol familiar fijo (padre, madre,
+  hijo, hija, tío, tía, abuelo, abuela, sobrino, sobrina u otro) y un permiso de administración
+  (`admin` o `member`). Padre y madre son siempre administradores; los demás entran como miembros y
+  pueden ser promovidos mientras haya una plaza libre. Solo un padre o madre puede revocar la
+  administración de un administrador promovido no padre/madre.
 - **Invitación**: código de un solo uso emitido por una persona administradora. Declara el rol de
   quien lo usará y caduca a los 7 días. El vínculo familiar se expresa con ese mismo rol; la columna
   histórica `parentesco` se conserva pero ya no forma parte del contrato. Puede ser **revocada** por
@@ -436,7 +480,15 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **SC-003**: 100% de las uniones registran el rol declarado en el código; ninguna unión pide rol a
   quien se une.
 - **SC-004**: 100% de los códigos con rol padre o madre producen una membresía de administrador, y
-  los códigos con rol hijo o hija, una membresía de miembro.
+  los códigos con rol hijo o hija, una membresía de miembro; ninguna promoción ni revocación cambia
+  el rol familiar.
+- **SC-020**: Ninguna familia supera 5 integrantes activos ni 2 administradores activos tras una
+  unión o promoción; las familias heredadas por encima de los límites no pierden integrantes ni
+  permisos automáticamente y no admiten nuevas uniones, invitaciones ni promociones hasta volver a
+  los límites.
+- **SC-021**: 100% de las revocaciones de administración son ejecutadas por un administrador con rol
+  padre o madre sobre un administrador promovido no padre/madre; 0 revocaciones sobre padre/madre o
+  sobre uno mismo.
 - **SC-005**: 0 textos visibles que presenten finanzas o presupuestos como funciones disponibles.
 - **SC-006**: 0 violaciones de accesibilidad detectadas por las verificaciones automatizadas en las
   pantallas del ciclo.
@@ -476,17 +528,27 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **Decisiones heredadas** (`specs/003-ux-audit/decision-day-one.md`): D0 ciclo de familia primero;
   D1 promesa de organización; D2 rol declarado al invitar, padre/madre administradores; D3 moneda
   única explicada antes de crear; D4 solo administradores invitan; D5 medición con Umami.
-- **Roles fijos en esta etapa**: no se cambia el rol de una persona después de unirse; esa capacidad
-  queda fuera de alcance.
+- **Rol familiar fijo**: no se cambia el rol familiar de una persona después de unirse. Lo que se
+  gestiona es el permiso de administración (promover/revocar).
 - **Catálogo de roles**: padre, madre, hijo, hija, tío, tía, abuelo, abuela, sobrino, sobrina y otro.
-  Solo padre y madre administran; el resto entra como miembro. El wizard de creación solo ofrece
-  padre y madre.
+  Padre y madre son administradores automáticamente y permanentes mientras estén activos; el resto
+  entra como miembro y puede ser promovido. El wizard de creación solo ofrece padre y madre.
 - **Vínculo familiar**: se elige en un segundo nivel del selector y se guarda como rol familiar; la
   opción **Otro** del segundo nivel no pide texto. El campo histórico `parentesco` deja de enviarse.
-- **Padres y madres son pares**: ambos administran con los mismos permisos.
+- **Padres y madres son pares**: ambos administran con los mismos permisos y pueden revocar la
+  administración de administradores promovidos no padre/madre.
+- **Límites del plan gratuito**: máximo 5 integrantes activos y 2 administradores activos por
+  familia. Los planes de pago y la facturación quedan fuera de alcance.
+- **Grandfathering**: las familias existentes por encima de los límites se conservan sin cambios
+  automáticos; se bloquean nuevas uniones, invitaciones y promociones que vulneren los límites.
+- **Reasignación de administrador**: si una salida, eliminación de cuenta o expulsión deja la familia
+  sin administradores, se promueve al integrante activo más antiguo; si queda al menos uno, no se
+  modifica nada.
 - **Una familia por persona**: no existe pertenencia simultánea a varias familias activas.
 - **Acceso**: se reutiliza el inicio de sesión con Google ya existente.
-- **Códigos**: un solo uso, 7 días de validez, máximo 10 integrantes activos por familia.
+- **Códigos**: un solo uso, 7 días de validez, máximo 5 integrantes activos y 2 administradores
+  activos por familia (plan gratuito).
+- **Perfil**: el placeholder del nombre visible es exactamente `ana` en ambos idiomas.
 - **Línea base**: hasta que la medición esté activa, los objetivos se contrastan con la ronda 1 de
   pruebas con 5 personas (`usability-test.md`).
 - **Idiomas**: español por defecto, inglés completo; no se admiten claves sin traducir.

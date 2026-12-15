@@ -170,3 +170,28 @@ pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se ve
       verde; migración `010` aplicada en el contenedor.
 - [ ] **Playwright de centrado**: prueba escrita en `e2e/specs/states.spec.ts`; pendiente de
       ejecutarse porque este entorno no levanta la app web con navegador.
+
+## 11. Enmienda 2026-12-15 — límites gratuitos y administración
+
+- [x] **Límite de integrantes (FR-056)**: máximo 5 integrantes activos. Botón Invitar deshabilitado
+      con 5 y copy `family.membersSubtitle` / `family.inviteFullHint` actualizado a 5; backend
+      rechaza invitaciones y uniones por encima de 5.
+- [x] **Límite de administradores (FR-057)**: máximo 2 administradores activos. Promover se
+      deshabilita con 2 administradores y el backend responde `400`; invitaciones padre/madre se
+      bloquean con 2 administradores con aviso local.
+- [x] **Roles fijos y reglas de administración (FR-058/FR-059)**: `rol_familiar` no cambia al
+      promover ni revocar; padre/madre son admin automáticos y permanentes; cualquier admin con cupo
+      puede promover; solo un admin padre/madre puede revocar a un admin promovido no padre/madre;
+      revocar usa flecha descendente, confirmación que nombra a la persona y se oculta si no aplica.
+- [x] **Reasignación y grandfathering (FR-060)**: si queda 0 administradores se promueve al
+      integrante activo más antiguo; si queda ≥1 no se toca nada. Familias heredadas por encima de
+      límites se conservan sin bajas/degradaciones automáticas y bloquean invitaciones/uniones/
+      promociones.
+- [x] **Placeholder de perfil (FR-061)**: `profile.displayNamePlaceholder` exactamente `ana` en es/en.
+- [x] **Fila móvil de integrantes**: acciones agrupadas y pegadas a la derecha (`gap` mínimo,
+      `marginLeft: auto`), sin `flexWrap`; nunca una segunda fila ni desborde con nombre largo.
+- [x] **Copy es/en y errores**: claves nuevas de revocación, límite de administradores y detalles de
+      error regeneradas con `scripts/generate-shared.mjs`; `check-shared` en verde.
+- [x] **Verificación automatizada**: backend `pytest -q` 157 passed / 2 skipped; web y móvil
+      typecheck y lint sin errores (solo warnings previos de `set-state-in-effect` en móvil);
+      `check-contrast` 38 pares y `check-ui` 139 archivos en verde.

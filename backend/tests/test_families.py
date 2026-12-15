@@ -355,3 +355,243 @@ def test_leave_family_with_one_member_is_rejected(client, db):
     leave = client.post("/api/v1/families/me/leave", headers=auth_headers(admin))
     assert leave.status_code == 400
     assert "one member" in leave.json()["detail"]
+
+
+def _add_member_with_role(db, family_id, email, role=RoleEnum.member, rol_familiar=None):
+    member = create_user(db, email=email)
+    db.add(
+        Membership(
+            user_id=member.id,
+            family_id=family_id,
+            role=role,
+            rol_familiar=rol_familiar,
+            estado=StatusEnum.activo,
+        )
+    )
+    db.commit()
+    db.refresh(member)
+    return member
+
+
+def _add_admin(db, family_id, email, rol_familiar=FamilyRoleEnum.madre):
+    return _add_member_with_role(
+        db,
+        family_id,
+        email,
+        role=RoleEnum.admin,
+        rol_familiar=rol_familiar,
+    )
+
+
+def test_promotion_blocked_at_admin_limit(client, db):
+    admin = create_user(db, email="admin@example.com")
+    create_response = _create_family(client, admin)
+    family_id = uuid.UUID(create_response.json()["family"]["id"])
+    _add_admin(db, family_id, "second-admin@example.com")
+    member = _add_member_with_role(
+        db,
+        family_id,
+        "member@example.com",
+        rol_familiar=FamilyRoleEnum.hijo,
+    )
+
+    response = client.post(
+        f"/api/v1/families/me/members/{member.id}/promote",
+        headers=auth_headers(admin, family_id=family_id, role="admin"),
+    )
+    assert response.status_code == 400
+    assert "admin limit" in response.json()["detail"].lower()
+    db.expire_all()
+    persisted = (
+        db.query(Membership)
+        .filter(Membership.user_id == member.id, Membership.family_id == family_id)
+        .one()
+    )
+    assert persisted.role == RoleEnum.member
+
+
+def test_promoted_admin_can_promote_when_slot_free(client, db):
+    # Legacy family whose sole admin is a non-parent promoted admin.
+    family_owner = create_user(db, email="owner@example.com")
+    family_response = _create_family(client, family_owner)
+    family_id = uuid.UUID(family_response.json()["family"]["id"])
+    admin_membership = (
+        db.query(Membership)
+        .filter(Membership.user_id == family_owner.id, Membership.family_id == family_id)
+        .one()
+    )
+    admin_membership.role = RoleEnum.admin
+    admin_membership.rol_familiar = FamilyRoleEnum.hijo
+    target = _add_member_with_role(
+        db,
+        family_id,
+        "target@example.com",
+        rol_familiar=FamilyRoleEnum.hijo,
+    )
+    db.commit()
+
+    response = client.post(
+        f"/api/v1/families/me/members/{target.id}/promote",
+        headers=auth_headers(family_owner, family_id=family_id, role="admin"),
+    )
+    assert response.status_code == 200
+    db.expire_all()
+    persisted = (
+        db.query(Membership)
+        .filter(Membership.user_id == target.id, Membership.family_id == family_id)
+        .one()
+    )
+    assert persisted.role == RoleEnum.admin
+    assert persisted.rol_familiar == FamilyRoleEnum.hijo
+
+
+def test_parent_admin_can_revoke_promoted_admin(client, db):
+    admin = create_user(db, email="admin@example.com")
+    create_response = _create_family(client, admin)
+    family_id = uuid.UUID(create_response.json()["family"]["id"])
+    member = _add_member_with_role(
+        db,
+        family_id,
+        "member@example.com",
+        rol_familiar=FamilyRoleEnum.hijo,
+    )
+    promote = client.post(
+        f"/api/v1/families/me/members/{member.id}/promote",
+        headers=auth_headers(admin, family_id=family_id, role="admin"),
+    )
+    assert promote.status_code == 200
+
+    response = client.post(
+        f"/api/v1/families/me/members/{member.id}/revoke-admin",
+        headers=auth_headers(admin, family_id=family_id, role="admin"),
+    )
+    assert response.status_code == 200
+    assert response.json() == {"success": True}
+    db.expire_all()
+    persisted = (
+        db.query(Membership)
+        .filter(Membership.user_id == member.id, Membership.family_id == family_id)
+        .one()
+    )
+    assert persisted.role == RoleEnum.member
+    assert persisted.rol_familiar == FamilyRoleEnum.hijo
+    assert persisted.estado == StatusEnum.activo
+
+
+def test_mother_admin_can_revoke_promoted_admin(client, db):
+    admin = create_user(db, email="mother@example.com")
+    response = client.post(
+        "/api/v1/families",
+        json={"nombre": "Familia Madre", "moneda_local": "MXN", "rol_familiar": "madre"},
+        headers=auth_headers(admin),
+    )
+    assert response.status_code == 201
+    family_id = uuid.UUID(response.json()["family"]["id"])
+    member = _add_member_with_role(
+        db,
+        family_id,
+        "member@example.com",
+        rol_familiar=FamilyRoleEnum.sobrino,
+    )
+    assert (
+        client.post(
+            f"/api/v1/families/me/members/{member.id}/promote",
+            headers=auth_headers(admin, family_id=family_id, role="admin"),
+        ).status_code
+        == 200
+    )
+
+    revoke = client.post(
+        f"/api/v1/families/me/members/{member.id}/revoke-admin",
+        headers=auth_headers(admin, family_id=family_id, role="admin"),
+    )
+    assert revoke.status_code == 200
+
+
+def test_promoted_admin_cannot_revoke_parent_or_another_admin(client, db):
+    parent = create_user(db, email="parent@example.com")
+    create_response = _create_family(client, parent)
+    family_id = uuid.UUID(create_response.json()["family"]["id"])
+    promoted = _add_member_with_role(
+        db,
+        family_id,
+        "promoted@example.com",
+        rol_familiar=FamilyRoleEnum.hijo,
+    )
+    assert (
+        client.post(
+            f"/api/v1/families/me/members/{promoted.id}/promote",
+            headers=auth_headers(parent, family_id=family_id, role="admin"),
+        ).status_code
+        == 200
+    )
+    other_admin = _add_admin(db, family_id, "other-admin@example.com", FamilyRoleEnum.hija)
+
+    parent_response = client.post(
+        f"/api/v1/families/me/members/{parent.id}/revoke-admin",
+        headers=auth_headers(promoted, family_id=family_id, role="admin"),
+    )
+    assert parent_response.status_code == 403
+
+    other_response = client.post(
+        f"/api/v1/families/me/members/{other_admin.id}/revoke-admin",
+        headers=auth_headers(promoted, family_id=family_id, role="admin"),
+    )
+    assert other_response.status_code == 403
+
+
+def test_parent_admin_cannot_revoke_parent_admin(client, db):
+    parent = create_user(db, email="parent@example.com")
+    create_response = _create_family(client, parent)
+    family_id = uuid.UUID(create_response.json()["family"]["id"])
+    mother = _add_admin(db, family_id, "mother@example.com", FamilyRoleEnum.madre)
+
+    response = client.post(
+        f"/api/v1/families/me/members/{mother.id}/revoke-admin",
+        headers=auth_headers(parent, family_id=family_id, role="admin"),
+    )
+    assert response.status_code == 400
+    assert "parent" in response.json()["detail"].lower()
+
+
+def test_parent_admin_cannot_revoke_self(client, db):
+    parent = create_user(db, email="parent@example.com")
+    create_response = _create_family(client, parent)
+    family_id = uuid.UUID(create_response.json()["family"]["id"])
+
+    response = client.post(
+        f"/api/v1/families/me/members/{parent.id}/revoke-admin",
+        headers=auth_headers(parent, family_id=family_id, role="admin"),
+    )
+    assert response.status_code == 400
+    assert "themselves" in response.json()["detail"].lower()
+
+
+def test_leave_family_does_not_promote_when_another_admin_remains(client, db):
+    admin = create_user(db, email="admin@example.com")
+    create_response = _create_family(client, admin)
+    family_id = uuid.UUID(create_response.json()["family"]["id"])
+    other_admin = _add_admin(db, family_id, "other-admin@example.com", FamilyRoleEnum.madre)
+    member = _add_member_with_role(
+        db,
+        family_id,
+        "member@example.com",
+        rol_familiar=FamilyRoleEnum.hijo,
+    )
+
+    leave = client.post("/api/v1/families/me/leave", headers=auth_headers(admin))
+    assert leave.status_code == 200
+
+    db.expire_all()
+    remaining_admin = (
+        db.query(Membership)
+        .filter(Membership.user_id == other_admin.id, Membership.family_id == family_id)
+        .one()
+    )
+    remaining_member = (
+        db.query(Membership)
+        .filter(Membership.user_id == member.id, Membership.family_id == family_id)
+        .one()
+    )
+    assert remaining_admin.role == RoleEnum.admin
+    assert remaining_member.role == RoleEnum.member

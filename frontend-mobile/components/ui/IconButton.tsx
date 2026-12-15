@@ -8,6 +8,7 @@ export type IconButtonTone = "default" | "primary" | "danger";
 
 export function IconButton({
   label,
+  hint,
   onPress,
   disabled,
   loading,
@@ -15,6 +16,7 @@ export function IconButton({
   children,
 }: {
   label: string;
+  hint?: string;
   onPress?: () => void;
   disabled?: boolean;
   loading?: boolean;
@@ -32,6 +34,7 @@ export function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       onPress={onPress}
       disabled={disabled || loading}

@@ -447,6 +447,8 @@ la familia, sin reescribir tareas previas. Orden: HIGH → MEDIUM → LOW.
 - [X] T058 [US3] Revisar, justificar o retirar la acción "Promover" (`promote_member` en web, móvil y
       backend) en la pantalla de Miembros, ya que la spec declara los roles fijos tras unirse y esa
       capacidad fuera de alcance per Assumptions ("Roles fijos en esta etapa") (contradicts).
+      **Aclarado en Fase 24 (2026-12-15)**: "roles fijos" aplica al rol familiar; la promoción y
+      revocación gestionan solo el permiso de administración.
 - [X] T059 [US3] Persistir en cliente la última invitación creada (sin endpoint nuevo) y mostrarla con
       rol y caducidad tras una recarga, en vez de caer en "No hay una invitación activa" per FR-027
       (partial).
@@ -728,3 +730,128 @@ Task: "T098 m-auto en frontend-web/components/ui/Dialog.tsx"
 - Escenarios 8 y 9 validados por las pruebas automatizadas (cancelar/revocar, orden por rol, fila
   única y modal centrado). La ejecución Playwright del centrado (T099) queda pendiente por falta de
   navegador en este entorno; la prueba está escrita en `frontend-web/e2e/specs/states.spec.ts`.
+
+---
+
+## Phase 24: Límites gratuitos y modelo de administración (Enmienda 2026-12-15)
+
+**Goal**: fijar 5 integrantes y 2 administradores activos, separar rol familiar de permiso de
+administración y permitir promoción/revocación con grandfathering, per FR-056...FR-061 y contrato §7.
+
+**Independent Test**: con una familia de 5 integrantes no se puede invitar/unir; con 2
+administradores no se puede promover; padre/madre son admin permanentes; solo padre/madre revoca a
+un admin promovido no padre/madre; una familia heredada por encima de límites no pierde miembros ni
+permisos automáticamente y queda bloqueada.
+
+- [X] T103 [P] [US3] En `backend/app/models/membership.py` definir `FAMILY_MEMBER_LIMIT = 5`,
+      `FAMILY_ADMIN_LIMIT = 2`, `PARENT_ROLES = {padre, madre}` e `is_parent_role`.
+- [X] T104 [P] [US3] En `backend/app/services/family_service.py` actualizar `promote_member`: bloquear
+      la familia, validar admin activo, ser idempotente si ya es admin y rechazar con `400` al
+      alcanzar 2 administradores.
+- [X] T105 [US3] Añadir `revoke_member_admin` en `backend/app/services/family_service.py`: exigir
+      admin con rol padre/madre (`403` si no), rechazar autodegradación (`400`) y objetivo
+      padre/madre (`400`), degradar solo a administradores promovidos no padre/madre (idempotente si
+      ya es miembro) sin cambiar `rol_familiar`; preservar `_reassign_admin_if_needed` para el caso
+      de 0 administradores.
+- [X] T106 [US3] Exponer `POST /families/me/members/{user_id}/revoke-admin` en
+      `backend/app/api/v1/families.py`.
+- [X] T107 [US3] En `backend/app/services/invitation_service.py` bloquear invitaciones y uniones al
+      llegar a 5 integrantes activos, al llegar a 2 administradores para invitaciones/uniones
+      padre/madre, y en familias heredadas por encima de 2 administradores o 5 integrantes; no
+      expulsar ni degradar integrantes existentes.
+- [X] T108 [P] [US3] Ampliar `backend/tests/test_families.py` y `backend/tests/test_invitations.py`
+      con pruebas de límites, promoción/revocación, reglas de padre/madre, inmutabilidad de
+      `rol_familiar`, reasignación al más antiguo y grandfathering; corregir el test de roles
+      extendidos para crear una familia por caso.
+
+---
+
+## Phase 25: UI de administración, límites y fila móvil (Enmienda 2026-12-15)
+
+**Goal**: exponer promoción, revocación con flecha descendente, límites deshabilitados y la fila
+móvil compacta sin segunda línea, per FR-050/FR-057/FR-059.
+
+**Independent Test**: con 2 administradores, promover se ve deshabilitado; revocar solo aparece para
+admin padre/madre sobre admin promovido no padre/madre y pide confirmación nombrando a la persona;
+con 5 integrantes, Invitar se deshabilita; en móvil las acciones no se parten en dos filas.
+
+- [X] T109 [P] [US3] Añadir `revokeAdmin(userId)` en `frontend-web/lib/api.ts` y
+      `frontend-mobile/lib/api.ts`.
+- [X] T110 [US3] Web: en `frontend-web/app/(app)/family/members/page.tsx` añadir flecha descendente
+      con `ConfirmDialog` para revocar, ocultar la acción según rol/objetivo, deshabilitar promover
+      con 2 administradores, deshabilitar Invitar con 5 integrantes y bloquear invitación
+      padre/madre con 2 administradores mostrando `family.inviteAdminFullHint`; mostrar
+      `family.adminLimit`.
+- [X] T111 [US3] Móvil: replicar en `frontend-mobile/app/(app)/(tabs)/family/members.tsx` el flujo de
+      revocación con `Dialog`, los límites/avisos y las reglas de visibilidad; añadir `hint` opcional
+      a `IconButton` para `accessibilityHint`; agrupar las acciones pegadas a la derecha
+      (`gap: spacing[0]`, `marginLeft: "auto"`, `flexWrap: "nowrap"`) sin desbordar a segunda fila.
+- [X] T112 [P] [US3] Actualizar pruebas de flujo en `frontend-web/__tests__/flows.test.tsx` y
+      `frontend-mobile/__tests__/flows.test.tsx` para revocación, límite de administradores, límite
+      de integrantes y placeholder `ana`; actualizar mocks de API.
+- [X] T113 [P] [US3] Actualizar fechas de invitaciones de prueba a 2027 para evitar caducidad por
+      fecha del sistema en `frontend-web/__tests__/{flows.test.tsx,api.test.ts}` y
+      `frontend-mobile/__tests__/{flows.test.tsx,api.test.ts}`.
+
+---
+
+## Phase 26: Copy compartido, perfil y documentación (Enmienda 2026-12-15)
+
+**Goal**: mantener copy, errores, placeholder, documentación y constitución alineados con las reglas
+implementadas.
+
+- [X] T114 [P] Actualizar `shared/i18n/{es,en}.json`: `profile.displayNamePlaceholder = "ana"`,
+      límites 10→5, `family.adminLimit`, `family.revokeAdmin*`, `family.inviteAdminFullHint`,
+      `family.adminLimitReached` y detalles de error nuevos; actualizar
+      `shared/errors/error-keys.json`.
+- [X] T115 [US3] Regenerar artefactos compartidos con `node scripts/generate-shared.mjs` y verificar
+      `node scripts/check-shared.mjs`.
+- [X] T116 [P] Actualizar `specs/003-ux-audit/{spec,plan,data-model,quickstart,contracts/api-invitations,copy-deck-b,ux-checklist,research}.md`
+      y `README.md` con límites, promoción/revocación, grandfathering, rol fijo y placeholder `ana`.
+- [X] T117 [P] Documentar la enmienda constitucional en `.specify/memory/constitution.md` (v1.3.0,
+      2026-12-15): permiso de administrador separado del rol familiar, reglas de padre/madre,
+      revocación, límites gratuitos y reasignación.
+- [X] T118 [P] Registrar la enmienda y la aclaración de T058 en `specs/003-ux-audit/audit.md`.
+
+---
+
+## Phase 27: Polish y validación de la enmienda 2026-12-15
+
+**Purpose**: cerrar la Definición de Hecho de la enmienda.
+
+- [X] T119 [P] Actualizar `frontend-{web,mobile}/__tests__/errors.test.ts` para el mensaje de límite
+      de 5 integrantes.
+- [X] T120 Ejecutar `docker compose run --rm --no-deps backend pytest -q` y confirmar suite verde.
+- [X] T121 [P] Ejecutar `pnpm run typecheck && pnpm run lint` y suites Jest de web y móvil.
+- [X] T122 [P] Ejecutar `node scripts/check-shared.mjs`, `node scripts/check-contrast.mjs`,
+      `node scripts/check-ui.mjs` y `git diff --check`.
+
+---
+
+## Dependencies & Execution Order (Fases 24–27)
+
+- **Fase 24**: T103 → T104/T105/T106 → T107 → T108 (T104 y T105 comparten servicio; T106 depende de
+  T105).
+- **Fase 25**: T109 → T110/T111 → T112; T113 es independiente.
+- **Fase 26**: T114 → T115; T116–T118 pueden ir en paralelo con la implementación.
+- **Fase 27**: T119–T122 requieren Fases 24–26 completas.
+
+### Parallel Example: Fases 24–25
+
+```bash
+Task: "T103 constantes de límites en backend/app/models/membership.py"
+Task: "T109 revokeAdmin en frontend-web/lib/api.ts y frontend-mobile/lib/api.ts"
+Task: "T114 claves nuevas en shared/i18n/{es,en}.json y shared/errors/error-keys.json"
+```
+
+## Resultado de la ejecución (2026-12-15)
+
+- Backend: `pytest -q` → **157 passed, 2 skipped**.
+- Móvil: `typecheck` y `lint` sin errores (solo warnings previos de `set-state-in-effect`); suite
+  **217 passed**, 35 suites.
+- Web: `typecheck` y `lint` en verde; suite **216 passed**, con 1 fallo **previo y ajeno**
+  (`movement-edit.test.tsx`, expectativa de fecha "octubre de 2026" desfasada por la fecha actual).
+- Guardas: `check-shared` sincronizado, `check-contrast` 38 pares, `check-ui` 139 archivos y
+  `git diff --check` limpio.
+- Documentación: spec/plan/data-model/contrato/quickstart/copy-deck/checklist/research/README y
+  constitución v1.3.0 alineados; tareas T103–T122 completadas.

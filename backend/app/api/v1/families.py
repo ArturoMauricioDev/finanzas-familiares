@@ -57,6 +57,15 @@ def promote_member(
     return family_service.promote_member(db, current_user["user_id"], user_id)
 
 
+@router.post("/me/members/{user_id}/revoke-admin")
+def revoke_member_admin(
+    user_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    return family_service.revoke_member_admin(db, current_user["user_id"], user_id)
+
+
 @router.delete("/me/members/{user_id}")
 def remove_member(
     user_id: UUID,
