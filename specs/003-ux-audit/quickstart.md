@@ -242,6 +242,34 @@ parpadeo de carga inicial durante las revalidaciones.
 pudiendo ser dados de baja; la salida voluntaria del administrador funciona y reasigna el rol cuando
 corresponde.
 
+## Escenario 13 — Tarjeta "Puesta en marcha": mostrar, auto-ocultar y rearme
+
+1. Con una familia de **1 integrante activo**, abrir Home: la tarjeta **Puesta en marcha** se ve con el
+   paso "invitar" pendiente y **sin** contador (permanece).
+2. Invitar y unir a una segunda persona (los tres pasos completos): la tarjeta se ve **una sola vez** y,
+   pasados 30 s, desaparece con una animación de salida.
+3. Volver a Home: la tarjeta **no** aparece (la marca quedó persistida por persona y familia).
+4. Dar de baja a la segunda persona (queda 1 integrante activo): la tarjeta **reaparece**; al volver a
+   invitar y unir, se muestra una vez más y vuelve a ocultarse.
+5. Con **otra cuenta** de la misma familia, comprobar que su propia marca es independiente.
+6. Con conexión desactivada, completar los tres pasos: la tarjeta se comporta como no vista (no se
+   persiste la marca) y se vuelve a mostrar al recuperar la red.
+
+**Esperado**: la tarjeta se ve mientras falte un paso; con los tres completos se muestra una sola vez y
+se auto-oculta a los 30 s; no reaparece salvo que un paso vuelva a quedar incompleto (SC-026).
+
+## Escenario 14 — Alineación del bloque de código de Invitaciones
+
+1. Como administrador, crear una invitación y abrir la tarjeta **Invitaciones** en web y móvil.
+2. Comprobar que el título **Código de invitación**, la insignia de estado (p. ej. **Activa**) y la X
+   de cancelar quedan centrados verticalmente en la misma línea, sin elementos más arriba o más abajo.
+3. Repetir en anchos 320/375/768/1024/1440 (web) y con texto grande (móvil): si el título no cabe, se
+   trunca con elipsis y la insignia y la X permanecen en la línea.
+4. Reprobar el resto de usos del `Badge` (Home, integrantes, Ajustes) para confirmar que no cambiaron.
+
+**Esperado**: título, insignia y X alineados en una sola línea, sin regresiones en otros usos del
+`Badge` (SC-027).
+
 ## Verificación automatizada
 
 ```bash
@@ -287,6 +315,10 @@ ocultar pestaña/`AppState` y respaldo de 30 s sin intervalos de 5 s) (FR-062...
 Se añaden la prueba móvil que simula `invitations.changed` y retira la tarjeta sin esperar 30 s, las
 pruebas de que **Expulsar** no se renderiza para administradores y el backend responde `400`, y la
 prueba de la X en la cabecera de `InviteCode` (FR-050, FR-052, FR-055, SC-024/SC-025).
+Se suman los tests de la enmienda 2026-12-16 (segunda): backend con el valor por defecto `false`, el
+endpoint `seen` idempotente y el rearme al quedar 1 integrante activo; web y móvil con el auto-ocultado
+a los 30 s (temporizador simulado) y la no reaparición; y `jest-axe` con la alineación del encabezado de
+`InviteCode` (FR-066...FR-070, SC-026/SC-027).
 
 ## Limpieza
 

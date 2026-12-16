@@ -586,6 +586,11 @@
       "orphanTitle": "Falta una categoría",
       "orphanBody": "La categoría de un movimiento pendiente ya no está disponible. Elige otra para completarlo.",
       "periodClosed": "El mes de este movimiento ya está cerrado. Ajusta la fecha o la categoría.",
+      "duplicateTitle": "Posible movimiento duplicado",
+      "duplicateBody": "Ya existe un movimiento con el mismo día, monto y categoría. Elige guardarlo igual o descartarlo.",
+      "saveAnyway": "Guardar igual",
+      "reviewTitle": "Movimiento pendiente de revisión",
+      "reviewBody": "Revisa los datos del movimiento antes de sincronizarlo.",
       "discard": "Descartar"
     },
     "home": {

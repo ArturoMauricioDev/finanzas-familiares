@@ -1,4 +1,5 @@
 import {
+  allowDuplicate,
   backoffFor,
   enqueue,
   listEntries,
@@ -72,7 +73,7 @@ describe("offline movement queue", () => {
     expect(listEntries("user-a", storage)).toHaveLength(0);
   });
 
-  it("treats a duplicate response as already synced and removes the entry", async () => {
+  it("keeps a duplicate response queued for explicit resolution", async () => {
     const storage = memoryStorage();
     const entry = enqueue("user-a", payload, storage, 1_000)!;
     const api = {
@@ -83,8 +84,24 @@ describe("offline movement queue", () => {
 
     const result = await syncQueue("user-a", api, storage, 1_000);
 
-    expect(result.synced).toEqual([entry.client_id]);
-    expect(listEntries("user-a", storage)).toHaveLength(0);
+    expect(result.synced).toEqual([]);
+    expect(result.orphaned).toEqual([entry.client_id]);
+    const [queued] = listEntries("user-a", storage);
+    expect(queued.status).toBe("orphan");
+    expect(queued.orphan_reason).toBe("duplicate");
+    expect(queued.payload).toMatchObject(payload);
+  });
+
+  it("re-queues a duplicate as pending when the user chooses to save anyway", () => {
+    const storage = memoryStorage();
+    const entry = enqueue("user-a", payload, storage, 1_000)!;
+    allowDuplicate("user-a", entry.client_id, storage, 2_000);
+
+    const [queued] = listEntries("user-a", storage);
+    expect(queued.status).toBe("pending");
+    expect(queued.orphan_reason).toBeNull();
+    expect(queued.payload.allow_duplicate).toBe(true);
+    expect(queued.next_attempt_at).toBe(2_000);
   });
 
   it("backs off after a network failure and retries only when due", async () => {
@@ -104,6 +121,35 @@ describe("offline movement queue", () => {
     await syncQueue("user-a", api, storage, 1_000 + backoffFor(1));
     expect(api.createMovement).toHaveBeenCalledTimes(2);
     expect(listEntries("user-a", storage)[0].attempts).toBe(2);
+  });
+
+  it("marks non-retryable validation errors as needing review", async () => {
+    const storage = memoryStorage();
+    const entry = enqueue("user-a", payload, storage, 1_000)!;
+    const api = {
+      createMovement: jest.fn().mockRejectedValue({ status: 422, messageKey: null }),
+    };
+
+    const result = await syncQueue("user-a", api, storage, 1_000);
+
+    expect(result.orphaned).toEqual([entry.client_id]);
+    const [orphan] = listEntries("user-a", storage);
+    expect(orphan.orphan_reason).toBe("needs_review");
+  });
+
+  it("stops syncing when the session is rejected", async () => {
+    const storage = memoryStorage();
+    const entry = enqueue("user-a", payload, storage, 1_000)!;
+    const api = {
+      createMovement: jest.fn().mockRejectedValue({ status: 401, messageKey: null }),
+    };
+
+    const result = await syncQueue("user-a", api, storage, 1_000);
+
+    expect(result.pending).toEqual([entry.client_id]);
+    expect(api.createMovement).toHaveBeenCalledTimes(1);
+    const [queued] = listEntries("user-a", storage);
+    expect(queued.status).toBe("pending");
   });
 
   it("marks entries orphaned when the category is no longer available", async () => {

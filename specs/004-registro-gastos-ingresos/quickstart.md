@@ -54,9 +54,15 @@ cd frontend-mobile && pnpm run lint && pnpm run typecheck && pnpm test
 # Tokens, UI compartida e i18n
 node scripts/check-shared.mjs
 node scripts/check-ui.mjs
+
+# E2E web de Movimientos, accesibilidad y responsive
+cd frontend-web && pnpm run test:e2e --grep "Movimientos \(e2e\)"
+cd frontend-web && pnpm run test:e2e --grep "Accesibilidad|Movimientos responsive"
 ```
 
-Resultado esperado: todas las suites en verde, sin deriva de tokens ni claves i18n faltantes.
+Resultado esperado: todas las suites en verde, sin deriva de tokens ni claves i18n faltantes; el e2e
+de Movimientos cubre alta, historial, cierre y sincronización offline, y el barrido de accesibilidad
+y responsive cubre `/movements`, `/movements/new`, `/movements/categories` y `/notifications`.
 
 ## Escenarios de validación manual
 

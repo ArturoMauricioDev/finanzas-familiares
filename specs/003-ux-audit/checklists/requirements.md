@@ -47,3 +47,7 @@
 - **2026-12-16 (segunda)**: solo los miembros normales pueden ser dados de baja; los administradores
   salen por **Abandonar familia**. La cancelación de invitaciones móvil vuelve a la X en la cabecera.
   FR-050/FR-052/FR-055 y SC-024/SC-025.
+- **2026-12-16 (tercera)**: visibilidad y auto-ocultado de la tarjeta **Puesta en marcha** (FR-066...FR-069,
+  SC-026); marca persistida por persona y familia en la membresía.
+- **2026-12-16 (cuarta)**: alineación vertical del título, la insignia de estado y la X en cada bloque de
+  código de la tarjeta **Invitaciones** (FR-070, SC-027).

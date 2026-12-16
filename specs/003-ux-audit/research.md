@@ -411,3 +411,47 @@ carga visual de la tarjeta y mantiene paridad web/móvil.
 **Límite**: la revocación de administración sigue siendo una acción separada para administradores
 promovidos no padre/madre; una vez revocados son miembros normales y pueden ser dados de baja. Los
 roles padre/madre nunca se revocan y solo salen por **Abandonar familia**.
+
+## R21 · Persistencia de la marca de la tarjeta "Puesta en marcha" (2026-12-16)
+
+**Decisión**: la marca `puesta_en_marcha_vista` vive en la **membresía** (persona + familia), con
+`false` por defecto; se expone en `GET /families/me` y se fija con
+`POST /families/me/puesta-en-marcha/seen`. Se rearma (vuelve a `false`) para los integrantes activos
+restantes cuando una baja, salida o eliminación deja la familia con 1 integrante activo.
+
+**Rationale**: la regla es "una vez por persona y familia" y debe sobrevivir a cambios de dispositivo y
+reinstalaciones (FR-067/FR-069), lo que descarta el almacenamiento local. La membresía ya es la unidad
+persona↔familia y se crea de nuevo al cambiar de familia, así que el reinicio por familia sale gratis.
+El único paso que puede volver a quedar incompleto es "invitar" (perfil y familia están resueltos antes
+de Home), de ahí que el rearme se dispare al caer a 1 integrante activo.
+
+**Alternativas consideradas**:
+
+- *`localStorage`/AsyncStorage por dispositivo*: no cumple "una sola vez" entre dispositivos ni tras
+  reinstalar; además UX-01 se definió "sin backend nuevo".
+- *Marca por usuario y no por familia*: impediría volver a ver la tarjeta en una familia nueva
+  (contradice FR-069).
+- *Recontar el rearme solo en cliente en cada Home*: obliga a escrituras repetidas y depende del
+  dispositivo; el servidor ya conoce el número de integrantes activos.
+
+**Límite**: sin conexión no se puede persistir la marca; la tarjeta se comporta como no vista y se
+reintenta al recuperar red (edge case de `spec.md`).
+
+## R22 · Alineación del encabezado del bloque de código (2026-12-16)
+
+**Decisión**: en `InviteCode` (web y móvil), el título **Código de invitación**, la insignia de estado
+y la X comparten una fila con alineación vertical centrada. En móvil, `Badge`
+(`alignSelf: "flex-start"`) se neutraliza **solo** en esa cabecera; no se cambia el `Badge` global. Si
+no caben, el título se trunca con elipsis antes de mover la insignia o la X.
+
+**Rationale**: el `Badge` global usa `alignSelf: "flex-start"` porque en la mayoría de sus usos va solo
+y pegado arriba; dentro de una fila con la X (touch ≥44) el efecto es que la insignia "flota" más
+arriba. Corregirlo de forma local respeta los demás usos y mantiene paridad con web, que ya centra la
+fila con `items-center`.
+
+**Alternativas consideradas**:
+
+- *Cambiar `Badge` global a `alignSelf: "center"`*: arreglaría esta cabecera pero altera otros usos
+  (título + insignia apilados), con riesgo de regresión sin ganancia.
+- *Permitir que la insignia/X salten de línea*: reproduce el desajuste que se quiere eliminar ("unos
+  más arriba y otros más abajo").

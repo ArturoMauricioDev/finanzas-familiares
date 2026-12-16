@@ -1,16 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { getSession } from "@/lib/session";
-import { orphanCount, pendingCount, syncQueue } from "@/lib/finance/offline-queue";
+import {
+  listEntries,
+  orphanCount,
+  pendingCount,
+  syncQueue,
+} from "@/lib/finance/offline-queue";
 
 export function useOfflineSync(onSynced?: () => void) {
   const [pending, setPending] = useState(0);
   const [orphans, setOrphans] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushRef = useRef<() => void>(() => {});
 
   const userId = getSession()?.user.id ?? null;
 
@@ -35,8 +42,28 @@ export function useOfflineSync(onSynced?: () => void) {
       refresh();
       setSyncing(false);
       onSynced?.();
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (userId && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+        const next = listEntries(userId)
+          .filter((entry) => entry.status === "pending")
+          .map((entry) => entry.next_attempt_at)
+          .sort((a, b) => a - b)[0];
+        if (next !== undefined) {
+          retryTimerRef.current = setTimeout(() => {
+            retryTimerRef.current = null;
+            flushRef.current();
+          }, Math.max(1_000, next - Date.now()));
+        }
+      }
     }
   }, [userId, refresh, onSynced]);
+
+  useEffect(() => {
+    flushRef.current = () => void flush();
+  }, [flush]);
 
   useEffect(() => {
     if (!userId) return;
@@ -44,7 +71,13 @@ export function useOfflineSync(onSynced?: () => void) {
     void flush();
     const onOnline = () => void flush();
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
   }, [userId, refresh, flush]);
 
   return { pending, orphans, syncing, refresh, flush };

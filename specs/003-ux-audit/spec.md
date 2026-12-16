@@ -82,6 +82,12 @@ el ciclo de vida de la familia."
 - Q: ¿Cómo se escala el canal? → A: el gestor de conexiones vive en memoria y es válido para el único proceso Uvicorn actual (`docker-compose.yml` no usa varios workers). Si en el futuro hay varios workers o instancias, se sustituirá la publicación por Redis pub/sub sin cambiar el contrato con los clientes.
 - Q: ¿Quién puede dar de baja a un integrante? → A: solo un administrador activo puede expulsar a integrantes con permiso `member`. Ningún administrador puede expulsar a otro administrador; para salir, el administrador debe usar **Abandonar familia**. El backend MUST rechazar la baja de un administrador aunque la interfaz no ofrezca la acción.
 - Q: ¿Dónde se muestra la cancelación de una invitación en móvil? → A: igual que en web, como icono X con nombre accesible en la parte superior derecha de la tarjeta; la confirmación que nombra el rol se conserva y Copiar y Compartir siguen en el bloque de acciones.
+- Q: ¿Qué spec recibe el comportamiento de la tarjeta **Puesta en marcha**? → A: se aplica a **003-ux-audit** (Home / UX-01, FR-020); la spec 004 no cambia.
+- Q: ¿Dónde se persiste que la tarjeta **Puesta en marcha** ya se mostró? → A: en el backend, por persona y familia (atributo de la membresía); no en memoria del dispositivo.
+- Q: ¿Cuándo se marca la tarjeta **Puesta en marcha** como "ya mostrada"? → A: al renderizarla por primera vez con los tres pasos completos, sin esperar a que terminen los 30 s.
+- Q: ¿La marca de "ya mostrada" se rearma cuando un paso vuelve a quedar incompleto? → A: sí; con un paso incompleto la tarjeta se muestra siempre y, al recompletar los tres, vuelve a mostrarse una vez durante 30 s.
+- Q: ¿El estado "ya mostrada" se reinicia al cambiar de familia? → A: sí; se guarda por persona + familia, así que en una familia nueva la tarjeta vuelve a mostrarse una vez.
+- Q: ¿Cómo deben alinearse el título "Código de invitación", la insignia de estado y la X dentro de cada bloque de código de la tarjeta **Invitaciones**? → A: los tres MUST quedar centrados verticalmente sobre la misma línea horizontal, sin que ninguno quede más arriba o más abajo, en web y móvil; si no caben, el título se acorta antes que romper la línea.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -204,6 +210,10 @@ de familia.
 5. **Given** un integrante con un nombre largo en móvil, **When** se muestra su fila, **Then** el
    nombre se trunca con elipsis, el rol se recorta antes y la X y las flechas permanecen en la misma
    fila, sin desbordar a una segunda.
+6. **Given** una persona con familia y la tarjeta **Puesta en marcha** con al menos un paso
+   incompleto, **When** abre Home, **Then** ve la tarjeta; **When** completa los tres pasos, **Then**
+   la tarjeta se muestra una sola vez y desaparece con una animación a los 30 s; **When** un paso
+   vuelve a quedar incompleto, **Then** la tarjeta reaparece.
 
 ---
 
@@ -281,6 +291,10 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   se refresca una vez y se reconecta.
 - Varias invalidaciones seguidas: se agrupan (~200 ms) en una sola revalidación por recurso, sin
   peticiones concurrentes duplicadas.
+- Tarjeta **Puesta en marcha** sin conexión: no se puede persistir la marca de "ya mostrada"; la
+  tarjeta se comporta como no vista y la marca se reintenta al recuperar la conexión.
+- Título "Código de invitación" largo en pantallas estrechas: se trunca con elipsis; la insignia de
+  estado y la X permanecen en la misma línea, centradas verticalmente.
 
 ## Requirements *(mandatory)*
 
@@ -516,6 +530,23 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   invalidaciones (~200 ms), evitar peticiones concurrentes duplicadas e ignorar eventos de sockets
   obsoletos. Ante `4401` MUST intentar refrescar la sesión una vez y reconectar; ante `4403` MUST
   ejecutar la reconciliación de sesión existente sin reconectar en bucle.
+- **FR-066**: La tarjeta **Puesta en marcha** de Home MUST mostrarse siempre que al menos uno de los
+  tres pasos (perfil, familia, invitar) esté incompleto, y en ese estado MUST NOT aplicar el contador
+  de 30 s. Con los tres pasos completos MUST mostrarse una única vez y MUST ocultarse con una
+  animación de salida 30 s después, respetando la preferencia de movimiento reducido (FR-024).
+- **FR-067**: El backend MUST persistir por persona y familia que la tarjeta **Puesta en marcha** ya
+  se mostró; la marca MUST fijarse al renderizar la tarjeta por primera vez con los tres pasos
+  completos. Tras marcarse, la tarjeta MUST NOT volver a aparecer con los tres pasos completos.
+- **FR-068**: Si un paso vuelve a quedar incompleto, la marca de "ya mostrada" MUST rearmarse; con un
+  paso incompleto la tarjeta se muestra siempre y, al recompletar los tres, MUST mostrarse una vez más
+  durante 30 s y volver a marcarse.
+- **FR-069**: El estado "ya mostrada" MUST guardarse por persona **y** familia; al cambiar de familia
+  MUST reiniciarse, de modo que en una familia nueva la tarjeta vuelve a mostrarse una vez.
+- **FR-070**: En cada bloque de código de la tarjeta **Invitaciones**, y en el código recién generado
+  dentro del diálogo de invitar, el título **Código de invitación**, la insignia de estado y la X de
+  cancelar MUST quedar centrados verticalmente sobre la misma línea horizontal, sin desalineación, en
+  web y móvil y en los anchos de FR-028; si el espacio no alcanza, el título MUST truncarse con
+  elipsis antes que empujar la insignia o la X fuera de la línea.
 
 ### Key Entities
 
@@ -527,7 +558,9 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   hijo, hija, tío, tía, abuelo, abuela, sobrino, sobrina u otro) y un permiso de administración
   (`admin` o `member`). Padre y madre son siempre administradores; los demás entran como miembros y
   pueden ser promovidos mientras haya una plaza libre. Solo un padre o madre puede revocar la
-  administración de un administrador promovido no padre/madre.
+  administración de un administrador promovido no padre/madre. Registra además, por persona y familia,
+  la marca `puesta_en_marcha_vista` (que la tarjeta **Puesta en marcha** ya se mostró con los tres
+  pasos completos).
 - **Invitación**: código de un solo uso emitido por una persona administradora. Declara el rol de
   quien lo usará y caduca a los 7 días. El vínculo familiar se expresa con ese mismo rol; la columna
   histórica `parentesco` se conserva pero ya no forma parte del contrato. Puede ser **revocada** por
@@ -564,6 +597,11 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   de un administrador ocurren por **Abandonar familia** o por eliminación de su propia cuenta.
 - **SC-025**: 100% de las invitaciones pendientes muestran la cancelación como X accesible en la
   cabecera en web y móvil; 0 invitaciones usadas o caducadas ofrecen la acción.
+- **SC-026**: 100% de las personas con algún paso incompleto ven la tarjeta **Puesta en marcha**; 100%
+  de quienes completan los tres pasos la ven una sola vez y desaparece a los 30 s; 0 reapariciones tras
+  marcarse, salvo que un paso vuelva a quedar incompleto.
+- **SC-027**: 100% de los bloques de código muestran el título, la insignia de estado y la X centrados
+  verticalmente en una sola línea, sin desalineación, en web (375/768/1024/1440) y móvil (iOS/Android).
 - **SC-005**: 0 textos visibles que presenten finanzas o presupuestos como funciones disponibles.
 - **SC-006**: 0 violaciones de accesibilidad detectadas por las verificaciones automatizadas en las
   pantallas del ciclo.
@@ -632,6 +670,8 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   de estado global prevista para la spec 004. Web con `localStorage`; móvil con el adaptador de
   `lib/storage.ts`.
 - **Navegación**: ruta única; el botón "atrás" del navegador abandona el alta (documentado).
+- **Tarjeta "Puesta en marcha"**: su marca de "ya mostrada" vive en la membresía (persona + familia) y
+  no introduce entidades ni catálogos nuevos; el contador de 30 s es de interfaz.
 
 ## UX Gate *(mandatory for any feature touching UI)*
 
@@ -656,6 +696,9 @@ Checklist completa de la skill `kitho-ux`: [ux-checklist.md](./ux-checklist.md).
   touch ≥44, zoom 200%, movimiento reducido (FR-018, FR-022, FR-023, FR-024).
 - **Tokens**: cero valores fuera de `design-tokens/tokens.json` (FR-019).
 - **Responsive**: 375 / 768 / 1024 / 1440 (web) e iOS/Android (móvil) (FR-028).
+- **Home y familia**: la tarjeta **Puesta en marcha** se muestra mientras falte un paso y se auto-oculta
+  a los 30 s una sola vez con los tres completos (FR-066...FR-069); en **Invitaciones**, el título, la
+  insignia de estado y la X quedan alineados en una sola línea (FR-070, SC-026/SC-027).
 - **Métricas**: eventos `app_open`, `login_start`, `login_success`, `profile_submit`,
   `family_choice`, `family_created`, `family_joined`, `home_view`, `invite_generated`,
   `invite_shared` (`metrics.md`), sin PII.

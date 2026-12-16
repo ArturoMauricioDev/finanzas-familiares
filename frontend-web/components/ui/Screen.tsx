@@ -28,7 +28,7 @@ export function Page({
           </h1>
           {subtitle ? <p className="mt-2 text-body-large text-on-surface-variant">{subtitle}</p> : null}
         </div>
-        {actions ? <div className="flex shrink-0 gap-2">{actions}</div> : null}
+        {actions ? <div className="flex flex-wrap gap-2 sm:shrink-0">{actions}</div> : null}
       </header>
       <div className="space-y-4">{children}</div>
     </main>

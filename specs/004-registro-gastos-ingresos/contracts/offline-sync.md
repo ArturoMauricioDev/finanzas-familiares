@@ -64,12 +64,14 @@ Los montos se guardan como string para no perder precisión; la UI los formatea 
      ese elemento hasta que el usuario reasigne categoría (FR-040).
    - `409 period_closed` → marcar `orphan` con `last_error = period_closed`; la UI pide ajustar fecha o
      categoría antes de reintentar (FR-041).
-   - `409 duplicate_movement` → marcar como `pending` con `last_error = duplicate_movement`; el usuario
-     decide "guardar igual" (`allow_duplicate = true`) o descartar.
-   - `422` → error de datos; marcar `orphan` para corrección manual (no reintentar en bucle).
-   - `401` → detener la sincronización; el guardián de sesión resuelve el login.
+   - `409 duplicate_movement` → marcar `orphan` con `orphan_reason = duplicate`; la UI ofrece
+     «Guardar igual» (reactiva con `allow_duplicate = true`) o descartar. Nunca se elimina sin
+     persistir.
+   - `422` → error de datos; marcar `orphan` con `orphan_reason = needs_review` para corrección manual
+     (no reintentar en bucle).
+   - `401`/`403` → detener la sincronización; el guardián de sesión resuelve el login.
    - `5xx`/red → incrementar `attempts`, conservar en `pending` y reintentar con backoff exponencial
-     (1 s, 2 s, 4 s, …, tope 60 s).
+     (5 s, 10 s, 20 s, …, tope 5 min).
 4. Al terminar (o vaciarse) la cola, notificar a la UI para que el badge y la lista se actualicen.
 
 ### Idempotencia
@@ -86,24 +88,24 @@ Los montos se guardan como string para no perder precisión; la UI los formatea 
   - avisos de servidor (`month_close`), y
   - avisos locales derivados de la cola: `orphan` y `pending` con error recuperable.
 - El badge cuenta no leídas de ambas fuentes.
-- Tocar una notificación de movimiento huérfano abre `/movements/{client_id}` en modo edición con la
-  categoría vacía; el usuario debe elegir una categoría activa para completar la sincronización.
-- Tras reasignar, el elemento vuelve a `pending` y se reintenta; nunca se persiste un movimiento sin
-  categoría válida (SC-006).
+- Tocar una notificación de movimiento huérfano abre `/movements/new?orphan={client_id}` con los
+  datos del alta; el usuario elige una categoría activa y guarda el movimiento corregido.
+- Al guardar el movimiento corregido se elimina la entrada huérfana de la cola y se crea el movimiento
+  definitivo; nunca se persiste un movimiento sin categoría válida (SC-006).
 
 ## Categorías y productos offline
 
 - El catálogo activo se cachea al último listado exitoso (`GET /categories` y
   `GET /categories/{id}/products`).
-- Si el catálogo está vacío en caché y no hay red, el alta se permite igual pero el guardado queda
-  `orphan` hasta contar con categorías.
+- El alta offline requiere al menos una categoría en caché para poder elegirla; si no hay catálogo
+  cacheado, la pantalla lo explica y el registro espera a recuperar conexión.
 - Un producto creado offline se envía dentro del mismo `POST /movements` únicamente si el usuario eligió
   uno ya existente; la creación de productos nuevos exige red (no está en la cola de altas).
 
 ## Límites y limpieza
 
-- La cola se acota a un máximo local (p. ej. 200 elementos); al superarlo se avisa y se bloquean nuevas
-  altas offline hasta sincronizar.
+- La cola no impone un tope fijo en esta versión; se conserva por usuario hasta que cada entrada se
+  sincroniza o se descarta explícitamente.
 - Al cerrar sesión se **conserva** la cola (asociada al `user_id`); si inicia sesión otro usuario en el
   mismo dispositivo, la cola del anterior no se envía con sus credenciales.
 - Un elemento `orphan` no se descarta automáticamente: se conserva hasta que el usuario lo resuelva o lo

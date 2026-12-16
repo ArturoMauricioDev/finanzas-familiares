@@ -7,16 +7,19 @@ import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { api } from "@/lib/api";
 import { getSession } from "@/lib/session";
+import { useOfflineSync } from "@/hooks/useOfflineSync";
 
 export function NotificationBell() {
   const { t } = useI18n();
-  const [unread, setUnread] = useState(0);
+  const { pending, orphans } = useOfflineSync();
+  const [serverUnread, setServerUnread] = useState(0);
+  const unread = serverUnread + pending + orphans;
 
   const load = useCallback(async () => {
     if (!getSession()?.user.id) return;
     try {
       const data = await api.listNotifications();
-      setUnread(data.unread_count);
+      setServerUnread(data.unread_count);
     } catch {
       // A failed badge must not break navigation.
     }

@@ -259,6 +259,16 @@ administradores, `GET /families/me/invitations`), que sigue siendo la única fue
 - Contrato completo: `specs/003-ux-audit/contracts/api-realtime.md`. Validación manual:
   `specs/003-ux-audit/quickstart.md` (Escenario 11).
 
+## Tarjeta "Puesta en marcha" (Home)
+
+La tarjeta de Home se muestra mientras falte un paso (perfil, familia, invitar). Con los tres pasos
+completos se muestra una sola vez y se auto-oculta a los 30 s con animación (respetando el movimiento
+reducido). La marca `puesta_en_marcha_vista` vive en la membresía (persona + familia) y se rearma si
+la familia vuelve a 1 integrante activo.
+
+- Contrato: `specs/003-ux-audit/contracts/api-setup-card.md`. Validación manual:
+  `specs/003-ux-audit/quickstart.md` (Escenarios 13 y 14).
+
 ## Seguridad
 
 - El backend valida firma, audiencia, emisor y expiración del `id_token` de Google; cualquier

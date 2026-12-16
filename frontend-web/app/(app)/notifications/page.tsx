@@ -16,7 +16,12 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
-import { listEntries, removeEntry, type QueueEntry } from "@/lib/finance/offline-queue";
+import {
+  allowDuplicate,
+  listEntries,
+  removeEntry,
+  type QueueEntry,
+} from "@/lib/finance/offline-queue";
 import { formatDate } from "@/lib/format";
 import { getSession } from "@/lib/session";
 import type { NotificationListResponse } from "@/lib/types";
@@ -90,6 +95,7 @@ export default function NotificationsPage() {
   };
 
   const isEmpty = localEntries.length === 0 && (data?.items.length ?? 0) === 0;
+  const totalUnread = (data?.unread_count ?? 0) + localEntries.length;
 
   return (
     <Page
@@ -109,9 +115,9 @@ export default function NotificationsPage() {
         }
       />
 
-      {data && data.unread_count > 0 ? (
+      {data && totalUnread > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge tone="primary">{t("finance.notifications.unread", { count: data.unread_count })}</Badge>
+          <Badge tone="primary">{t("finance.notifications.unread", { count: totalUnread })}</Badge>
           <Button size="sm" variant="tonal" loading={busy} onClick={() => void markAll()}>
             <CheckCheck aria-hidden="true" className="h-4 w-4" />
             {t("finance.notifications.markAll")}
@@ -138,27 +144,53 @@ export default function NotificationsPage() {
             {localEntries.map((entry) => {
               const orphan = entry.status === "orphan";
               const periodClosed = orphan && entry.orphan_reason === "period_closed";
+              const duplicate = orphan && entry.orphan_reason === "duplicate";
+              const needsReview = orphan && entry.orphan_reason === "needs_review";
+              const title = duplicate
+                ? t("finance.offline.duplicateTitle")
+                : needsReview
+                  ? t("finance.offline.reviewTitle")
+                  : orphan
+                    ? periodClosed
+                      ? t("finance.offline.periodClosed")
+                      : t("finance.offline.orphanTitle")
+                    : t("finance.notifications.pending");
+              const body = duplicate
+                ? t("finance.offline.duplicateBody")
+                : needsReview
+                  ? t("finance.offline.reviewBody")
+                  : orphan
+                    ? periodClosed
+                      ? [entry.payload.category_nombre, entry.payload.monto, entry.payload.fecha]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : t("finance.offline.orphanBody")
+                    : `${entry.payload.monto} · ${entry.payload.fecha}`;
               return (
                 <li key={entry.client_id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-body-medium text-on-surface">
-                      {orphan
-                        ? periodClosed
-                          ? t("finance.offline.periodClosed")
-                          : t("finance.offline.orphanTitle")
-                        : t("finance.notifications.pending")}
-                    </span>
-                    <span className="block text-body-small text-on-surface-variant">
-                      {orphan
-                        ? periodClosed
-                          ? [entry.payload.category_nombre, entry.payload.monto, entry.payload.fecha]
-                              .filter(Boolean)
-                              .join(" · ")
-                          : t("finance.offline.orphanBody")
-                        : `${entry.payload.monto} · ${entry.payload.fecha}`}
-                    </span>
+                    <span className="block text-body-medium text-on-surface">{title}</span>
+                    <span className="block text-body-small text-on-surface-variant">{body}</span>
                   </span>
-                  {orphan ? (
+                  {duplicate ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="tonal"
+                        onClick={() => {
+                          if (!userId) return;
+                          allowDuplicate(userId, entry.client_id);
+                          void flush();
+                        }}
+                      >
+                        {t("finance.offline.saveAnyway")}
+                      </Button>
+                      <Button size="sm" variant="text" onClick={() => discard(entry)}>
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                        {t("finance.offline.discard")}
+                      </Button>
+                    </>
+                  ) : orphan ? (
                     <>
                       <Button
                         size="sm"

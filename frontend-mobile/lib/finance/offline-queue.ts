@@ -37,7 +37,12 @@ export interface QueueEntry {
   status: QueueStatus;
   next_attempt_at: number;
   last_error?: string | null;
-  orphan_reason?: string | null;
+  orphan_reason?:
+    | "period_closed"
+    | "category_unavailable"
+    | "duplicate"
+    | "needs_review"
+    | null;
 }
 
 interface QueueState {
@@ -164,6 +169,32 @@ export async function updateEntry(
   return updated;
 }
 
+/** Re-queues an orphaned duplicate once the user confirms saving it anyway. */
+export async function allowDuplicate(
+  userId: string,
+  clientId: string,
+  storage: QueueStorage = defaultStorage(),
+  now: number = Date.now(),
+): Promise<QueueEntry | null> {
+  const entry = (await listEntries(userId, storage)).find(
+    (item) => item.client_id === clientId,
+  );
+  if (!entry) return null;
+  return updateEntry(
+    userId,
+    clientId,
+    {
+      status: "pending",
+      attempts: 0,
+      next_attempt_at: now,
+      last_error: null,
+      orphan_reason: null,
+      payload: { ...entry.payload, allow_duplicate: true },
+    },
+    storage,
+  );
+}
+
 export async function pendingCount(
   userId: string,
   storage: QueueStorage = defaultStorage(),
@@ -195,16 +226,23 @@ function errorKey(error: unknown): string | null {
 
 function isOrphanError(error: unknown): boolean {
   const key = errorKey(error);
+  const status = (error as { status?: number } | null)?.status;
   return (
     key === "errors.details.categoryNotAvailable" ||
     key === "errors.details.categoryArchived" ||
     key === "errors.details.productNotAvailable" ||
-    key === "errors.details.periodClosed"
+    key === "errors.details.periodClosed" ||
+    status === 422
   );
 }
 
 function isDuplicateError(error: unknown): boolean {
   return errorKey(error) === "errors.details.duplicateMovement";
+}
+
+function isAuthError(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 401 || status === 403;
 }
 
 /** The API only accepts the MovementInput fields, not the display-only names. */
@@ -222,10 +260,21 @@ function toMovementInput(payload: QueuePayload): Omit<MovementInput, "client_id"
   };
 }
 
-function orphanReason(error: unknown): "period_closed" | "category_unavailable" {
-  return errorKey(error) === "errors.details.periodClosed"
-    ? "period_closed"
-    : "category_unavailable";
+function orphanReason(
+  error: unknown,
+): "period_closed" | "category_unavailable" | "needs_review" {
+  const key = errorKey(error);
+  if (key === "errors.details.periodClosed") return "period_closed";
+  if (
+    key === "errors.details.categoryNotAvailable" ||
+    key === "errors.details.categoryArchived" ||
+    key === "errors.details.productNotAvailable"
+  ) {
+    return "category_unavailable";
+  }
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 422) return "needs_review";
+  return "category_unavailable";
 }
 
 /**
@@ -266,9 +315,28 @@ export async function syncQueue(
       await removeEntry(userId, entry.client_id, storage);
       result.synced.push(entry.client_id);
     } catch (error) {
+      if (isAuthError(error)) {
+        await updateEntry(
+          userId,
+          entry.client_id,
+          { status: "pending", last_error: errorKey(error) ?? "unauthorized" },
+          storage,
+        );
+        result.pending.push(entry.client_id);
+        break;
+      }
       if (isDuplicateError(error)) {
-        await removeEntry(userId, entry.client_id, storage);
-        result.synced.push(entry.client_id);
+        await updateEntry(
+          userId,
+          entry.client_id,
+          {
+            status: "orphan",
+            last_error: "errors.details.duplicateMovement",
+            orphan_reason: "duplicate",
+          },
+          storage,
+        );
+        result.orphaned.push(entry.client_id);
         continue;
       }
       if (isOrphanError(error)) {

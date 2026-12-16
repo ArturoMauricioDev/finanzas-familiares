@@ -22,6 +22,8 @@ export function useOfflineSync(onSynced?: () => void) {
   const [orphans, setOrphans] = useState(0);
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushRef = useRef<() => void>(() => {});
 
   const onSyncedRef = useRef(onSynced);
   useEffect(() => {
@@ -66,8 +68,29 @@ export function useOfflineSync(onSynced?: () => void) {
       await refresh();
       setSyncing(false);
       onSyncedRef.current?.();
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (userId) {
+        const list = await listEntries(userId);
+        const next = list
+          .filter((entry) => entry.status === "pending")
+          .map((entry) => entry.next_attempt_at)
+          .sort((a, b) => a - b)[0];
+        if (next !== undefined) {
+          retryTimerRef.current = setTimeout(() => {
+            retryTimerRef.current = null;
+            flushRef.current();
+          }, Math.max(1_000, next - Date.now()));
+        }
+      }
     }
   }, [userId, refresh]);
+
+  useEffect(() => {
+    flushRef.current = () => void flush();
+  }, [flush]);
 
   useEffect(() => {
     if (!userId) return;
@@ -90,6 +113,10 @@ export function useOfflineSync(onSynced?: () => void) {
     return () => {
       networkSubscription?.remove();
       appSubscription.remove();
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
     };
   }, [userId, refresh, flush]);
 

@@ -72,8 +72,8 @@ login → perfil mínimo (solo si falta) → ciclo de familia → Home (FR-034, 
 **Primary Dependencies**: FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PostgreSQL; Next.js 15,
 next-intl; Expo Router, i18n-js; `zustand` ^5 (estado de cliente: borrador del wizard)
 
-**Storage**: PostgreSQL (columnas en `invitations`; ampliación del tipo enum `familyroleenum`; sin
-tablas nuevas)
+**Storage**: PostgreSQL (columnas en `invitations`; columna `puesta_en_marcha_vista` en `memberships`;
+ampliación del tipo enum `familyroleenum`; sin tablas nuevas)
 
 **Testing**: pytest (backend), Jest + Testing Library (web y móvil), `jest-axe` (accesibilidad)
 
@@ -93,9 +93,10 @@ invitación pendiente se conserva a través del login (FR-030); el wizard de cre
 sola llamada a `POST /families` al confirmar el paso 3 (FR-041); verificación responsive en
 375/768/1024/1440 (web) e iOS/Android (móvil); gate UX de `ux-checklist.md` y `docs/ux-playbook.md` §10
 
-**Scale/Scope**: 1 cambio de contrato (invitaciones), 1 migración que amplía el enum + columnas
-existentes, 2 pantallas de invitación (web/móvil), 2 pantallas de elección/creación de familia,
-guard de entrada en web y móvil con pruebas de gating, Home (copy de invitación), copy nuevo para
+**Scale/Scope**: 2 cambios de contrato (invitaciones y tarjeta **Puesta en marcha**), 2 migraciones
+(enum + columnas de invitación y `memberships.puesta_en_marcha_vista`), 2 pantallas de invitación
+(web/móvil), 2 pantallas de elección/creación de familia, guard de entrada en web y móvil con
+pruebas de gating, Home (copy de invitación y tarjeta **Puesta en marcha**), copy nuevo para
 7 roles y 3 copys de flujo en español e inglés
 
 ## Constitution Check
@@ -129,7 +130,8 @@ specs/003-ux-audit/
 ├── data-model.md        # Fase 1
 ├── quickstart.md        # Fase 1
 ├── contracts/
-│   └── api-invitations.md
+│   ├── api-invitations.md
+│   └── api-setup-card.md
 ├── spec.md              # Fuente de verdad
 ├── audit.md            # Hallazgos y secuencia
 ├── decision-day-one.md  # D0–D5
@@ -555,6 +557,49 @@ flujo móvil simula `invitations.changed` y verifica que la tarjeta desaparece a
 pruebas de flujo e `InviteCode`, `shared/errors/error-keys.json`, `shared/i18n/{es,en}.json` y esta
 documentación.
 
+## Phase 8 — Enmienda 2026-12-16: tarjeta "Puesta en marcha" y alineación de Invitaciones
+
+**Objetivo**: que la tarjeta **Puesta en marcha** de Home deje de ser permanente cuando todo está
+hecho (se muestra una sola vez y se auto-oculta a los 30 s, sin volver a molestar) y que el título,
+la insignia de estado y la X de cada bloque de código de **Invitaciones** queden en una misma línea.
+
+**Diseño**
+
+1. **Modelo (backend)**: columna `memberships.puesta_en_marcha_vista` (booleano, no nulo, `false` por
+   defecto) mediante la migración `011_membership_setup_seen`. La marca es por persona y familia
+   porque vive en la membresía (FR-069); una familia nueva parte de `false`.
+2. **Contrato**: `GET /families/me` devuelve `puesta_en_marcha_vista` en la membresía de quien
+   consulta; `POST /families/me/puesta-en-marcha/seen` la fija en `true` (idempotente, `204`). Ver
+   `contracts/api-setup-card.md`.
+3. **Rearme (FR-068)**: cuando una baja, salida o eliminación de cuenta deja la familia con **1
+   integrante activo**, el servicio reinicia `puesta_en_marcha_vista` de los integrantes activos
+   restantes (el paso "invitar" vuelve a estar incompleto); al recompletar los tres pasos, la tarjeta
+   vuelve a mostrarse una vez.
+4. **UI (Home web y móvil)**: la tarjeta se muestra si algún paso está incompleto; con los tres
+   completos se muestra una sola vez, arranca un contador de 30 s y, al terminar, se oculta con una
+   animación de salida y marca la vista (`POST`). La marca se fija al primer render con los tres
+   pasos completos, no al terminar el contador (FR-067). Con `prefers-reduced-motion`/movimiento
+   reducido la salida es inmediata, sin animación. Sin conexión no se persiste la marca y la tarjeta
+   se comporta como no vista (se reintenta al recuperar red).
+5. **UI (Invitaciones, FR-070)**: en `InviteCode` (web y móvil), el título **Código de invitación**,
+   la insignia de estado y la X comparten una fila con alineación vertical `center`. En móvil se
+   neutraliza `alignSelf: "flex-start"` del `Badge` **solo** en esa cabecera (no se cambia el `Badge`
+   global); si no caben, el título se trunca con elipsis antes de mover la insignia o la X de línea.
+
+**Pruebas**: backend comprueba el valor por defecto `false`, el endpoint `seen` idempotente y el
+rearme al quedar 1 integrante activo; web y móvil comprueban que la tarjeta se ve con un paso
+incompleto, que con los tres completos se auto-oculta a los 30 s (temporizador simulado) y no
+reaparece, que se rearma si un miembro se va, y que el encabezado de `InviteCode` alinea título,
+insignia y X (con `jest-axe`).
+
+**Archivos**: `backend/alembic/versions/011_membership_setup_seen.py`,
+`backend/app/models/membership.py`, `backend/app/schemas/family.py`,
+`backend/app/services/family_service.py`, `backend/app/api/v1/families.py`,
+`backend/tests/test_families.py`, `frontend-web/app/(app)/page.tsx`,
+`frontend-mobile/app/(app)/(tabs)/index.tsx`,
+`frontend-{web,mobile}/components/family/InviteCode.tsx`, `frontend-{web,mobile}/lib/api.ts` y
+`shared/i18n/{es,en}.json`.
+
 ## UX Gate (skill `kitho-ux`)
 
 Toda pantalla tocada cumple, antes de cerrar B2:
@@ -595,6 +640,10 @@ Toda pantalla tocada cumple, antes de cerrar B2:
     conserva el respaldo de 30 s. Al recuperar foco/visibilidad/`AppState` refresca una vez; no
     muestra carga inicial ni errores transitorios y retira el código aceptado sin recargar
     (FR-062...FR-065, SC-022/SC-023, UX-10).
+13. **Tarjeta Puesta en marcha y cabecera de Invitaciones**: la tarjeta se ve mientras falte un paso
+    y se auto-oculta a los 30 s una sola vez con los tres completos, respetando el movimiento
+    reducido (FR-066...FR-069, SC-026); en el bloque de código de **Invitaciones**, título, insignia y
+    X quedan centrados en una sola línea (FR-070, SC-027).
 
 ### Re-evaluación del Constitution Check
 
@@ -602,3 +651,8 @@ Tras el diseño: se mantienen los nueve puntos en verde. El contrato de unión d
 la validación condicional del vínculo refuerza el Principio V (backend como única autoridad). Se
 introduce **una** dependencia de cliente (`zustand`) para el borrador del wizard, justificada en R14
 y sin sustituir el stack del Principio II; no se introducen valores visuales fuera de tokens.
+
+En la enmienda 2026-12-16 (tarjeta **Puesta en marcha** y alineación de **Invitaciones**) se añade una
+columna y una migración en la membresía; el estado se valida y persiste en el backend (Principio V),
+no se introduce ninguna dependencia nueva ni valor visual fuera de tokens, y el auto-ocultado
+respeta el movimiento reducido y los tokens (Principios II y UX).

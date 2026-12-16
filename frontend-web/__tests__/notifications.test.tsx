@@ -32,6 +32,7 @@ const localEntries = [
 ];
 
 jest.mock("../lib/finance/offline-queue", () => ({
+  allowDuplicate: jest.fn(),
   listEntries: jest.fn(() => localEntries),
   removeEntry: jest.fn(),
 }));
@@ -46,7 +47,9 @@ jest.mock("../lib/api", () => ({
 }));
 
 const mockedApi = api as unknown as Record<string, jest.Mock>;
-const { listEntries, removeEntry } = jest.requireMock("../lib/finance/offline-queue");
+const { allowDuplicate, listEntries, removeEntry } = jest.requireMock(
+  "../lib/finance/offline-queue",
+);
 
 const serverItem = {
   id: "n1",
@@ -83,9 +86,26 @@ describe("web notifications inbox", () => {
     expect(removeEntry).toHaveBeenCalledWith("user-1", "client-orphan");
   });
 
+  it("offers saving a duplicate offline movement anyway", async () => {
+    listEntries.mockReturnValue([
+      {
+        ...localEntries[0],
+        client_id: "client-duplicate",
+        orphan_reason: "duplicate",
+        last_error: "errors.details.duplicateMovement",
+      },
+    ]);
+
+    render(<NotificationsPage />);
+
+    expect(await screen.findByText("Posible movimiento duplicado")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar igual" }));
+    expect(allowDuplicate).toHaveBeenCalledWith("user-1", "client-duplicate");
+  });
+
   it("marks every server notice as read", async () => {
     render(<NotificationsPage />);
-    expect((await screen.findAllByText("1 sin leer")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("2 sin leer")).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Marcar todas como leídas" }));
     await waitFor(() => expect(mockedApi.markAllNotificationsRead).toHaveBeenCalledTimes(1));

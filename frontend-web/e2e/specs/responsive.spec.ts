@@ -67,6 +67,32 @@ test.describe("Navegación responsive", () => {
 });
 
 /**
+ * 004 · FR-052/SC-010. Las pantallas finance no deben desbordar en los anchos
+ * objetivo ni perder su encabezado.
+ */
+test.describe("Movimientos responsive", () => {
+  const financeRoutes = [
+    { path: "/movements", heading: "Movimientos" },
+    { path: "/movements/new", heading: "Nuevo movimiento" },
+    { path: "/movements/categories", heading: "Categorías" },
+    { path: "/notifications", heading: "Notificaciones" },
+  ];
+
+  for (const width of [320, 375, 768, 1024, 1440]) {
+    for (const route of financeRoutes) {
+      test(`${route.heading} a ${width}px no desborda`, async ({ openAs }) => {
+        const page = await openAs("admin", {
+          path: route.path,
+          context: { viewport: { width, height: 900 } },
+        });
+        await expect(page.getByRole("heading", { level: 1, name: route.heading })).toBeVisible();
+        await expectNoHorizontalScroll(page);
+      });
+    }
+  }
+});
+
+/**
  * 003 · Enmienda 2026-12-01 (FR-028/FR-054).
  * La fila de integrante mantiene identidad y acciones en la misma línea en web, como en móvil.
  */

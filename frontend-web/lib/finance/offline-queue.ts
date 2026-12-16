@@ -30,7 +30,12 @@ export interface QueueEntry {
   status: QueueStatus;
   next_attempt_at: number;
   last_error?: string | null;
-  orphan_reason?: string | null;
+  orphan_reason?:
+    | "period_closed"
+    | "category_unavailable"
+    | "duplicate"
+    | "needs_review"
+    | null;
 }
 
 interface QueueState {
@@ -155,6 +160,30 @@ export function updateEntry(
   return updated;
 }
 
+/** Re-queues an orphaned duplicate once the user confirms saving it anyway. */
+export function allowDuplicate(
+  userId: string,
+  clientId: string,
+  storage: Storage | null = defaultStorage(),
+  now: number = Date.now(),
+): QueueEntry | null {
+  const entry = listEntries(userId, storage).find((item) => item.client_id === clientId);
+  if (!entry) return null;
+  return updateEntry(
+    userId,
+    clientId,
+    {
+      status: "pending",
+      attempts: 0,
+      next_attempt_at: now,
+      last_error: null,
+      orphan_reason: null,
+      payload: { ...entry.payload, allow_duplicate: true },
+    },
+    storage,
+  );
+}
+
 export function pendingCount(
   userId: string,
   storage: Storage | null = defaultStorage(),
@@ -178,21 +207,29 @@ function isNetworkError(error: unknown): boolean {
   );
 }
 
+function errorKey(error: unknown): string | null {
+  return (error as { messageKey?: string | null } | null)?.messageKey ?? null;
+}
+
 function isOrphanError(error: unknown): boolean {
-  const key = (error as { messageKey?: string | null } | null)?.messageKey ?? null;
+  const key = errorKey(error);
+  const status = (error as { status?: number } | null)?.status;
   return (
     key === "errors.details.categoryNotAvailable" ||
     key === "errors.details.categoryArchived" ||
     key === "errors.details.productNotAvailable" ||
-    key === "errors.details.periodClosed"
+    key === "errors.details.periodClosed" ||
+    status === 422
   );
 }
 
 function isDuplicateError(error: unknown): boolean {
-  return (
-    (error as { messageKey?: string | null } | null)?.messageKey ===
-    "errors.details.duplicateMovement"
-  );
+  return errorKey(error) === "errors.details.duplicateMovement";
+}
+
+function isAuthError(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 401 || status === 403;
 }
 
 /** The API only accepts the MovementInput fields, not the display-only names. */
@@ -210,11 +247,21 @@ function toMovementInput(payload: QueuePayload): Omit<MovementInput, "client_id"
   };
 }
 
-function orphanReason(error: unknown): "period_closed" | "category_unavailable" {
-  return (error as { messageKey?: string | null } | null)?.messageKey ===
-    "errors.details.periodClosed"
-    ? "period_closed"
-    : "category_unavailable";
+function orphanReason(
+  error: unknown,
+): "period_closed" | "category_unavailable" | "needs_review" {
+  const key = errorKey(error);
+  if (key === "errors.details.periodClosed") return "period_closed";
+  if (
+    key === "errors.details.categoryNotAvailable" ||
+    key === "errors.details.categoryArchived" ||
+    key === "errors.details.productNotAvailable"
+  ) {
+    return "category_unavailable";
+  }
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 422) return "needs_review";
+  return "category_unavailable";
 }
 
 /**
@@ -250,9 +297,31 @@ export async function syncQueue(
       removeEntry(userId, entry.client_id, storage);
       result.synced.push(entry.client_id);
     } catch (error) {
+      if (isAuthError(error)) {
+        updateEntry(
+          userId,
+          entry.client_id,
+          {
+            status: "pending",
+            last_error: errorKey(error) ?? "unauthorized",
+          },
+          storage,
+        );
+        result.pending.push(entry.client_id);
+        break;
+      }
       if (isDuplicateError(error)) {
-        removeEntry(userId, entry.client_id, storage);
-        result.synced.push(entry.client_id);
+        updateEntry(
+          userId,
+          entry.client_id,
+          {
+            status: "orphan",
+            last_error: "errors.details.duplicateMovement",
+            orphan_reason: "duplicate",
+          },
+          storage,
+        );
+        result.orphaned.push(entry.client_id);
         continue;
       }
       if (isOrphanError(error)) {
@@ -261,7 +330,7 @@ export async function syncQueue(
           entry.client_id,
           {
             status: "orphan",
-            last_error: (error as { messageKey?: string | null }).messageKey ?? null,
+            last_error: errorKey(error),
             orphan_reason: orphanReason(error),
           },
           storage,
@@ -277,9 +346,7 @@ export async function syncQueue(
           status: "pending",
           attempts,
           next_attempt_at: now + backoffFor(attempts),
-          last_error: isNetworkError(error)
-            ? "offline"
-            : ((error as { messageKey?: string | null }).messageKey ?? "unknown"),
+          last_error: isNetworkError(error) ? "offline" : (errorKey(error) ?? "unknown"),
         },
         storage,
       );

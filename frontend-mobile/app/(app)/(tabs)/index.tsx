@@ -12,6 +12,7 @@ import { errorDescriptorText, toErrorDescriptor, type ErrorDescriptor } from "..
 import { clearSession } from "../../../lib/session";
 import type { FamilyDetail, MovementSummaryResponse } from "../../../lib/types";
 import { useAuthGuard } from "../../../hooks/useAuthGuard";
+import { useNotificationUnread } from "../../../hooks/useNotificationUnread";
 import { shape, spacing } from "../../../lib/generated/tokens";
 import { typeStyle } from "../../../lib/ui-styles";
 
@@ -32,6 +33,7 @@ export default function HomeScreen() {
   const [summary, setSummary] = useState<MovementSummaryResponse | null>(null);
   const [summaryError, setSummaryError] = useState<ErrorDescriptor | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  const notificationUnread = useNotificationUnread();
 
   const handleError = useCallback(
     async (err: unknown) => {
@@ -252,11 +254,19 @@ export default function HomeScreen() {
         variant="text"
         onPress={() => router.push("/settings")}
       />
-      <Button
-        title={t("nav.notifications")}
-        variant="text"
-        onPress={() => router.push("/notifications")}
-      />
+      <View style={styles.notificationsRow}>
+        <Button
+          title={t("nav.notifications")}
+          variant="text"
+          onPress={() => router.push("/notifications")}
+        />
+        {notificationUnread > 0 ? (
+          <Badge
+            label={t("finance.notifications.unread", { count: notificationUnread })}
+            tone="primary"
+          />
+        ) : null}
+      </View>
     </Page>
   );
 }
@@ -296,5 +306,11 @@ const styles = StyleSheet.create({
   },
   stepLabel: {
     flex: 1,
+  },
+  notificationsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing[2],
   },
 });

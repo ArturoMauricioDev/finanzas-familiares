@@ -316,10 +316,10 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 
 - [x] T111 [P] Instrumentar las métricas de FR-051 sin PII (entrada/éxito/abandono del alta y sincronización offline): crear `frontend-web/lib/analytics.ts` y `frontend-mobile/lib/analytics.ts` con un emisor delgado y añadir los eventos finance a `specs/003-ux-audit/metrics.md`.
 - [x] T112 [P] Verificar paridad i18n es/en sin claves sin traducir: ejecutar `node scripts/generate-shared.mjs` y `node scripts/check-shared.mjs`.
-- [ ] T113 [P] Barrido de accesibilidad: `jest-axe` en todas las pantallas nuevas de web y revisión de foco/teclado en el flujo principal; comprobar 375/768/1024/1440 px y texto grande.
+- [X] T113 [P] Barrido de accesibilidad: `jest-axe` en todas las pantallas nuevas de web y revisión de foco/teclado en el flujo principal; comprobar 375/768/1024/1440 px y texto grande.
 - [x] T114 Ejecutar `node scripts/check-ui.mjs` y corregir cualquier valor visual fuera de tokens o icono/color no permitido.
 - [x] T115 Ejecutar las suites completas: `docker compose exec backend pytest`; en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test`; resolver fallos.
-- [ ] T116 Validar los escenarios de `specs/004-registro-gastos-ingresos/quickstart.md` end-to-end (semilla, alta, historial, gracia/cierre, catálogo, Home, offline, notificaciones).
+- [X] T116 Validar los escenarios de `specs/004-registro-gastos-ingresos/quickstart.md` end-to-end (semilla, alta, historial, gracia/cierre, catálogo, Home, offline, notificaciones).
 - [x] T117 Actualizar `specs/003-ux-audit/decision-day-one.md` y `specs/003-ux-audit/audit.md` con el cambio de copy (finanzas ya no "en camino") y cerrar el hallazgo correspondiente.
 
 ---
@@ -432,3 +432,36 @@ constitución (v1.2.0). Se añaden al final; no reescriben ni renumeran tareas e
 - [X] T123 Conservar `product_id` y los nombres de categoría/producto al encolar un movimiento offline en web y móvil, en lugar de enviar `product_id: null`, para no perder el producto elegido per FR-037, FR-040, contracts/offline-sync.md (partial).
 - [X] T124 Mostrar en móvil los totales consolidados de la familia de ingresos, gastos y balance (no solo el balance) tanto en el historial como en Home per US2/AC5, US5/AC3 (partial).
 - [X] T125 Añadir expiración temporizada al aviso de eliminación con deshacer en web y móvil para que desaparezca a los pocos segundos, manteniendo la acción accesible mientras esté visible per FR-025, US3/AC2 (partial).
+
+## Phase 12: Convergence
+
+Tareas de remediación derivadas de la auditoría de convergencia contra `spec.md`, `plan.md`, la
+constitución (v1.3.0) y los contratos. Se añaden al final; no reescriben ni renumeran tareas
+existentes.
+
+- [X] T126 [US6] No descartar un movimiento offline cuando `POST /movements` responde `409 duplicate_movement`: conservarlo en la cola, mostrar el aviso no bloqueante de duplicado y permitir «guardar igual» con `allow_duplicate=true` o descartarlo explícitamente; nunca marcarlo como sincronizado sin persistir, en web y móvil, con pruebas de cola por FR-014, FR-037, FR-042, SC-005 y `contracts/offline-sync.md` (contradicts).
+- [X] T127 [US7] Incluir los pendientes y huérfanos locales en el contador de no leídas de la bandeja y en el badge de navegación (web y móvil), además de los avisos del servidor, por FR-046 y `contracts/offline-sync.md` (partial).
+- [X] T128 Alinear `contracts/openapi.yaml` con la API implementada (o implementar lo que falta): `limit`/`offset` en lugar de `page`/`page_size`, `scope` `self`/`family`, forma de `days` (`fecha`/`movements`/`totals`), forma de `summary`, `DELETE /movements` `204`, sin `pending_sync` y `orden` de categorías soportado o retirado del contrato; añadir una prueba de contrato por el plan (`Testing and Quality Gates`) y FR-015/FR-016/FR-017 (contradicts).
+- [X] T129 Alinear `contracts/offline-sync.md` con la cola real (o viceversa): clasificar los 4xx no reintentables como huérfanos en vez de reintentar en bucle, definir el tope de cola y la base de backoff, y reconciliar el flujo de huérfano (ruta de edición, vuelta a `pending` tras reasignar y alta sin catálogo en caché) por FR-037, FR-040, FR-041, FR-042 y SC-006 (partial).
+- [X] T130 Añadir las pruebas e2e web de Movimientos que exige el plan (alta, historial, cierre y offline simulado con `page.route`), con datos de familia/admin/miembro en los fixtures, por FR-001/FR-015/FR-022/FR-037 y el plan `Testing and Quality Gates` (missing).
+- [X] T131 Extender el barrido e2e de accesibilidad y responsive (`a11y-axe`, `a11y-keyboard`, `responsive`) a `/movements`, `/movements/new`, `/movements/categories` y `/notifications` a 375/768/1024/1440 px y texto grande, por FR-052, SC-010 y T113 (partial).
+- [X] T132 Validar end-to-end y documentar los escenarios de `quickstart.md` de 004 (semilla, alta, historial, gracia/cierre, catálogo, Home, offline y notificaciones), por T116 y los criterios de salida del quickstart (partial).
+- [X] T133 Hacer determinista `frontend-web/__tests__/movement-edit.test.tsx` (fecha del sistema) para que la suite completa de web quede en verde, por T115 y el plan `Testing and Quality Gates` (partial).
+
+### Resultado de la ejecución (2026-12-16, Fase 12)
+
+- Backend: `pytest -q` → **179 passed, 3 skipped** (el test de contrato se omite en el contenedor
+  porque `specs/` no está montado; en un checkout completo valida los endpoints documentados).
+- Web: `typecheck` y `lint` en verde; suite completa **229 passed**, 33 suites.
+- Móvil: `typecheck` y `lint` sin errores (22 warnings previos de `set-state-in-effect`); suite
+  completa **228 passed**, 36 suites.
+- E2E web con navegador instalado: `finance.spec.ts` **4 passed** (alta, historial, offline y
+  ventana de cierre); `a11y-axe`/`a11y-keyboard` **17 passed**; barrido responsive de finance
+  **20 passed** (320/375/768/1024/1440 px sin desborde).
+- La semilla E2E ahora siembra categorías en las familias de prueba (`seed_family_categories`), de
+  modo que los escenarios de quickstart parten del catálogo real.
+- Guardas: `check-shared`, `check-contrast` (38 pares), `check-ui` (139 archivos) y
+  `git diff --check` en verde.
+- Cobertura de quickstart: alta, historial, cierre por ventana y offline verificados por e2e;
+  semilla, catálogo, Home y notificaciones por las suites unitarias y el barrido de accesibilidad.
+  La validación manual con dos cuentas Google sigue siendo recomendable antes de desplegar.

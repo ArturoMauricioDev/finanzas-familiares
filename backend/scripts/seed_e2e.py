@@ -43,6 +43,7 @@ from app.models.membership import (  # noqa: E402
     StatusEnum,
 )
 from app.models.user import User  # noqa: E402
+from app.services.category_seed import seed_family_categories  # noqa: E402
 
 ACTOR_COUNT = 36
 DEFAULT_OUTPUT = Path("/app/.e2e/seed.json")
@@ -147,6 +148,7 @@ def _create_family(db, *, owner: User, name: str, currency: str) -> Family:
     )
     db.add(family)
     db.flush()
+    seed_family_categories(db, family.id)
     return family
 
 

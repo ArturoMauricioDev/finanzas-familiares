@@ -54,12 +54,12 @@ const movement = {
   monto: "250.00",
   category: { id: "cat-food", nombre: "Alimentación", icono: "utensils" },
   product: null,
-  fecha: "2026-11-20",
+  fecha: `${currentPeriod()}-20`,
   nota: "Compra semanal",
   author: { user_id: "user-1", nombre_visualizacion: "Ana" },
   client_id: null,
-  created_at: "2026-11-20T10:00:00Z",
-  updated_at: "2026-11-20T10:00:00Z",
+  created_at: `${currentPeriod()}-20T10:00:00Z`,
+  updated_at: `${currentPeriod()}-20T10:00:00Z`,
   deleted_at: null,
 };
 
@@ -96,9 +96,29 @@ function monthStatus(period: string, editable: boolean) {
     period,
     editable,
     closed: !editable,
-    grace_ends_on: "2026-11-08",
+    grace_ends_on: `${period}-08`,
     can_close: editable,
   };
+}
+
+function periodFor(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function currentPeriod(): string {
+  return periodFor(new Date());
+}
+
+function previousPeriod(): string {
+  const now = new Date();
+  return periodFor(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+}
+
+function periodLabel(period: string): string {
+  const [year, month] = period.split("-").map(Number);
+  return new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" }).format(
+    new Date(year, month - 1, 1),
+  );
 }
 
 describe("web movement edit", () => {
@@ -109,7 +129,7 @@ describe("web movement edit", () => {
     mockedApi.listCategories.mockResolvedValue(categories);
     mockedApi.listProducts.mockResolvedValue({ items: [] });
     mockedApi.listMonths.mockResolvedValue({
-      items: [monthStatus("2026-11", true), monthStatus("2026-10", false)],
+      items: [monthStatus(currentPeriod(), true), monthStatus(previousPeriod(), false)],
     });
   });
 
@@ -157,22 +177,25 @@ describe("web month close banner", () => {
   });
 
   it("closes the grace month after a confirmation that names it", async () => {
+    const previous = previousPeriod();
     mockedApi.listMonths.mockResolvedValue({
-      items: [monthStatus("2026-11", true), monthStatus("2026-10", true)],
+      items: [monthStatus(currentPeriod(), true), monthStatus(previous, true)],
     });
-    mockedApi.closeMonth.mockResolvedValue(monthStatus("2026-10", false));
+    mockedApi.closeMonth.mockResolvedValue(monthStatus(previous, false));
 
     const onClosed = jest.fn();
     render(<MonthCloseBanner isAdmin onClosed={onClosed} />);
 
     fireEvent.click(await screen.findByTestId("month-close-open"));
 
-    expect(screen.getByText(/Cerrar octubre de 2026/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(`Cerrar ${periodLabel(previous)}`, "i")),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar mes" }));
 
-    await waitFor(() => expect(mockedApi.closeMonth).toHaveBeenCalledWith("2026-10"));
-    await waitFor(() => expect(onClosed).toHaveBeenCalledWith("2026-10"));
+    await waitFor(() => expect(mockedApi.closeMonth).toHaveBeenCalledWith(previous));
+    await waitFor(() => expect(onClosed).toHaveBeenCalledWith(previous));
   });
 
   it("stays hidden for members", () => {

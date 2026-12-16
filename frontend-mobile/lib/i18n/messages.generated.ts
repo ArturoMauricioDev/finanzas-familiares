@@ -589,6 +589,11 @@ export const messages = {
       "orphanTitle": "Falta una categoría",
       "orphanBody": "La categoría de un movimiento pendiente ya no está disponible. Elige otra para completarlo.",
       "periodClosed": "El mes de este movimiento ya está cerrado. Ajusta la fecha o la categoría.",
+      "duplicateTitle": "Posible movimiento duplicado",
+      "duplicateBody": "Ya existe un movimiento con el mismo día, monto y categoría. Elige guardarlo igual o descartarlo.",
+      "saveAnyway": "Guardar igual",
+      "reviewTitle": "Movimiento pendiente de revisión",
+      "reviewBody": "Revisa los datos del movimiento antes de sincronizarlo.",
       "discard": "Descartar"
     },
     "home": {
@@ -1192,6 +1197,11 @@ export const messages = {
       "orphanTitle": "A category is missing",
       "orphanBody": "The category of a pending movement is no longer available. Choose another to complete it.",
       "periodClosed": "This movement month is closed. Adjust the date or the category.",
+      "duplicateTitle": "Possible duplicate movement",
+      "duplicateBody": "A movement with the same day, amount and category already exists. Save it anyway or discard it.",
+      "saveAnyway": "Save anyway",
+      "reviewTitle": "Movement pending review",
+      "reviewBody": "Review the movement details before syncing it.",
       "discard": "Discard"
     },
     "home": {

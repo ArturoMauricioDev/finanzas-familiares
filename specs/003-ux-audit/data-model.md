@@ -31,6 +31,7 @@ para trazabilidad de las reglas.
 | Permiso (`role`) | `admin` \| `member`. `padre`/`madre` → `admin` automático y permanente mientras estén activos; el resto entra como `member` y puede promoverse a `admin` mientras haya una plaza libre (máx. 2 admins). Solo un admin con rol `padre`/`madre` puede revocar a un admin promovido no padre/madre. |
 | Vínculo familiar (`parentesco`) | Obligatorio solo si el rol es `otro`; en el resto debe ser nulo |
 | Estado | `activo` \| `inactivo` |
+| `puesta_en_marcha_vista` | Booleano, no nulo, `false` por defecto. Marca, por persona y familia, que la tarjeta **Puesta en marcha** ya se mostró con los tres pasos completos (FR-067/FR-069) |
 | Inmutabilidad | El rol familiar (`rol_familiar`) es fijo tras unirse; solo cambia el permiso `role` al promover o revocar administración. |
 
 **Invariantes**:
@@ -69,6 +70,10 @@ nuevo porque el acceso sigue siendo por `codigo` o `token`.
   nullable). `downgrade()` elimina la columna; no requiere relleno de datos. Numeración posterior a
   las migraciones ya aplicadas (`007_user_status`, `008_finance_catalog_movements`,
   `009_family_role_more_values`).
+- **Nueva** revisión Alembic (`011_membership_setup_seen`): añade `memberships.puesta_en_marcha_vista`
+  (booleano, `server_default = false`, no nulo). `downgrade()` elimina la columna; no requiere relleno
+  de datos (las membresías existentes pasan a `false`, por lo que la tarjeta puede mostrarse una vez
+  más a quienes ya la vieron). Depende de `010_invitation_revoked_at`.
 
 No se rellena ningún dato: los códigos existentes quedan con `rol_familiar = null` (ver R4 en
 `research.md`).
@@ -104,6 +109,19 @@ rol_familiar = otro  ⇔  parentesco no vacío (≤ 80)
 rol_familiar ≠ otro  ⇔  parentesco nulo
 ```
 
+### Marca de la tarjeta "Puesta en marcha" (enmienda 2026-12-16)
+
+```text
+puesta_en_marcha_vista = false   (por defecto en la membresía, y tras rearme)
+  └─ true  ← POST /families/me/puesta-en-marcha/seen al mostrar la tarjeta con los tres pasos completos
+
+Rearme: familia con ≤ 1 integrante activo  →  false para los integrantes activos restantes
+```
+
+La marca es de la membresía (persona + familia): al cambiar de familia la membresía es nueva y la
+marca vuelve a `false` (FR-069). El paso "invitar" se considera incompleto mientras haya 1 integrante
+activo; perfil y familia quedan resueltos antes de Home.
+
 ## Reglas de validación (derivadas de la spec)
 
 | Regla | Origen | Respuesta esperada |
@@ -126,6 +144,9 @@ rol_familiar ≠ otro  ⇔  parentesco nulo
 | Invitación revocada en el listado o al unirse | FR-052 / R4 | No aparece en el listado; unirse responde 400 "no válida" |
 | Unión simultánea con el mismo código | Edge case | La primera gana; la segunda recibe 400/409 sin dejar estado parcial |
 | Rol elegido por quien se une | FR-009/FR-012 | No se acepta: se ignora el campo y manda la invitación |
+| Marcar la tarjeta "Puesta en marcha" como vista | FR-067 | `204` idempotente; solo la propia membresía; sin efecto si ya era `true` |
+| Valor por defecto de `puesta_en_marcha_vista` | FR-067/FR-069 | `false` en toda membresía nueva (familia nueva incluida) |
+| Rearme de la marca | FR-068 | Al quedar la familia con 1 integrante activo, el servicio reinicia la marca de los integrantes activos restantes |
 
 ## Entrada (sin cambios de datos)
 

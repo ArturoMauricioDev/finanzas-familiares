@@ -1009,3 +1009,97 @@ Task: "T114 claves nuevas en shared/i18n/{es,en}.json y shared/errors/error-keys
   Gate), `research.md` (R20), `contracts/api-invitations.md` (dar de baja y copy), `quickstart.md`
   (Escenarios 8 y 12), `ux-checklist.md` (§14), `audit.md`, `checklists/requirements.md` y
   `README.md` alineados.
+
+---
+
+## Phase 31: Tarjeta "Puesta en marcha" y alineación de Invitaciones (Enmienda 2026-12-16, segunda)
+
+**Goal**: la tarjeta **Puesta en marcha** de Home muestra mientras falte un paso y, con los tres
+completos, se muestra una sola vez y se auto-oculta a los 30 s (sin volver a molestar salvo que un
+paso vuelva a quedar incompleto); en la tarjeta **Invitaciones**, título, insignia de estado y X
+quedan centrados en una sola línea. Per FR-066...FR-070, SC-026/SC-027 y
+`contracts/api-setup-card.md`.
+
+**Independent Test**: `quickstart.md` Escenarios 13 y 14 (mostrar/auto-ocultar/rearme de la tarjeta y
+alineación del encabezado de `InviteCode` en web y móvil).
+
+- [ ] T149 [US4] Añadir `puesta_en_marcha_vista` (**booleano, no nulo, `server_default = false`**) a
+      `Membership` en `backend/app/models/membership.py` y crear la migración
+      `backend/alembic/versions/011_membership_setup_seen.py` (upgrade añade la columna con
+      `server_default false`; downgrade la elimina; sin relleno de datos), dependiente de
+      `010_invitation_revoked_at`.
+- [ ] T150 [US4] Exponer `puesta_en_marcha_vista` en la membresía de quien consulta dentro de
+      `GET /families/me` (`backend/app/schemas/family.py` y `backend/app/services/family_service.py`),
+      sin alterar el resto de la respuesta.
+- [ ] T151 [US4] Implementar `mark_setup_card_seen` en `backend/app/services/family_service.py` y
+      exponer `POST /families/me/puesta-en-marcha/seen` en `backend/app/api/v1/families.py`:
+      `204` idempotente, marca **solo** la propia membresía, `401` sin sesión, `403` sin membresía
+      activa y `404` familia inactiva/inexistente; best-effort (sin evento de realtime necesario).
+- [ ] T152 [US4] Rearme: cuando una baja (`DELETE /families/me/members/{id}`), salida
+      (`POST /families/me/leave`) o eliminación de cuenta deja la familia con **1 integrante activo**,
+      reiniciar `puesta_en_marcha_vista` de los integrantes activos restantes en
+      `backend/app/services/family_service.py` (FR-068).
+- [ ] T153 [P] [US4] Pruebas backend en `backend/tests/test_families.py`: valor por defecto `false` en
+      membresía nueva; `seen` idempotente con `204`; `403` sin membresía; rearme al caer a 1 integrante
+      activo y no rearme al pasar de 3 a 2.
+- [ ] T154 [P] [US4] Añadir `markSetupCardSeen()` a `frontend-web/lib/api.ts` y
+      `frontend-mobile/lib/api.ts` (POST a §2 del contrato), y `puesta_en_marcha_vista: boolean` al tipo
+      de la membresía en `frontend-web/lib/types.ts` y `frontend-mobile/lib/types.ts`.
+- [ ] T155 [US4] Web: en `frontend-web/app/(app)/page.tsx` mostrar la tarjeta mientras algún paso esté
+      incompleto; con los tres completos y `!puesta_en_marcha_vista`, mostrarla una vez, arrancar un
+      contador de 30 s, ocultarla con animación de salida y llamar a `markSetupCardSeen()`; no mostrarla
+      si `puesta_en_marcha_vista` es `true`; cancelar el contador al desmontar; respetar
+      `prefers-reduced-motion` (salida inmediata sin animación) (FR-066...FR-069).
+- [ ] T156 [P] [US4] Web: pruebas en `frontend-web/__tests__/flows.test.tsx` con temporizadores falsos:
+      la tarjeta se ve con un paso pendiente; con los tres completos se auto-oculta a los 30 s, llama a
+      `markSetupCardSeen()` una sola vez y no reaparece cuando la marca es `true`; `jest-axe` sin
+      violaciones.
+- [ ] T157 [US4] Móvil: replicar T155 en `frontend-mobile/app/(app)/(tabs)/index.tsx` con `Animated`/
+      `LayoutAnimation` condicionado por `AccessibilityInfo.isReduceMotionEnabled()`, temporizador de
+      30 s cancelable y llamada a `markSetupCardSeen()`; respetar el estado `puesta_en_marcha_vista`.
+- [ ] T158 [P] [US4] Móvil: pruebas en `frontend-mobile/__tests__/flows.test.tsx` con el auto-ocultado a
+      los 30 s, la llamada única a `markSetupCardSeen()` y la no reaparición con la marca en `true`.
+- [ ] T159 [P] [US3] Web: en `frontend-web/components/family/InviteCode.tsx`, asegurar que el
+      encabezado centra verticalmente el título **Código de invitación**, la insignia y la X en una
+      sola línea, y que el título se trunca (`min-w-0 truncate`) antes de mover la insignia o la X
+      (FR-070).
+- [ ] T160 [P] [US3] Móvil: en `frontend-mobile/components/family/InviteCode.tsx`, neutralizar el
+      `alignSelf: "flex-start"` del `Badge` **solo** en la cabecera (envoltorio con alineación centrada,
+      sin tocar el `Badge` global), con `numberOfLines={1}` y truncado del título, para que título,
+      insignia y X queden centrados verticalmente en una sola línea (FR-070, SC-027).
+- [ ] T161 [P] [US3] Pruebas de encabezado en `frontend-web/__tests__/invite-code.test.tsx` y
+      `frontend-mobile/__tests__/invite-code.test.tsx`: el bloque renderiza título, insignia y X en la
+      misma fila, sin desalineación, con `jest-axe`; verificar que no hay regresión en otros usos del
+      `Badge`.
+- [ ] T162 [P] Enmendar la documentación de la enmienda: `specs/003-ux-audit/{spec,plan,research,
+      data-model,quickstart,ux-checklist,tasks,audit}.md`, `contracts/api-setup-card.md`,
+      `checklists/requirements.md` y `README.md` con FR-066...FR-070, SC-026/SC-027, R21/R22 y los
+      escenarios de verificación (ya redactados; confirmar consistencia y enlazar desde `README.md`).
+- [ ] T163 Ejecutar y registrar: `docker compose exec backend pytest -q`; `pnpm run typecheck && pnpm
+      run lint && pnpm test` en `frontend-web` y `frontend-mobile`; `node scripts/check-shared.mjs`,
+      `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs` y `git diff --check`.
+
+## Dependencies & Execution Order (Fase 31)
+
+- **Backend**: T149 → T150/T151; T152 requiere T149; T153 requiere T149–T152.
+- **Contrato de cliente**: T154 requiere T151/T150 (endpoint y campo).
+- **Home**: T155 (web) y T157 (móvil) requieren T154; T156/T158 requieren su implementación.
+- **Invitaciones**: T159/T160 son independientes entre sí y del backend (solo UI); T161 requiere ambas.
+- **Cierre**: T162 en paralelo; T163 requiere todo lo anterior.
+
+### Parallel Example: Fase 31
+
+```bash
+Task: "T154 markSetupCardSeen() y tipo de membresía en frontend-web/lib/api.ts y frontend-mobile/lib/api.ts"
+Task: "T159 alineación del encabezado en frontend-web/components/family/InviteCode.tsx"
+Task: "T160 alineación del encabezado en frontend-mobile/components/family/InviteCode.tsx"
+```
+
+## Implementation Strategy (Fase 31)
+
+1. **Backend primero** (T149–T153): columna + migración, endpoint y rearme; validar con `pytest`.
+2. **Cliente** (T154) y **Home** (T155–T158): el auto-ocultado se puede validar en web y móvil en
+   paralelo.
+3. **Invitaciones** (T159–T161) en paralelo, sin dependencia del backend.
+4. **Cierre** (T162–T163): documentación y verificación completa.
+

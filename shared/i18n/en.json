@@ -586,6 +586,11 @@
       "orphanTitle": "A category is missing",
       "orphanBody": "The category of a pending movement is no longer available. Choose another to complete it.",
       "periodClosed": "This movement month is closed. Adjust the date or the category.",
+      "duplicateTitle": "Possible duplicate movement",
+      "duplicateBody": "A movement with the same day, amount and category already exists. Save it anyway or discard it.",
+      "saveAnyway": "Save anyway",
+      "reviewTitle": "Movement pending review",
+      "reviewBody": "Review the movement details before syncing it.",
       "discard": "Discard"
     },
     "home": {

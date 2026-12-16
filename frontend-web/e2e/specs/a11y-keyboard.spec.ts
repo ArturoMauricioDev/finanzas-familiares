@@ -18,7 +18,7 @@ test.describe("Accesibilidad (teclado)", () => {
 
   test("Escape cierra el diálogo y devuelve el foco al disparador", async ({ openAs }) => {
     const page = await openAs("admin", { path: "/settings" });
-    const trigger = page.getByRole("button", { name: "Cerrar sesión" });
+    const trigger = page.getByRole("button", { name: "Eliminar cuenta" });
 
     await trigger.click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -29,7 +29,7 @@ test.describe("Accesibilidad (teclado)", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
     expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
-      "Cerrar sesión",
+      "Eliminar cuenta",
     );
   });
 
@@ -45,6 +45,16 @@ test.describe("Accesibilidad (teclado)", () => {
 
     await page.getByRole("button", { name: "Continuar" }).click();
     await expect(page.getByRole("heading", { name: "Tu rol en la familia" })).toBeFocused();
+  });
+
+  test("las flechas cambian la pestaña Gastos/Ingresos del alta", async ({ openAs }) => {
+    const page = await openAs("admin", { path: "/movements/new" });
+    await page.getByRole("tab", { name: "Gastos" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("tab", { name: "Ingresos" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   test("las flechas cambian el tema dentro del grupo de radios", async ({ openAs }) => {

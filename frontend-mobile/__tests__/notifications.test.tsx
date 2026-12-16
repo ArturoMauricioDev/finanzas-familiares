@@ -33,6 +33,7 @@ jest.mock("../hooks/useOfflineSync", () => ({
 }));
 
 jest.mock("../lib/finance/offline-queue", () => ({
+  allowDuplicate: jest.fn(async () => null),
   removeEntry: jest.fn(async () => {}),
 }));
 
@@ -50,7 +51,10 @@ jest.mock("../lib/api", () => {
 });
 
 const mockedApi = api as jest.Mocked<typeof api>;
-const { removeEntry } = jest.requireMock("../lib/finance/offline-queue") as {
+const { allowDuplicate, removeEntry } = jest.requireMock(
+  "../lib/finance/offline-queue",
+) as {
+  allowDuplicate: jest.Mock;
   removeEntry: jest.Mock;
 };
 
@@ -100,11 +104,24 @@ describe("mobile notifications inbox (US7)", () => {
     await renderWithProviders(<NotificationsScreen />);
 
     await waitFor(() => expect(screen.getByText(/Cierre de mes pendiente/)).toBeTruthy());
-    expect(screen.getByText("1 sin leer")).toBeTruthy();
+    expect(screen.getByText("2 sin leer")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Marcar todas como leídas" }));
 
     await waitFor(() => expect(mockedApi.markAllNotificationsRead).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers saving a duplicate offline movement anyway", async () => {
+    mockEntries = [{ ...orphanEntry, client_id: "client-duplicate", orphan_reason: "duplicate" }];
+
+    await renderWithProviders(<NotificationsScreen />);
+
+    await waitFor(() => expect(screen.getByText("Posible movimiento duplicado")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar igual" }));
+
+    await waitFor(() =>
+      expect(allowDuplicate).toHaveBeenCalledWith("user-1", "client-duplicate"),
+    );
   });
 
   it("surfaces the orphan and sends it back to the entry form", async () => {

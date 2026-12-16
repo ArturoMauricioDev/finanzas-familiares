@@ -57,6 +57,31 @@ test.describe("Accesibilidad (axe)", () => {
     await audit(page);
   });
 
+  test("Movimientos", async ({ openAs }) => {
+    const page = await openAs("admin", { path: "/movements" });
+    await expect(page.getByRole("heading", { level: 1, name: "Movimientos" })).toBeVisible();
+    await audit(page);
+  });
+
+  test("Nuevo movimiento", async ({ openAs }) => {
+    const page = await openAs("admin", { path: "/movements/new" });
+    await expect(page.getByRole("heading", { level: 1, name: "Nuevo movimiento" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Alimentación" })).toBeVisible();
+    await audit(page);
+  });
+
+  test("Catálogo de categorías", async ({ openAs }) => {
+    const page = await openAs("admin", { path: "/movements/categories" });
+    await expect(page.getByRole("heading", { level: 1, name: "Categorías" })).toBeVisible();
+    await audit(page);
+  });
+
+  test("Notificaciones", async ({ openAs }) => {
+    const page = await openAs("admin", { path: "/notifications" });
+    await expect(page.getByRole("heading", { level: 1, name: "Notificaciones" })).toBeVisible();
+    await audit(page);
+  });
+
   test("Unirse con un código", async ({ openAs }) => {
     const page = await openAs("familyless", { path: "/invite" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

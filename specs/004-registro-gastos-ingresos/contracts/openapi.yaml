@@ -52,8 +52,7 @@ Crea una categoría. **Solo admin**.
   "tipo": "expense",
   "nombre": "Niñera",
   "icono": "more-horizontal",
-  "color_rol": "tertiary",
-  "orden": 12
+  "color_rol": "tertiary"
 }
 ```
 
@@ -64,11 +63,12 @@ familia y tipo); `422` nombre vacío, icono/color fuera del catálogo o tipo inv
 
 ### PATCH /categories/{category_id}
 
-Renombra o reordena una categoría. **Solo admin**.
+Renombra o cambia el icono/color de una categoría. **Solo admin**. El orden se conserva; esta
+versión no expone reordenamiento manual.
 
 **Request** (campos opcionales)
 ```json
-{ "nombre": "Casa", "icono": "home", "color_rol": "secondary", "orden": 3 }
+{ "nombre": "Casa", "icono": "home", "color_rol": "secondary" }
 ```
 
 **Response 200**: la categoría actualizada. Renombrar no altera movimientos históricos (el nombre se
@@ -138,16 +138,16 @@ Historial del mes, agrupado y filtrable. La visibilidad depende del rol (ver FR-
 | `period` | `YYYY-MM` | Default: mes corriente |
 | `category_id` | uuid | Opcional |
 | `product_id` | uuid | Opcional |
-| `author_user_id` | uuid | **Solo admin**; ignorado/rechazado para miembros |
+| `author_user_id` | uuid | **Solo admin**; un miembro que lo envía recibe `403` |
 | `q` | string | Busca en nota y nombre de producto |
-| `page` | int | Default `1` |
-| `page_size` | int | Default `50`, max `200` |
+| `limit` | int | Default `50`, min `1`, max `200` |
+| `offset` | int | Default `0` |
 
 **Response 200**
 ```json
 {
   "period": "2026-11",
-  "scope": "own",
+  "scope": "self",
   "editable": true,
   "totals": {
     "income": "5000.00",
@@ -161,10 +161,13 @@ Historial del mes, agrupado y filtrable. La visibilidad depende del rol (ver FR-
   },
   "days": [
     {
-      "date": "2026-11-30",
-      "income": "0.00",
-      "expense": "1234.50",
-      "items": [
+      "fecha": "2026-11-30",
+      "totals": {
+        "income": "0.00",
+        "expense": "1234.50",
+        "balance": "-1234.50"
+      },
+      "movements": [
         {
           "id": "uuid",
           "tipo": "expense",
@@ -173,22 +176,22 @@ Historial del mes, agrupado y filtrable. La visibilidad depende del rol (ver FR-
           "product": { "id": "uuid", "nombre": "Leche entera" },
           "fecha": "2026-11-30",
           "nota": "compra semanal",
-          "author": { "user_id": "uuid", "nombre_visualizacion": "Ana" },
-          "pending_sync": false
+          "author": { "user_id": "uuid", "nombre_visualizacion": "Ana" }
         }
       ]
     }
   ],
-  "page": 1,
-  "page_size": 50,
-  "total_items": 1
+  "total_count": 1,
+  "limit": 50,
+  "offset": 0,
+  "has_more": false
 }
 ```
 
-Notas: para un miembro, `scope = "own"`, `totals` es su subtotal y `family_totals` es el consolidado
+Notas: para un miembro, `scope = "self"`, `totals` es su subtotal y `family_totals` es el consolidado
 de la familia. Para un admin, `scope = "family"`, `totals` es el consolidado y `family_totals` va
-igual (o `null`). `pending_sync` lo completa el cliente con su cola local; el servidor lo devuelve
-siempre `false`.
+igual. La marca de pendiente de sincronizar la añade el cliente desde su cola local; no viaja en la
+respuesta.
 
 **Errors**: `401`; `422 period_invalid`; `403 author_filter_forbidden` si un miembro envía
 `author_user_id`.
@@ -203,20 +206,31 @@ Resumen para Home.
 ```json
 {
   "period": "2026-11",
-  "scope": "own",
+  "scope": "self",
   "editable": true,
-  "balance": "3765.50",
-  "income": "5000.00",
-  "expense": "1234.50",
+  "totals": {
+    "income": "5000.00",
+    "expense": "1234.50",
+    "balance": "3765.50"
+  },
+  "family_totals": {
+    "income": "8000.00",
+    "expense": "2100.00",
+    "balance": "5900.00"
+  },
   "by_category": [
-    { "category_id": "uuid", "nombre": "Alimentación", "icono": "utensils", "tipo": "expense", "total": "900.00" }
+    {
+      "category": { "id": "uuid", "nombre": "Alimentación", "icono": "utensils" },
+      "income": "0.00",
+      "expense": "900.00",
+      "total": "-900.00"
+    }
   ],
-  "family_totals": { "income": "8000.00", "expense": "2100.00", "balance": "5900.00" },
   "last_movement": {
     "id": "uuid",
     "tipo": "expense",
     "monto": "120.00",
-    "category": { "id": "uuid", "nombre": "Transporte" },
+    "category": { "id": "uuid", "nombre": "Transporte", "icono": "car" },
     "fecha": "2026-11-30"
   }
 }
@@ -277,10 +291,7 @@ Edita un movimiento dentro de la ventana vigente.
 
 Mueve el movimiento a la papelera (`deleted_at`). No cuenta en totales.
 
-**Response 200**
-```json
-{ "id": "uuid", "deleted_at": "2026-11-30T12:00:00Z", "restorable": true }
-```
+**Response 204**: sin cuerpo.
 
 **Errors**: `403 forbidden_movement`; `404 movement_not_found`; `409 period_closed`.
 

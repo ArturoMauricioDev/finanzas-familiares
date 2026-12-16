@@ -22,7 +22,11 @@ import {
   toErrorDescriptor,
   type ErrorDescriptor,
 } from "../../lib/errors";
-import { removeEntry, type QueueEntry } from "../../lib/finance/offline-queue";
+import {
+  allowDuplicate,
+  removeEntry,
+  type QueueEntry,
+} from "../../lib/finance/offline-queue";
 import { formatDate } from "../../lib/format";
 import { iconSize, spacing } from "../../lib/generated/tokens";
 import type { NotificationListResponse } from "../../lib/types";
@@ -43,6 +47,7 @@ export default function NotificationsScreen() {
     () => entries.filter((entry) => entry.status !== "syncing"),
     [entries],
   );
+  const totalUnread = (data?.unread_count ?? 0) + localEntries.length;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,9 +107,9 @@ export default function NotificationsScreen() {
         action={<Button title={t("common.retry")} variant="text" onPress={() => void load()} />}
       />
 
-      {data && data.unread_count > 0 ? (
+      {data && totalUnread > 0 ? (
         <View style={styles.headerRow}>
-          <Badge label={t("finance.notifications.unread", { count: data.unread_count })} tone="primary" />
+          <Badge label={t("finance.notifications.unread", { count: totalUnread })} tone="primary" />
           <Button
             title={t("finance.notifications.markAll")}
             variant="tonal"
@@ -133,27 +138,55 @@ export default function NotificationsScreen() {
           {localEntries.map((entry) => {
             const orphan = entry.status === "orphan";
             const periodClosed = orphan && entry.orphan_reason === "period_closed";
+            const duplicate = orphan && entry.orphan_reason === "duplicate";
+            const needsReview = orphan && entry.orphan_reason === "needs_review";
+            const title = duplicate
+              ? t("finance.offline.duplicateTitle")
+              : needsReview
+                ? t("finance.offline.reviewTitle")
+                : orphan
+                  ? periodClosed
+                    ? t("finance.offline.periodClosed")
+                    : t("finance.offline.orphanTitle")
+                  : t("finance.notifications.pending");
+            const body = duplicate
+              ? t("finance.offline.duplicateBody")
+              : needsReview
+                ? t("finance.offline.reviewBody")
+                : orphan
+                  ? periodClosed
+                    ? [entry.payload.category_nombre, entry.payload.monto, entry.payload.fecha]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : t("finance.offline.orphanBody")
+                  : `${entry.payload.monto} · ${entry.payload.fecha}`;
             return (
               <View key={entry.client_id} style={[styles.row, { borderColor: colors.outlineVariant }]}>
                 <View style={styles.copy}>
                   <Text style={[typeStyle("bodyMedium"), { color: colors.onSurface }]}>
-                    {orphan
-                      ? periodClosed
-                        ? t("finance.offline.periodClosed")
-                        : t("finance.offline.orphanTitle")
-                      : t("finance.notifications.pending")}
+                    {title}
                   </Text>
                   <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-                    {orphan
-                      ? periodClosed
-                        ? [entry.payload.category_nombre, entry.payload.monto, entry.payload.fecha]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : t("finance.offline.orphanBody")
-                      : `${entry.payload.monto} · ${entry.payload.fecha}`}
+                    {body}
                   </Text>
                 </View>
-                {orphan ? (
+                {duplicate ? (
+                  <View style={styles.actions}>
+                    <Button
+                      title={t("finance.offline.saveAnyway")}
+                      variant="tonal"
+                      onPress={() => {
+                        if (!userId) return;
+                        void allowDuplicate(userId, entry.client_id).then(() => flush());
+                      }}
+                    />
+                    <Button
+                      title={t("finance.offline.discard")}
+                      variant="text"
+                      onPress={() => void discard(entry)}
+                    />
+                  </View>
+                ) : orphan ? (
                   <View style={styles.actions}>
                     <Button
                       title={t("finance.notifications.open")}

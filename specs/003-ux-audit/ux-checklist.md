@@ -257,3 +257,21 @@ pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se ve
 - [x] **Pruebas**: backend rechaza la baja de administradores y acepta la de miembros; flujos web y
       móvil no muestran **Expulsar** para administradores; `invite-code.test.tsx` usa la X; flujo
       móvil simula `invitations.changed` y retira la tarjeta sin esperar 30 s.
+
+## 15. Enmienda 2026-12-16 — tarjeta "Puesta en marcha" y alineación de Invitaciones *(por implementar)*
+
+- [ ] **Mostrar/auto-ocultar**: la tarjeta se ve mientras falte un paso; con los tres completos se
+      muestra una sola vez y se oculta a los 30 s con animación, respetando el movimiento reducido
+      (FR-066, SC-026).
+- [ ] **Persistencia y rearme**: la marca es por persona y familia (`memberships.puesta_en_marcha_vista`),
+      se fija al primer render con los tres completos y se rearma al caer a 1 integrante activo
+      (FR-067...FR-069).
+- [ ] **Estados**: carga de familia, error con reintento, sin conexión (la marca no se persiste y se
+      reintenta) y éxito local; la tarjeta nunca convive con un estado de carga permanente.
+- [ ] **Alineación**: en `InviteCode` (web y móvil) el título, la insignia y la X quedan centrados en
+      una sola línea; el `Badge` global no cambia y el título se trunca antes de romper la línea
+      (FR-070, SC-027).
+- [ ] **Accesibilidad**: contraste por tokens, touch ≥44 en la X, `jest-axe` sin violaciones, zoom 200%
+      y movimiento reducido en la salida (FR-022/FR-024).
+- [ ] **Pruebas**: backend (valor por defecto `false`, `seen` idempotente, rearme) y web/móvil
+      (auto-ocultado a los 30 s, no reaparición y alineación del encabezado).

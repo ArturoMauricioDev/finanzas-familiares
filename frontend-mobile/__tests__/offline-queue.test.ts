@@ -1,4 +1,5 @@
 import {
+  allowDuplicate,
   backoffFor,
   enqueue,
   listEntries,
@@ -73,7 +74,7 @@ describe("mobile offline movement queue", () => {
     expect(await listEntries("user-a", storage)).toHaveLength(0);
   });
 
-  it("treats a duplicate response as already synced and removes the entry", async () => {
+  it("keeps a duplicate response queued for explicit resolution", async () => {
     const storage = memoryStorage();
     const entry = await enqueue("user-a", payload, storage, 1_000);
     const api = {
@@ -84,8 +85,23 @@ describe("mobile offline movement queue", () => {
 
     const result = await syncQueue("user-a", api, storage, 1_000, online);
 
-    expect(result.synced).toEqual([entry.client_id]);
-    expect(await listEntries("user-a", storage)).toHaveLength(0);
+    expect(result.synced).toEqual([]);
+    expect(result.orphaned).toEqual([entry.client_id]);
+    const [queued] = await listEntries("user-a", storage);
+    expect(queued.status).toBe("orphan");
+    expect(queued.orphan_reason).toBe("duplicate");
+  });
+
+  it("re-queues a duplicate as pending when the user chooses to save anyway", async () => {
+    const storage = memoryStorage();
+    const entry = await enqueue("user-a", payload, storage, 1_000);
+    await allowDuplicate("user-a", entry.client_id, storage, 2_000);
+
+    const [queued] = await listEntries("user-a", storage);
+    expect(queued.status).toBe("pending");
+    expect(queued.orphan_reason).toBeNull();
+    expect(queued.payload.allow_duplicate).toBe(true);
+    expect(queued.next_attempt_at).toBe(2_000);
   });
 
   it("backs off after a network failure and retries only when due", async () => {
