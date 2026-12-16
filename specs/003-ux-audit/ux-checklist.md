@@ -148,6 +148,7 @@ pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se ve
       la invitación (Copiar, Compartir, Eliminar código) van **apilados a ancho completo y
       centrados**. Estados: carga en el control, éxito anunciado junto a la tarjeta y error con
       reintento. Una invitación usada/caducada ya no aparece en la lista, así que no ofrece la acción.
+      *(Sustituido el 2026-12-16: móvil vuelve a la X en la cabecera; ver §14.)*
 - [x] **Orden por rol (FR-053)**: Integrantes sale padre → madre → hijo/hija → abuelo/abuela →
       tío/tía → sobrino/sobrina → otro → sin rol; empate alfabético con `Intl.Collator` del locale
       activo.
@@ -241,3 +242,18 @@ pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se ve
 - [x] **Verificación automatizada**: backend `pytest -q` 179 passed / 2 skipped; typecheck y lint en
       verde en web y móvil (solo warnings previos de `set-state-in-effect` en móvil); `check-shared`,
       `check-contrast`, `check-ui` y `git diff --check` en verde.
+
+## 14. Enmienda 2026-12-16 — bajas de administradores y X móvil (FR-050, FR-052, FR-055)
+
+- [x] **Expulsar solo miembros normales**: las filas de administradores no muestran **Expulsar** en
+      web ni en móvil; el backend responde `400` si se intenta. La salida del administrador es
+      **Abandonar familia**, con reasignación automática si queda sin administradores.
+- [x] **Copy de error**: `errors.details.adminCannotRemoveAdmin` en español e inglés, sin jerga de
+      modelo, y regeneración de los mensajes compartidos.
+- [x] **X en móvil**: `InviteCode` muestra la X en la cabecera (touch ≥44, nombre accesible), conserva
+      Copiar y Compartir apilados y elimina el botón inferior **Eliminar código**. Web mantiene la X.
+- [x] **Confirmación**: tanto en web como en móvil la X abre el diálogo que nombra el rol; la acción
+      no borra directamente y cubre carga, éxito, error, sin permiso, offline y usada/caducada.
+- [x] **Pruebas**: backend rechaza la baja de administradores y acepta la de miembros; flujos web y
+      móvil no muestran **Expulsar** para administradores; `invite-code.test.tsx` usa la X; flujo
+      móvil simula `invitations.changed` y retira la tarjeta sin esperar 30 s.

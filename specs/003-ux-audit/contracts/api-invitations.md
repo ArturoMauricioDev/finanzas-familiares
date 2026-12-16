@@ -244,11 +244,24 @@ promociones.
   {"success": true}` (idempotente).
 - **Respuesta `200`**: `{"success": true}`. `role` vuelve a `member`; `rol_familiar` no cambia.
 
+### Dar de baja a un integrante
+
+`DELETE /families/me/members/{user_id}`
+
+- **Quién**: cualquier administrador activo. El objetivo debe ser miembro activo de la misma familia.
+- **Regla**: solo se pueden dar de baja integrantes con permiso `member`. Si el objetivo es
+  administrador → `400` (`Admins cannot remove other admins`); la interfaz no ofrece **Expulsar** en
+  esas filas. Para salir, el administrador usa `POST /families/me/leave`.
+- **Autoexpulsión**: `400` (`Admins cannot remove themselves`); no se permite desde este endpoint.
+- **Respuesta `200`**: `{"success": true}`; la membresía pasa a `inactivo` y se emite
+  `family.changed` antes de cerrar las conexiones del expulsado con `4403`.
+
 ### Reasignación automática
 
-Si salir, expulsar o eliminar la cuenta deja la familia con 0 administradores activos, se promueve
-al integrante activo más antiguo (`fecha_union`, desempate por `id`). Si queda al menos un
-administrador, no se cambia ningún permiso.
+Si salir o eliminar la cuenta deja la familia con 0 administradores activos, se promueve al
+integrante activo más antiguo (`fecha_union`, desempate por `id`). Si queda al menos un
+administrador, no se cambia ningún permiso. La baja de un miembro normal no puede dejar la familia
+sin administradores.
 
 ### Copy requerido
 
@@ -262,6 +275,7 @@ administrador, no se cambia ningún permiso.
 | `family.revokeAdminConfirmBody` | ¿Revocar la administración de {name}? Seguirá formando parte de la familia. | Revoke administrator access for {name}? They will remain part of the family. |
 | `family.revokeAdminConfirm` | Revocar administración | Revoke administrator access |
 | `family.inviteAdminFullHint` | Ya hay 2 administradores. Para invitar a un padre o una madre, primero revoca una administración. | There are already 2 administrators. To invite a father or mother, first revoke administrator access. |
+| `errors.details.adminCannotRemoveAdmin` | Los administradores no pueden darse de baja entre sí. Para salir, deben usar «Abandonar familia». | Administrators cannot remove each other. To leave, they must use “Leave family”. |
 
 ---
 

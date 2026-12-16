@@ -65,7 +65,7 @@ describe("mobile InviteCode", () => {
     expect(screen.queryByRole("button", { name: "Copiar código" })).toBeNull();
   });
 
-  it("shows the three pending actions and calls onCancel from Eliminar código", async () => {
+  it("shows copy, share and the top-right delete action", async () => {
     const onCancel = jest.fn();
     await renderWithProviders(
       <InviteCode

@@ -281,6 +281,8 @@ user-agent que el preflight de Tailwind anula, con `max-h` y scroll interno.
 retira la X de la cabecera y la cancelación pasa a un tercer botón **Eliminar código**; los tres
 botones (Copiar, Compartir, Eliminar código) se apilan a ancho completo (`alignItems: "stretch"`), con
 el contenido centrado, para que las etiquetas largas en español no se recorten a 320 px.
+*(Sustituida el 2026-12-16: móvil vuelve a la X en la cabecera; Copiar y Compartir permanecen
+apilados.)*
 
 **Rationale**: son las dos causas reales del defecto. `dialog.showModal()` centra con `margin: auto`;
 Tailwind Preflight fija `margin: 0`, por eso el modal aparece descentrado. En React Native,
@@ -383,3 +385,29 @@ migraciones, dependencias ni copy.
 en la pantalla Familia con agrupación de ~200 ms, sin peticiones concurrentes duplicadas y con
 contador de generación para ignorar sockets antiguos. Pruebas en `backend/tests/test_realtime.py` y
 `frontend-{web,mobile}/__tests__/realtime.test.tsx` + flujos actualizados.
+
+## R20 · Bajas de administradores y X móvil (2026-12-16)
+
+**Decisión**: `remove_member` solo acepta objetivos con permiso `member`; cualquier objetivo
+`admin` responde `400` (`Admins cannot remove other admins`). La interfaz web y móvil no renderiza
+**Expulsar** en filas de administradores. Para salir, el administrador usa **Abandonar familia**,
+que conserva la reasignación automática del integrante activo más antiguo si no queda ningún
+administrador. La cancelación de invitaciones vuelve a ser una X en la cabecera también en móvil,
+con la misma confirmación y estados que en web.
+
+**Rationale**: el permiso de administración no debe convertirse en una vía para expulsar a un par;
+la salida voluntaria conserva la intención y evita carreras entre administradores. La X reduce la
+carga visual de la tarjeta y mantiene paridad web/móvil.
+
+**Alternativas consideradas**:
+
+- *Permitir a un administrador expulsar a otro si queda al menos uno*: era el comportamiento previo,
+  pero contradice la regla de producto y permite que una mayoría circunstancial saque a un par.
+- *Mostrar Expulsar deshabilitado con explicación*: conserva la acción visible pero sugiere una
+  capacidad que no existe; se prefiere ocultarla y dejar la salida en **Abandonar familia**.
+- *Mantener el botón inferior en móvil*: funciona, pero rompe la paridad y la jerarquía de la
+  cabecera; la X ya está validada en web.
+
+**Límite**: la revocación de administración sigue siendo una acción separada para administradores
+promovidos no padre/madre; una vez revocados son miembros normales y pueden ser dados de baja. Los
+roles padre/madre nunca se revocan y solo salen por **Abandonar familia**.

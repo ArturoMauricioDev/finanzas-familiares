@@ -44,3 +44,6 @@
 - **2026-12-16**: actualización híbrida WebSocket + REST; FR-062 reescrito, FR-063...FR-065 y
   SC-022/SC-023. Requisitos medibles, sin `NEEDS CLARIFICATION` y con contrato propio
   (`contracts/api-realtime.md`).
+- **2026-12-16 (segunda)**: solo los miembros normales pueden ser dados de baja; los administradores
+  salen por **Abandonar familia**. La cancelación de invitaciones móvil vuelve a la X en la cabecera.
+  FR-050/FR-052/FR-055 y SC-024/SC-025.

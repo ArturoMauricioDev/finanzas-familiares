@@ -385,6 +385,7 @@
       "adminOnlyMembers": "Only administrators can manage members.",
       "memberNotFound": "We could not find that group member.",
       "adminCannotRemoveSelf": "You cannot remove yourself from the group.",
+      "adminCannotRemoveAdmin": "Administrators cannot remove each other. To leave, they must use “Leave family”.",
       "keepOneAdmin": "The group must keep at least one administrator.",
       "adminOnlyInvitations": "Only administrators can create invitations.",
       "invalidInvitation": "The invitation is invalid.",

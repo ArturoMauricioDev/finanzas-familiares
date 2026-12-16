@@ -234,11 +234,11 @@ FR-027/FR-028 (modal centrado y fila sin desborde). No introduce dependencias nu
 1. **Revocación**: servicio `revoke_invitation` con permiso de administrador; comprueba que la
    invitación sea pendiente (`409` si usada/caducada); marca `revocada_en`; idempotente sobre una ya
    revocada. La unión y el listado filtran `revocada_en IS NULL`.
-2. **UI de cancelar**: en web, cada fila añade un `IconButton` con X (`family.cancelInvitation`) y
-   `ConfirmDialog`. En móvil no hay X: la cancelación es el tercer botón **Eliminar código**
-   (`family.deleteInvitationCode`) del bloque de acciones, que se apila a ancho completo junto a
-   Copiar y Compartir; `Dialog` nombra el rol. Éxito y error se anuncian junto a la tarjeta; sin
-   conexión la acción se bloquea con explicación.
+2. **UI de cancelar**: en web y móvil, cada fila añade un `IconButton` con X en la cabecera
+   (`family.cancelInvitation` / `family.deleteInvitationCode`) y su confirmación destructiva que
+   nombra el rol. Copiar y Compartir quedan en el bloque de acciones; en móvil se apilan a ancho
+   completo. Éxito y error se anuncian junto a la tarjeta; sin conexión la acción se bloquea con
+   explicación.
 3. **Orden**: helper `sortMembersByRole(members, locale)` en `lib/` de cada frontend, con el rango de
    R16 y desempate con `Intl.Collator`; se aplica antes de renderizar en web y móvil.
 4. **Fila única (web y móvil)**: en móvil, `member` sin `flexWrap`; `memberIdentity` con
@@ -278,7 +278,7 @@ shared/i18n/{es,en}.json                # family.cancelInvitation*
 
 | Estado | Cancelar invitación |
 | --- | --- |
-| Carga de acción | X (web) / **Eliminar código** (móvil) muestra spinner y se deshabilita mientras revoca |
+| Carga de acción | X en la cabecera (web y móvil) muestra spinner y se deshabilita mientras revoca |
 | Éxito | fila desaparece; mensaje junto a la tarjeta |
 | Error local | mensaje con reintento, sin perder la fila |
 | Sin permiso | la acción no existe para quien no administra |
@@ -527,6 +527,34 @@ eventos, heartbeat, backoff, `4401`/`4403`, ocultar/segundo plano y respaldo de 
 (Principio V); el cliente no recibe datos de negocio por WebSocket ni duplica reglas; no hay
 dependencias, tokens visuales ni copy nuevos; `uvicorn[standard]` ya soporta WebSocket.
 
+## Phase 7 — Enmienda 2026-12-16: bajas de administradores y X móvil
+
+**Objetivo**: impedir que un administrador expulse a otro (solo los miembros normales pueden ser
+dados de baja) y devolver la cancelación de invitaciones a una X en la cabecera también en móvil.
+
+**Diseño**
+
+1. **Backend**: `remove_member` rechaza con `400` cualquier objetivo con permiso `admin`; el
+   autoexpulsión conserva su rechazo. La salida del administrador sigue por `POST /families/me/leave`
+   con la reasignación automática existente. No hay migraciones ni cambios de modelo.
+2. **UI de integrantes**: web y móvil ocultan `Expulsar` en filas con permiso `admin`; los miembros
+   normales conservan la X. La tarjeta **Acciones de la familia** mantiene **Abandonar familia**.
+3. **Invitación móvil**: `InviteCode` coloca un `IconButton` X en la cabecera, junto al badge, con
+   confirmación que nombra el rol; elimina el botón inferior **Eliminar código**. Web ya cumple y se
+   conserva.
+4. **Copy**: nueva clave de error `errors.details.adminCannotRemoveAdmin` en es/en; sin jerga de
+   modelo.
+
+**Pruebas**: backend rechaza la baja de administradores y mantiene la de miembros; web y móvil no
+renderizan **Expulsar** para administradores; la prueba móvil de `InviteCode` usa la X; una prueba de
+flujo móvil simula `invitations.changed` y verifica que la tarjeta desaparece antes del respaldo de
+30 s.
+
+**Archivos**: `backend/app/services/family_service.py`, `backend/tests/test_families.py`,
+`frontend-{web,mobile}/app/.../family/members`, `frontend-mobile/components/family/InviteCode.tsx`,
+pruebas de flujo e `InviteCode`, `shared/errors/error-keys.json`, `shared/i18n/{es,en}.json` y esta
+documentación.
+
 ## UX Gate (skill `kitho-ux`)
 
 Toda pantalla tocada cumple, antes de cerrar B2:
@@ -554,10 +582,11 @@ Toda pantalla tocada cumple, antes de cerrar B2:
    "Atrás" sin pérdida, "Salir" con confirmación que nombre el objeto, y reutilización de
    `CurrencySelect`/`TextField`/`RadioGroup`(web)/`ChoiceGroup`(móvil)/`Stepper` sin duplicar
    (FR-036...FR-044, SC-013...SC-016).
-10. **Cancelar invitación**: en web, X con nombre accesible; en móvil, tercer botón **Eliminar
-    código** apilado a ancho completo. Confirmación que nombra el rol, estado de carga en el propio
-    control, éxito/error junto a la tarjeta y bloqueo con explicación sin conexión
-    (FR-021, FR-052, FR-055).
+10. **Cancelar invitación**: en web y móvil, X con nombre accesible en la cabecera; Copiar y
+    Compartir permanecen en el bloque de acciones. Confirmación que nombra el rol, estado de carga en
+    el propio control, éxito/error junto a la tarjeta y bloqueo con explicación sin conexión
+    (FR-021, FR-052, FR-055). Los administradores no ofrecen **Expulsar** sobre otros administradores
+    (FR-050, SC-024).
 11. **Integrantes en una sola fila (web y móvil)**: identidad truncada con elipsis y acciones
     (lápiz, flecha y X) siempre visibles en la misma fila, de 320 a 1440 px en web y con texto
     grande en móvil; el orden por rol es idéntico en web y móvil (FR-053, FR-054).

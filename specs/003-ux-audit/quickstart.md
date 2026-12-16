@@ -133,16 +133,16 @@ grupo" ni "invita a tu familia" visible.
 ## Escenario 8 — Cancelar una invitación pendiente
 
 1. Con la cuenta A (administradora), generar dos códigos.
-2. En web, pulsar la X; en móvil, pulsar **Eliminar código** (tercer botón de la invitación).
-3. Confirmar la cancelación en el diálogo.
+2. En web y en móvil, pulsar la X en la parte superior derecha de la tarjeta.
+3. Confirmar la cancelación en el diálogo, que nombra el rol.
 4. Intentar unirse con el código revocado desde una cuenta sin familia.
 5. Recargar la pantalla Familia.
 
 **Esperado**: el código desaparece del listado, el mensaje de confirmación nombra su rol y se anuncia
 junto a la tarjeta; quien intenta unirse recibe "no válida"; el otro código sigue vigente. Repetir la
-cancelación sobre el mismo código antiguo no produce error visible (`204` idempotente). En móvil los
-tres botones de la invitación (Copiar, Compartir, Eliminar código) aparecen apilados a ancho completo y
-centrados.
+cancelación sobre el mismo código antiguo no produce error visible (`204` idempotente). En móvil
+Copiar y Compartir siguen apilados a ancho completo y la X está en la cabecera, con touch ≥44 y nombre
+accesible.
 
 ## Escenario 9 — Orden, fila única y centrado del modal
 
@@ -226,6 +226,22 @@ verticalmente y cabe con scroll interno si el viewport es bajo.
 tokens en URL o logs; ningún dato de negocio viajando por WebSocket; sin errores visibles ni
 parpadeo de carga inicial durante las revalidaciones.
 
+## Escenario 12 — Baja de integrantes y salida de administradores
+
+1. Con la cuenta A (administradora padre/madre) y un miembro normal, comprobar que la fila del
+   miembro ofrece **Expulsar** y que la baja funciona.
+2. Promover al miembro a administrador. Comprobar que su fila ya no ofrece **Expulsar**.
+3. Con dos administradores, verificar que ninguna fila de administrador ofrece **Expulsar** y que el
+   backend rechaza `DELETE /families/me/members/{id}` sobre un administrador con `400`.
+4. Con la cuenta administradora, usar **Abandonar familia**; confirmar que la familia conserva al
+   menos un administrador (se promueve al miembro activo más antiguo si hace falta).
+5. Comprobar que el copy de error de una baja forzada de administrador explica que debe usar
+   **Abandonar familia**, en español e inglés.
+
+**Esperado**: 0 administradores expulsados por otro administrador; los miembros normales siguen
+pudiendo ser dados de baja; la salida voluntaria del administrador funciona y reasigna el rol cuando
+corresponde.
+
 ## Verificación automatizada
 
 ```bash
@@ -268,6 +284,9 @@ mensaje, token inválido/caducado/refresh token, `Origin`, timeout, heartbeat, e
 aislamiento por familia, eventos por mutación y cierres tras expulsión/salida/eliminación), y en web
 y móvil con `WebSocket` simulado (URL ws/wss, parseo, auth, eventos, heartbeat, backoff, `4401`/`4403`,
 ocultar pestaña/`AppState` y respaldo de 30 s sin intervalos de 5 s) (FR-062...FR-065, SC-022/SC-023).
+Se añaden la prueba móvil que simula `invitations.changed` y retira la tarjeta sin esperar 30 s, las
+pruebas de que **Expulsar** no se renderiza para administradores y el backend responde `400`, y la
+prueba de la X en la cabecera de `InviteCode` (FR-050, FR-052, FR-055, SC-024/SC-025).
 
 ## Limpieza
 

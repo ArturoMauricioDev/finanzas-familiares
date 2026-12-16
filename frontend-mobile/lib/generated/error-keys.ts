@@ -14,6 +14,7 @@ export const errorDetailKeys = {
   "Only admins can manage members": "errors.details.adminOnlyMembers",
   "Member not found": "errors.details.memberNotFound",
   "Admins cannot remove themselves": "errors.details.adminCannotRemoveSelf",
+  "Admins cannot remove other admins": "errors.details.adminCannotRemoveAdmin",
   "A family must keep at least one admin": "errors.details.keepOneAdmin",
   "Only admins can create invitations": "errors.details.adminOnlyInvitations",
   "Invalid invitation token": "errors.details.invalidInvitation",

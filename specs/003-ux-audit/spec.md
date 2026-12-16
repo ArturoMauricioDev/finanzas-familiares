@@ -58,7 +58,7 @@ el ciclo de vida de la familia."
 - Q: ¿Cómo se desempatan dos integrantes con el mismo rol? → A: orden fijo por rol (padre, madre, hijo/hija, abuelo/abuela, tío/tía, sobrino/sobrina, otro y al final sin rol) y, dentro del mismo rol, alfabético por nombre visible.
 - Q: ¿Cómo cabe un nombre largo en una sola fila móvil? → A: nombre y rol en dos líneas a la izquierda (nombre truncado con elipsis; el rol se trunca antes), acciones a la derecha; nunca una segunda fila de acciones.
 - Q: ¿La fila única de integrante aplica también a web? → A: sí. En web, en todos los anchos (320–1440), identidad a la izquierda y acciones (lápiz, flecha y X) a la derecha, sin desbordar a una segunda fila, con el mismo truncado que móvil.
-- Q: ¿Cómo se presenta la cancelación en la invitación pendiente de móvil? → A: solo en móvil se quita la X de la cabecera; la cancelación pasa a un botón **Eliminar código** al final de la tarjeta (misma revocación, confirmación que nombra el rol). Los tres botones de la invitación (Copiar, Compartir, Eliminar código) van apilados a ancho completo y centrados.
+- Q: ¿Cómo se presenta la cancelación en la invitación pendiente de móvil? → A: solo en móvil se quita la X de la cabecera; la cancelación pasa a un botón **Eliminar código** al final de la tarjeta (misma revocación, confirmación que nombra el rol). Los tres botones de la invitación (Copiar, Compartir, Eliminar código) van apilados a ancho completo y centrados. *(Sustituida el 2026-12-16: móvil vuelve a mostrar la X en la cabecera y conserva Copiar y Compartir en el bloque de acciones.)*
 - Q: ¿Qué cambia en la fila de integrante de móvil? → A: la X y la flecha se agrupan más pegadas a la derecha, sin desbordar a una segunda fila.
 
 ### Session 2026-12-15
@@ -80,6 +80,8 @@ el ciclo de vida de la familia."
 - Q: ¿Cuándo se emiten los eventos y qué pasa si fallan? → A: después del `commit()` de la mutación y en modo best-effort; un fallo de envío no revierte ni falla la operación. Las mutaciones fallidas o revertidas no emiten eventos. La caducidad de invitaciones no emite evento: la cubren el foco/retorno y el respaldo REST.
 - Q: ¿Qué ocurre al expulsar, salir, eliminar la familia o eliminar la cuenta? → A: se envía primero el evento a las conexiones afectadas y después se cierran con `4403`; la siguiente revalidación REST sigue el flujo de reconciliación de sesión existente.
 - Q: ¿Cómo se escala el canal? → A: el gestor de conexiones vive en memoria y es válido para el único proceso Uvicorn actual (`docker-compose.yml` no usa varios workers). Si en el futuro hay varios workers o instancias, se sustituirá la publicación por Redis pub/sub sin cambiar el contrato con los clientes.
+- Q: ¿Quién puede dar de baja a un integrante? → A: solo un administrador activo puede expulsar a integrantes con permiso `member`. Ningún administrador puede expulsar a otro administrador; para salir, el administrador debe usar **Abandonar familia**. El backend MUST rechazar la baja de un administrador aunque la interfaz no ofrezca la acción.
+- Q: ¿Dónde se muestra la cancelación de una invitación en móvil? → A: igual que en web, como icono X con nombre accesible en la parte superior derecha de la tarjeta; la confirmación que nombra el rol se conserva y Copiar y Compartir siguen en el bloque de acciones.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -253,6 +255,8 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - Lector de pantalla: la carga, el error y el éxito se anuncian; el error de código se asocia al
   campo correspondiente.
 - Familia cuyo único administrador abandona: la familia conserva al menos un administrador.
+- Intento de expulsar a un administrador: la acción no está disponible en la fila y el backend
+  responde con error de negocio; el administrador solo sale por **Abandonar familia**.
 - Persona sin sesión que abre directamente una pantalla del ciclo (enlace o historial): se le lleva
   al login; si traía un código de invitación, se conserva y, tras entrar, va a "Unirme".
 - Detección de moneda lenta o fallida en el wizard: no bloquea; permite elegir la moneda manualmente
@@ -433,15 +437,18 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **FR-050**: En la lista de **Integrantes**, las acciones sobre otras personas MUST ser controles
   solo-icono con nombre accesible: **Promover** con una flecha ascendente, **Revocar administración**
   con una flecha descendente y **Expulsar** con una cruz, conservando la confirmación destructiva que
-  nombra a la persona. La fila de la propia persona MUST ofrecer un lápiz que abre **Editar perfil**.
+  nombra a la persona. **Expulsar** MUST ofrecerse solo para integrantes con permiso `member`; la
+  fila de un administrador MUST NOT mostrar esa acción. El backend MUST rechazar la baja de un
+  administrador; para salir, el administrador MUST usar **Abandonar familia**. La fila de la propia
+  persona MUST ofrecer un lápiz que abre **Editar perfil**.
 - **FR-051**: La pantalla de Ajustes MUST NOT duplicar las acciones de Perfil (editar datos o
   avatar); esas acciones MUST ofrecerse solo en Perfil y en el acceso de edición de la fila propia
   de Integrantes.
 - **FR-052**: Cada invitación pendiente MUST ofrecer una acción de **cancelación** que revoca el
   código en el servidor; tras confirmar, el código MUST dejar de poder usarse y MUST desaparecer del
-  listado. La confirmación MUST nombrar el rol de la invitación. En web la acción es un icono X con
-  nombre accesible en la cabecera; en móvil es un botón **Eliminar código** al final de la tarjeta,
-  junto a Copiar y Compartir. Revocar MUST validarse en el backend, MUST requerir permiso de
+  listado. La confirmación MUST nombrar el rol de la invitación. En web y móvil la acción MUST ser un
+  icono X con nombre accesible en la parte superior derecha de la tarjeta; Copiar y Compartir siguen
+  en el bloque de acciones. Revocar MUST validarse en el backend, MUST requerir permiso de
   administrador y MUST NOT aplicarse a una invitación ya usada o caducada (se rechaza sin efecto y se
   explica).
 - **FR-053**: La lista de **Integrantes** MUST ordenarse por rol con este orden fijo: padre, madre,
@@ -453,8 +460,8 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   flechas a otra fila.
 - **FR-055**: Cancelar una invitación MUST estar disponible en web y móvil y MUST cubrir la matriz
   de estados: sin conexión se bloquea con explicación y el éxito se anuncia junto a la tarjeta
-  **Invitaciones**. En móvil, los tres botones de una invitación pendiente (Copiar, Compartir,
-  Eliminar código) MUST mostrarse apilados a ancho completo y con su contenido centrado.
+  **Invitaciones**. En móvil, la X MUST estar en la cabecera y Copiar y Compartir MUST mostrarse
+  apilados a ancho completo y con su contenido centrado.
 - **FR-056**: Una familia del plan gratuito MUST admitir como máximo 5 integrantes activos. Las
   familias existentes por encima de ese límite MUST conservarse sin bajas automáticas, pero MUST
   bloquear nuevas uniones e invitaciones mientras sigan por encima de 5.
@@ -553,6 +560,10 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   sin membresía activa o con token caducado se cierran con el código definido; ninguna conexión
   recibe eventos de una familia ajena; expulsiones, salidas y eliminaciones cierran las conexiones
   afectadas después de notificarles.
+- **SC-024**: 0 administradores activos son dados de baja por otro administrador; 100% de las bajas
+  de un administrador ocurren por **Abandonar familia** o por eliminación de su propia cuenta.
+- **SC-025**: 100% de las invitaciones pendientes muestran la cancelación como X accesible en la
+  cabecera en web y móvil; 0 invitaciones usadas o caducadas ofrecen la acción.
 - **SC-005**: 0 textos visibles que presenten finanzas o presupuestos como funciones disponibles.
 - **SC-006**: 0 violaciones de accesibilidad detectadas por las verificaciones automatizadas en las
   pantallas del ciclo.

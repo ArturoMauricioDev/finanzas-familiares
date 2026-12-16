@@ -622,18 +622,20 @@ export default function FamilyMembersScreen() {
                           <ArrowDownCircle color={colors.onSurfaceVariant} size={20} />
                         </IconButton>
                       ) : null}
-                      <IconButton
-                        label={t("family.remove")}
-                        tone="danger"
-                        loading={
-                          memberAction?.type === "remove" &&
-                          memberAction.userId === member.user_id
-                        }
-                        disabled={Boolean(memberAction)}
-                        onPress={() => setPendingRemoval(member.user_id)}
-                      >
-                        <X color={colors.error} size={20} />
-                      </IconButton>
+                      {(member.rol_permiso ?? member.role) !== "admin" ? (
+                        <IconButton
+                          label={t("family.remove")}
+                          tone="danger"
+                          loading={
+                            memberAction?.type === "remove" &&
+                            memberAction.userId === member.user_id
+                          }
+                          disabled={Boolean(memberAction)}
+                          onPress={() => setPendingRemoval(member.user_id)}
+                        >
+                          <X color={colors.error} size={20} />
+                        </IconButton>
+                      ) : null}
                     </>
                   ) : null}
                 </View>

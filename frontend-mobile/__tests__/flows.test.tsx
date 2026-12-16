@@ -69,6 +69,7 @@ jest.mock("../lib/api", () => {
   const actual = jest.requireActual("../lib/api");
   return {
     ...actual,
+    getApiBaseUrl: jest.fn(() => "http://localhost:8000"),
     refreshSession: jest.fn(),
     api: {
       signInWithGoogle: jest.fn(),
@@ -134,6 +135,7 @@ const family = {
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
   readyState = 0;
+  sent: unknown[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
@@ -143,7 +145,18 @@ class FakeWebSocket {
     FakeWebSocket.instances.push(this);
   }
 
-  send() {}
+  send(raw: string) {
+    this.sent.push(JSON.parse(raw));
+  }
+
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+
+  receive(message: unknown) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
 
   close() {
     this.readyState = 3;
@@ -456,30 +469,43 @@ describe("mobile onboarding flows", () => {
     );
   });
 
-  it("lets an admin invite, promote and expel members", async () => {
+  it("lets an admin invite, promote and remove a normal member", async () => {
     useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
-    mockApi.getFamily.mockResolvedValue({
-      family,
-      members: [
-        {
-          user_id: "user-1",
-          nombre_visualizacion: "Ana",
-          foto_avatar: null,
-          role: "admin",
-          parentesco: null,
-          estado: "activo",
-        },
-        {
-          user_id: "user-2",
-          nombre_visualizacion: "Luis",
-          foto_avatar: null,
-          role: "member",
-          parentesco: "hijo",
-          estado: "activo",
-        },
-      ],
-      member_count: 2,
-    });
+    const baseMembers = [
+      {
+        user_id: "user-1",
+        nombre_visualizacion: "Ana",
+        foto_avatar: null,
+        role: "admin",
+        parentesco: null,
+        estado: "activo",
+      },
+      {
+        user_id: "user-2",
+        nombre_visualizacion: "Luis",
+        foto_avatar: null,
+        role: "member",
+        parentesco: "hijo",
+        estado: "activo",
+      },
+      {
+        user_id: "user-3",
+        nombre_visualizacion: "Marta",
+        foto_avatar: null,
+        role: "member",
+        parentesco: "hija",
+        estado: "activo",
+      },
+    ];
+    mockApi.getFamily
+      .mockResolvedValueOnce({ family, members: baseMembers, member_count: 3 })
+      .mockResolvedValue({
+        family,
+        members: baseMembers.map((member) =>
+          member.user_id === "user-2" ? { ...member, role: "admin" } : member,
+        ),
+        member_count: 3,
+      });
     mockApi.createInvitation.mockResolvedValue({
       invitation_id: "invitation-1",
       codigo: "ABCD1234",
@@ -511,14 +537,46 @@ describe("mobile onboarding flows", () => {
     ).toBe("polite");
     expect(screen.queryByText(/invite\?token=/)).toBeNull();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Promover" }));
+    await fireEvent.press(screen.getAllByRole("button", { name: "Promover" })[0]);
     await waitFor(() => expect(mockApi.promoteMember).toHaveBeenCalledWith("user-2"));
     expect(await screen.findByText("Miembro promovido a administrador.")).toBeTruthy();
 
+    expect(screen.getAllByRole("button", { name: "Expulsar" })).toHaveLength(1);
     await fireEvent.press(screen.getByRole("button", { name: "Expulsar" }));
-    expect(screen.getByText("¿Dar de baja a Luis del grupo?")).toBeTruthy();
+    expect(screen.getByText("¿Dar de baja a Marta del grupo?")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Dar de baja" }));
-    await waitFor(() => expect(mockApi.removeMember).toHaveBeenCalledWith("user-2"));
+    await waitFor(() => expect(mockApi.removeMember).toHaveBeenCalledWith("user-3"));
+  });
+
+  it("does not offer removal for administrators", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-2",
+          nombre_visualizacion: "Luis",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 2,
+    });
+
+    await render(<FamilyMembersScreen />);
+
+    await screen.findByText("Familia Pérez");
+    expect(screen.queryByRole("button", { name: "Expulsar" })).toBeNull();
   });
 
   it("disables promotion when both admin slots are occupied", async () => {
@@ -719,7 +777,7 @@ describe("mobile onboarding flows", () => {
     expect(screen.getByText("Invitación para: Abuela")).toBeTruthy();
   });
 
-  it("removes an accepted invitation and shows the new member on the next refresh", async () => {
+  it("removes an accepted invitation through the 30 s fallback", async () => {
     const previousAppState = (AppState as { currentState: string | null | undefined }).currentState ?? null;
     (AppState as { currentState: string | null }).currentState = "active";
     const refreshCallbacks: (() => void)[] = [];
@@ -798,6 +856,65 @@ describe("mobile onboarding flows", () => {
     } finally {
       (AppState as { currentState: string | null }).currentState = previousAppState;
       setIntervalSpy.mockRestore();
+    }
+  });
+
+  it("removes the invitation card when the realtime channel signals invitations.changed", async () => {
+    const previousAppState =
+      (AppState as { currentState: string | null | undefined }).currentState ?? null;
+    (AppState as { currentState: string | null }).currentState = "active";
+
+    try {
+      useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+      mockApi.getFamily.mockResolvedValue({
+        family,
+        members: [
+          {
+            user_id: "user-1",
+            nombre_visualizacion: "Ana",
+            foto_avatar: null,
+            role: "admin",
+            parentesco: null,
+            estado: "activo",
+          },
+        ],
+        member_count: 1,
+      });
+      mockApi.listInvitations.mockResolvedValue([
+        {
+          invitation_id: "invitation-1",
+          codigo: "ABCD1234",
+          rol_familiar: "hijo",
+          usado: false,
+          expira_en: "2027-12-03T00:00:00Z",
+        },
+      ]);
+
+      await render(<FamilyMembersScreen />);
+      expect(await screen.findByText("ABCD-1234")).toBeTruthy();
+
+      await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+      const socket = FakeWebSocket.instances[0];
+      expect(socket.url).toBe("ws://localhost:8000/api/v1/ws/family");
+
+      await act(async () => {
+        socket.open();
+        socket.receive({ type: "ready", protocol: 1, family_id: "family-1" });
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+      expect(screen.getByText("ABCD-1234")).toBeTruthy();
+
+      const callsBefore = mockApi.listInvitations.mock.calls.length;
+      mockApi.listInvitations.mockResolvedValue([]);
+
+      await act(async () => {
+        socket.receive({ type: "invitations.changed", family_id: "family-1" });
+      });
+
+      await waitFor(() => expect(screen.queryByText("ABCD-1234")).toBeNull());
+      expect(mockApi.listInvitations.mock.calls.length).toBeGreaterThan(callsBefore);
+    } finally {
+      (AppState as { currentState: string | null }).currentState = previousAppState;
     }
   });
 

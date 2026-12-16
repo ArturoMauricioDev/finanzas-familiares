@@ -613,9 +613,10 @@ Se aplican las decisiones de producto de la sesión 2026-12-15 (spec 003, FR-056
   un administrador padre/madre puede revocar a un administrador promovido no padre/madre. La
   promoción usa flecha ascendente y la revocación flecha descendente con confirmación que nombra a
   la persona.
-- **Reasignación**: se mantiene `_reassign_admin_if_needed`: solo si una salida, expulsión o
-  eliminación de cuenta deja 0 administradores activos se promueve al integrante activo más antiguo;
-  si queda al menos un administrador, no se cambia ningún permiso.
+- **Reasignación**: se mantiene `_reassign_admin_if_needed`: solo si una salida o eliminación de
+  cuenta deja 0 administradores activos se promueve al integrante activo más antiguo; si queda al
+  menos un administrador, no se cambia ningún permiso. La baja de un miembro normal no puede dejar
+  la familia sin administradores.
 - **Aclaración de T058**: la Assumption "Roles fijos en esta etapa" se refiere al rol familiar; la
   promoción y revocación gestionan únicamente el permiso de administración, por lo que se alinean
   spec 003, spec 001 y constitución v1.3.0.
@@ -665,3 +666,20 @@ completa 223 passed con 1 fallo previo y ajeno (`movement-edit.test.tsx`, fecha 
 `typecheck` y `lint` sin errores (22 warnings previos de `set-state-in-effect`), `realtime.test.tsx`
 6 passed, `flows.test.tsx` 35 passed y suite completa 224 passed; `check-shared`, `check-contrast`,
 `check-ui` y `git diff --check` en verde.
+
+### Enmienda 2026-12-16 · bajas de administradores y X móvil
+
+- **Bajas (FR-050, SC-024)**: `DELETE /families/me/members/{id}` solo acepta miembros con permiso
+  `member`; un objetivo administrador responde `400` con
+  `errors.details.adminCannotRemoveAdmin`. Web y móvil ocultan **Expulsar** en filas de
+  administradores. La salida del administrador sigue por **Abandonar familia** y conserva la
+  reasignación automática si queda sin administradores.
+- **X móvil (FR-052, FR-055, SC-025)**: `InviteCode` vuelve a mostrar la X en la cabecera en móvil,
+  junto al badge; el botón inferior **Eliminar código** desaparece. Copiar y Compartir siguen
+  apilados. La confirmación que nombra el rol y los estados de carga/éxito/error no cambian.
+- **Prueba realtime**: flujo móvil simula `ready` e `invitations.changed` con `WebSocket` falso y
+  verifica que la tarjeta desaparece antes del respaldo de 30 s; la prueba anterior queda etiquetada
+  como camino de respaldo.
+- **Sin migraciones ni dependencias**: solo regla de servicio, UI, tests, copy de error y docs.
+
+Verificación: ver `tasks.md` Fase 30 y `quickstart.md` Escenario 12.

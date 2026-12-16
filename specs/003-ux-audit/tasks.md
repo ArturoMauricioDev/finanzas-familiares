@@ -619,7 +619,8 @@ nombra su rol y unirse con ese código responde "no válida"; el otro código si
       la tarjeta (`InviteCode`), con la confirmación en
       `frontend-mobile/app/(app)/(tabs)/family/members.tsx` (`Dialog` que nombra el rol) y los tres
       botones de la invitación apilados a ancho completo; misma matriz de estados. La X y la flecha de
-      cada integrante quedan agrupadas y pegadas a la derecha.
+      cada integrante quedan agrupadas y pegadas a la derecha. *(Sustituida por T144 el 2026-12-16:
+      la X vuelve a la cabecera.)*
 - [X] T091 [P] [US3] Añadir `family.cancelInvitation*` (web) y `family.deleteInvitationCode*` (móvil)
       en `shared/i18n/es.json` y `shared/i18n/en.json`, y regenerar los mensajes de ambos frontends.
 - [X] T092 [P] [US3] Cubrir con pruebas de flujo en `frontend-web/__tests__/invite-code.test.tsx` y
@@ -911,6 +912,39 @@ o al recuperar foco/visibilidad/`AppState`, y la reconexión usa backoff con jit
       `pnpm run lint` y suites Jest de web/móvil; `node scripts/check-shared.mjs`,
       `node scripts/check-contrast.mjs`, `node scripts/check-ui.mjs` y `git diff --check`.
 
+## Phase 30: Bajas de administradores, X móvil y prueba realtime (Enmienda 2026-12-16)
+
+**Goal**: impedir que un administrador expulse a otro, devolver la X de cancelación de invitaciones a
+la cabecera móvil y añadir una prueba que demuestre que `invitations.changed` retira la tarjeta sin
+esperar el respaldo de 30 s, per FR-050, FR-052, FR-055, SC-024/SC-025.
+
+**Independent Test**: un administrador ve **Expulsar** solo en miembros normales y el backend rechaza
+la baja de un administrador; la tarjeta de invitación móvil muestra la X arriba a la derecha; un
+socket simulado que envía `invitations.changed` retira la tarjeta antes de 30 s.
+
+- [X] T140 [P] [US3] Backend: en `remove_member`, rechazar objetivos con `role == admin` con `400`
+      (`Admins cannot remove other admins`), mantener la autoexpulsión rechazada y eliminar la lógica
+      de “al menos un administrador” de este endpoint; actualizar `tests/test_families.py`.
+- [X] T141 [P] [US3] Shared: añadir `errors.details.adminCannotRemoveAdmin` en
+      `shared/errors/error-keys.json` y `shared/i18n/{es,en}.json`; regenerar con
+      `node scripts/generate-shared.mjs`.
+- [X] T142 [P] [US3] Web: ocultar **Expulsar** en filas de administradores y actualizar
+      `frontend-web/__tests__/flows.test.tsx`.
+- [X] T143 [P] [US3] Móvil: ocultar **Expulsar** en filas de administradores y actualizar
+      `frontend-mobile/__tests__/flows.test.tsx`.
+- [X] T144 [P] [US3] Móvil: mover la cancelación de `InviteCode` a una X en la cabecera, quitar el
+      botón inferior y actualizar `invite-code.test.tsx`.
+- [X] T145 [US3] Móvil: extender `FakeWebSocket` y el mock de `getApiBaseUrl` en
+      `frontend-mobile/__tests__/flows.test.tsx`; añadir la prueba de `invitations.changed` y
+      renombrar la prueba de respaldo de 30 s.
+- [X] T146 [P] [US3] Web: verificar la paridad de la X y mantener la prueba de regresión de
+      `InviteCode`.
+- [X] T147 [P] Enmendar `specs/003-ux-audit/{spec,plan,research,tasks,contracts/api-invitations,
+      quickstart,ux-checklist,audit}.md` y `README.md` con FR-050/052/055, SC-024/025, R20 y los
+      escenarios de verificación.
+- [X] T148 Ejecutar backend, typecheck/lint y suites Jest de web/móvil; `check-shared`,
+      `check-contrast`, `check-ui` y `git diff --check`.
+
 ## Dependencies & Execution Order (Fases 24–29)
 
 - **Fase 24**: T103 → T104/T105/T106 → T107 → T108 (T104 y T105 comparten servicio; T106 depende de
@@ -921,6 +955,8 @@ o al recuperar foco/visibilidad/`AppState`, y la reconexión usa backoff con jit
 - **Fase 28**: T123/T124 → T125; T126 puede ir en paralelo.
 - **Fase 29**: T127 → T128 → T129; T130 → T132 → T134 y T131 → T133 → T135 en paralelo; T136–T138
   en paralelo con la implementación; T139 requiere todo lo anterior.
+- **Fase 30**: T140/T141 → T142/T143; T144/T145/T146 pueden ir en paralelo; T147 en paralelo;
+  T148 requiere todo lo anterior.
 
 ### Parallel Example: Fases 24–25
 
@@ -951,3 +987,25 @@ Task: "T114 claves nuevas en shared/i18n/{es,en}.json y shared/errors/error-keys
 - Guardas: `check-shared`, `check-contrast`, `check-ui` y `git diff --check` en verde.
 - Docs: spec, plan, research, tasks, contrato realtime, audit, quickstart, ux-checklist,
   data-model, requirements y README alineados con la enmienda 2026-12-16.
+
+## Resultado de la ejecución (2026-12-16, Fase 30)
+
+- Backend: `pytest -q` → **179 passed, 2 skipped**; `remove_member` rechaza administradores con
+  `400` y mantiene la baja de miembros normales (`test_admin_cannot_remove_another_admin`,
+  `test_admin_can_remove_member`).
+- Shared: `errors.details.adminCannotRemoveAdmin` en `shared/errors/error-keys.json` y
+  `shared/i18n/{es,en}.json`; `node scripts/generate-shared.mjs` regenerado y `check-shared`
+  sincronizado.
+- Web: `typecheck` y `lint` en verde; `flows.test.tsx` 43 passed, incluida la prueba de que
+  **Expulsar** no aparece para administradores; `invite-code.test.tsx` 6 passed; suite completa
+  **224 passed** con 1 fallo previo y ajeno (`movement-edit.test.tsx`, fecha del sistema).
+- Móvil: `typecheck` y `lint` sin errores (22 warnings previos de `set-state-in-effect`);
+  `flows.test.tsx` 37 passed (incluye `invitations.changed` sin esperar 30 s y la ausencia de
+  **Expulsar** para administradores); `invite-code.test.tsx` 6 passed con la X en la cabecera; suite
+  completa **226 passed**, 36 suites.
+- Guardas: `check-shared`, `check-contrast` (38 pares), `check-ui` (139 archivos) y
+  `git diff --check` en verde.
+- Docs: `spec.md` (FR-050/FR-052/FR-055, SC-024/SC-025 y aclaraciones), `plan.md` (Phase 7 y UX
+  Gate), `research.md` (R20), `contracts/api-invitations.md` (dar de baja y copy), `quickstart.md`
+  (Escenarios 8 y 12), `ux-checklist.md` (§14), `audit.md`, `checklists/requirements.md` y
+  `README.md` alineados.

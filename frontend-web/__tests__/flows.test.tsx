@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import type { ReactNode } from "react";
 
@@ -499,30 +499,43 @@ describe("web onboarding flows", () => {
     expect(screen.getByText("Este código de invitación ha caducado.")).toBeInTheDocument();
   });
 
-  it("lets an admin invite, promote and expel members", async () => {
+  it("lets an admin invite, promote and remove a normal member", async () => {
     useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
-    mockApi.getFamily.mockResolvedValue({
-      family,
-      members: [
-        {
-          user_id: "user-1",
-          nombre_visualizacion: "Ana",
-          foto_avatar: null,
-          role: "admin",
-          parentesco: null,
-          estado: "activo",
-        },
-        {
-          user_id: "user-2",
-          nombre_visualizacion: "Luis",
-          foto_avatar: null,
-          role: "member",
-          parentesco: "hijo",
-          estado: "activo",
-        },
-      ],
-      member_count: 2,
-    });
+    const baseMembers = [
+      {
+        user_id: "user-1",
+        nombre_visualizacion: "Ana",
+        foto_avatar: null,
+        role: "admin",
+        parentesco: null,
+        estado: "activo",
+      },
+      {
+        user_id: "user-2",
+        nombre_visualizacion: "Luis",
+        foto_avatar: null,
+        role: "member",
+        parentesco: "hijo",
+        estado: "activo",
+      },
+      {
+        user_id: "user-3",
+        nombre_visualizacion: "Marta",
+        foto_avatar: null,
+        role: "member",
+        parentesco: "hija",
+        estado: "activo",
+      },
+    ];
+    mockApi.getFamily
+      .mockResolvedValueOnce({ family, members: baseMembers, member_count: 3 })
+      .mockResolvedValue({
+        family,
+        members: baseMembers.map((member) =>
+          member.user_id === "user-2" ? { ...member, role: "admin" } : member,
+        ),
+        member_count: 3,
+      });
     mockApi.createInvitation.mockResolvedValue({
       invitation_id: "invitation-1",
       codigo: "ABCD1234",
@@ -552,14 +565,48 @@ describe("web onboarding flows", () => {
     expect(await screen.findByText("Invitación para: Madre")).toBeInTheDocument();
     expect(screen.queryByText(/invite\?token=/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Promover" }));
+    const luisRow = screen.getByText("Luis").closest("li");
+    expect(luisRow).not.toBeNull();
+    fireEvent.click(within(luisRow!).getByRole("button", { name: "Promover" }));
     await waitFor(() => expect(mockApi.promoteMember).toHaveBeenCalledWith("user-2"));
     expect(await screen.findByText("Miembro promovido a administrador.")).toBeInTheDocument();
 
+    expect(screen.getAllByRole("button", { name: "Expulsar" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Expulsar" }));
-    expect(screen.getByText("¿Dar de baja a Luis del grupo?")).toBeInTheDocument();
+    expect(screen.getByText("¿Dar de baja a Marta del grupo?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dar de baja" }));
-    await waitFor(() => expect(mockApi.removeMember).toHaveBeenCalledWith("user-2"));
+    await waitFor(() => expect(mockApi.removeMember).toHaveBeenCalledWith("user-3"));
+  });
+
+  it("does not offer removal for administrators", async () => {
+    useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+    mockApi.getFamily.mockResolvedValue({
+      family,
+      members: [
+        {
+          user_id: "user-1",
+          nombre_visualizacion: "Ana",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+        {
+          user_id: "user-2",
+          nombre_visualizacion: "Luis",
+          foto_avatar: null,
+          role: "admin",
+          parentesco: null,
+          estado: "activo",
+        },
+      ],
+      member_count: 2,
+    });
+
+    render(<FamilyMembersPage />);
+
+    await screen.findByText("Familia Pérez");
+    expect(screen.queryByRole("button", { name: "Expulsar" })).not.toBeInTheDocument();
   });
 
   it("disables promotion when both admin slots are occupied", async () => {

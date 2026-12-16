@@ -88,7 +88,7 @@ Reglas:
 | Aceptar invitación | `family.changed`, `invitations.changed` | — |
 | Promover a administrador | `family.changed` | — |
 | Revocar administración | `family.changed` | — |
-| Expulsar integrante | `family.changed` | conexiones del expulsado en esa familia: `4403` (`membership_changed`) tras recibir el evento |
+| Expulsar integrante normal | `family.changed` | conexiones del expulsado en esa familia: `4403` (`membership_changed`) tras recibir el evento |
 | Salir de la familia | `family.changed` | conexiones de quien sale en esa familia: `4403` tras recibir el evento |
 | Eliminar familia | `family.changed` | todas las conexiones de la familia: `4403` tras recibir el evento |
 | Actualizar perfil | `family.changed` | — |

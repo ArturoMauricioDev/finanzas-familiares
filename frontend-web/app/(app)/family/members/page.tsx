@@ -619,18 +619,20 @@ export default function FamilyMembersPage() {
                             <ArrowDownCircle size={20} aria-hidden="true" />
                           </IconButton>
                         ) : null}
-                        <IconButton
-                          label={t("family.remove")}
-                          tone="danger"
-                          loading={
-                            memberAction?.type === "remove" &&
-                            memberAction.userId === member.user_id
-                          }
-                          disabled={Boolean(memberAction)}
-                          onClick={() => setPendingRemoval(member.user_id)}
-                        >
-                          <X size={20} aria-hidden="true" />
-                        </IconButton>
+                        {(member.rol_permiso ?? member.role) !== "admin" ? (
+                          <IconButton
+                            label={t("family.remove")}
+                            tone="danger"
+                            loading={
+                              memberAction?.type === "remove" &&
+                              memberAction.userId === member.user_id
+                            }
+                            disabled={Boolean(memberAction)}
+                            onClick={() => setPendingRemoval(member.user_id)}
+                          >
+                            <X size={20} aria-hidden="true" />
+                          </IconButton>
+                        ) : null}
                       </>
                     ) : null}
                   </div>

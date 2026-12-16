@@ -264,7 +264,9 @@ administradores, `GET /families/me/invitations`), que sigue siendo la única fue
 - El backend valida firma, audiencia, emisor y expiración del `id_token` de Google; cualquier
   token inválido responde `401` sin crear cuentas.
 - Los JWT propios incluyen `user_id`, `family_id` y `role`.
-- Solo los administradores pueden invitar, promover, revocar administración y expulsar integrantes.
+- Solo los administradores pueden invitar, promover, revocar administración y expulsar integrantes
+  con permiso de miembro. Un administrador no puede dar de baja a otro: para salir debe usar
+  **Abandonar familia**.
 - Un grupo admite como máximo 5 integrantes activos (límite del plan gratuito) y 2 administradores
   activos. Padre y madre son administradores automáticamente mientras estén activos; el resto entra
   como miembro y puede ser promovido por cualquier administrador con cupo libre. Solo un

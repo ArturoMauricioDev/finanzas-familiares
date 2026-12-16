@@ -136,7 +136,7 @@ def test_admin_cannot_remove_self(client, db):
     assert response.status_code == 400
 
 
-def test_admin_can_promote_and_remove_member(client, db):
+def test_admin_can_remove_member(client, db):
     admin = create_user(db, email="admin@example.com")
     create_response = _create_family(client, admin)
     family_id = uuid.UUID(create_response.json()["family"]["id"])
@@ -151,13 +151,6 @@ def test_admin_can_promote_and_remove_member(client, db):
         )
     )
     db.commit()
-
-    promote = client.post(
-        f"/api/v1/families/me/members/{member.id}/promote",
-        headers=auth_headers(admin),
-    )
-    assert promote.status_code == 200
-    assert promote.json() == {"success": True}
 
     remove = client.delete(
         f"/api/v1/families/me/members/{member.id}",
@@ -233,7 +226,7 @@ def test_last_admin_cannot_be_removed(client, db):
     assert membership.estado == StatusEnum.activo
 
 
-def test_admin_can_remove_another_admin_when_one_remains(client, db):
+def test_admin_cannot_remove_another_admin(client, db):
     admin = create_user(db, email="admin@example.com")
     create_response = _create_family(client, admin)
     family_id = uuid.UUID(create_response.json()["family"]["id"])
@@ -254,9 +247,10 @@ def test_admin_can_remove_another_admin_when_one_remains(client, db):
         headers=auth_headers(admin, family_id=family_id, role="admin"),
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Admins cannot remove other admins"
     db.expire_all()
-    removed = (
+    other_membership = (
         db.query(Membership)
         .filter(
             Membership.user_id == other_admin.id,
@@ -264,13 +258,13 @@ def test_admin_can_remove_another_admin_when_one_remains(client, db):
         )
         .one()
     )
-    remaining = (
+    admin_membership = (
         db.query(Membership)
         .filter(Membership.user_id == admin.id, Membership.family_id == family_id)
         .one()
     )
-    assert removed.estado == StatusEnum.inactivo
-    assert remaining.estado == StatusEnum.activo
+    assert other_membership.estado == StatusEnum.activo
+    assert admin_membership.estado == StatusEnum.activo
 
 
 def test_single_member_can_delete_family_with_soft_delete(client, db):

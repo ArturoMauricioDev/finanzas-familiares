@@ -1,3 +1,4 @@
+import { X } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -9,6 +10,7 @@ import { shape, spacing } from "../../lib/generated/tokens";
 import { typeStyle } from "../../lib/ui-styles";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
 import { ErrorMessage } from "../ui/InlineBanner";
 
 export interface InviteCodeProps {
@@ -61,7 +63,19 @@ export function InviteCode({
         <Text style={[typeStyle("labelLarge"), { color: colors.onSurface }]}>
           {t("family.invitationCode")}
         </Text>
-        <Badge label={statusLabel} tone={statusTone} />
+        <View style={styles.headerActions}>
+          <Badge label={statusLabel} tone={statusTone} />
+          {active && onCancel ? (
+            <IconButton
+              label={t("family.deleteInvitationCode")}
+              tone="danger"
+              loading={cancelLoading}
+              onPress={onCancel}
+            >
+              <X color={colors.error} size={20} />
+            </IconButton>
+          ) : null}
+        </View>
       </View>
 
       <Text
@@ -113,14 +127,6 @@ export function InviteCode({
           {onShare ? (
             <Button title={t("common.shareCode")} variant="text" onPress={() => void onShare()} />
           ) : null}
-          {onCancel ? (
-            <Button
-              title={t("family.deleteInvitationCode")}
-              variant="danger"
-              loading={cancelLoading}
-              onPress={onCancel}
-            />
-          ) : null}
         </View>
       ) : null}
     </View>
@@ -138,6 +144,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing[2],
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 0,
+    gap: spacing[1],
   },
   code: {
     letterSpacing: 2,

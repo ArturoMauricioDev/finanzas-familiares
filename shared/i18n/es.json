@@ -385,6 +385,7 @@
       "adminOnlyMembers": "Solo los administradores pueden gestionar integrantes.",
       "memberNotFound": "No encontramos a ese integrante en el grupo.",
       "adminCannotRemoveSelf": "No puedes expulsarte a ti mismo del grupo.",
+      "adminCannotRemoveAdmin": "Los administradores no pueden darse de baja entre sí. Para salir, deben usar «Abandonar familia».",
       "keepOneAdmin": "El grupo debe conservar al menos un administrador.",
       "adminOnlyInvitations": "Solo los administradores pueden generar invitaciones.",
       "invalidInvitation": "La invitación no es válida.",
