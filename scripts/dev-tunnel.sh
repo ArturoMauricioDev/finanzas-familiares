@@ -22,8 +22,10 @@ usage() {
   cat <<'EOF'
 Uso: scripts/dev-tunnel.sh [opciones]
 
-Levanta Docker Compose y un quick tunnel de Cloudflare, y actualiza
-EXPO_PUBLIC_API_URL en frontend-mobile/.env con la URL generada.
+Expone el backend con un túnel HTTPS y actualiza EXPO_PUBLIC_API_URL en
+frontend-mobile/.env con la URL generada. Orden de proveedores: ngrok
+(*.exp.direct del proyecto), quick tunnel de Cloudflare y respaldos SSH
+(Serveo y localhost.run).
 
 Opciones:
   --no-docker          No levanta Docker ni espera a /health.
@@ -42,10 +44,12 @@ Variables de entorno:
                        "pnpm exec expo start --dev-client --tunnel ngrok").
                        Usa "ngrok" para no depender de una cuenta de Expo; el
                        proveedor "expo" requiere `pnpm exec expo login`.
-  TUNNEL_ATTEMPTS      Intentos para crear el túnel (por defecto: 3).
+  TUNNEL_ATTEMPTS      Intentos para el quick tunnel de Cloudflare (por
+                       defecto: 3). Con 0 se omiten y se pasa a los respaldos.
 
-Nota: la URL *.trycloudflare.com cambia en cada arranque. Los EXPO_PUBLIC_*
-se inyectan al empaquetar, así que reinicia Metro con `pnpm start -c`.
+Nota: las URLs de los túneles gratuitos cambian en cada arranque. Los
+EXPO_PUBLIC_* se inyectan al empaquetar, así que reinicia Metro con
+`pnpm start -c`.
 EOF
 }
 
@@ -197,6 +201,22 @@ find_cloudflared() {
   printf '%s\n' "$bin"
 }
 
+find_ngrok() {
+  command -v node >/dev/null 2>&1 || return 1
+  local ngrok_bin
+  ngrok_bin="$(NGROK_BIN_MODULE="$ROOT_DIR/frontend-mobile/node_modules/@expo/ngrok-bin" \
+    node -e 'try { process.stdout.write(require(process.env.NGROK_BIN_MODULE)); } catch (_) {}' 2>/dev/null || true)"
+  if [ -n "$ngrok_bin" ] && [ -x "$ngrok_bin" ]; then
+    printf '%s\n' "$ngrok_bin"
+    return 0
+  fi
+  return 1
+}
+
+ngrok_config_path() {
+  printf '%s\n' "${HOME}/.expo/ngrok.yml"
+}
+
 compose_cmd() {
   if docker compose version >/dev/null 2>&1; then
     COMPOSE=(docker compose)
@@ -295,6 +315,85 @@ start_tunnel() {
   echo "$TUNNEL_PID" > "$PID_FILE"
 }
 
+forward_target() {
+  local forward="${BACKEND_URL#*://}"
+  printf '%s\n' "${forward%%/*}"
+}
+
+backend_port() {
+  local authority port
+  authority="$(forward_target)"
+  case "$authority" in
+    *:*) port="${authority##*:}" ;;
+    *) port="80" ;;
+  esac
+  case "$port" in
+    ''|*[!0-9]*) port="8000" ;;
+  esac
+  printf '%s\n' "$port"
+}
+
+ngrok_hostname() {
+  local settings="$ROOT_DIR/frontend-mobile/.expo/settings.json" rand=""
+  if [ -f "$settings" ]; then
+    rand="$(sed -n 's/.*"urlRandomness"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$settings" \
+      | head -n1 | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
+  fi
+  if [ -z "$rand" ]; then
+    rand="kitho"
+  fi
+  printf '%s-api-%s.exp.direct\n' "$rand" "$(backend_port)"
+}
+
+start_ngrok() {
+  "$NGROK_BIN" http "$(forward_target)" --hostname "$(ngrok_hostname)" \
+    --log=stdout --config="$(ngrok_config_path)" >>"$LOG_FILE" 2>&1 &
+  TUNNEL_PID=$!
+  echo "$TUNNEL_PID" > "$PID_FILE"
+}
+
+wait_for_ngrok_url() {
+  local url="https://$(ngrok_hostname)" i
+  for i in $(seq 1 60); do
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      return 1
+    fi
+    if grep -q 'started tunnel' "$LOG_FILE" 2>/dev/null; then
+      printf '%s\n' "$url"
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+start_serveo() {
+  ssh -T -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
+    -R "80:$(forward_target)" serveo.net >>"$LOG_FILE" 2>&1 &
+  TUNNEL_PID=$!
+  echo "$TUNNEL_PID" > "$PID_FILE"
+}
+
+start_localhost_run() {
+  ssh -T -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
+    -R "80:$(forward_target)" nokey@localhost.run >>"$LOG_FILE" 2>&1 &
+  TUNNEL_PID=$!
+  echo "$TUNNEL_PID" > "$PID_FILE"
+}
+
+verify_tunnel() {
+  local url="$1" i
+  for i in $(seq 1 10); do
+    if curl -fsS --max-time 10 "$url/health" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
 wait_for_tunnel_url() {
   local url=""
   for _ in $(seq 1 120); do
@@ -308,6 +407,86 @@ wait_for_tunnel_url() {
     fi
     sleep 0.5
   done
+  return 1
+}
+
+wait_for_serveo_url() {
+  local url=""
+  for _ in $(seq 1 60); do
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      return 1
+    fi
+    url="$(grep -Eo 'https://[a-z0-9.-]+\.serveousercontent\.com' "$LOG_FILE" | tail -n1 || true)"
+    if [ -n "$url" ]; then
+      printf '%s\n' "$url"
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+wait_for_localhost_run_url() {
+  local url=""
+  for _ in $(seq 1 60); do
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      return 1
+    fi
+    url="$(grep -Eo 'https://[a-z0-9.-]+\.lhr\.life' "$LOG_FILE" | tail -n1 || true)"
+    if [ -n "$url" ]; then
+      printf '%s\n' "$url"
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+stop_tunnel_process() {
+  if [ -n "${TUNNEL_PID:-}" ]; then
+    if kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      kill "$TUNNEL_PID" 2>/dev/null || true
+    fi
+    wait "$TUNNEL_PID" 2>/dev/null || true
+  fi
+  TUNNEL_PID=""
+  rm -f "$PID_FILE"
+}
+
+run_ssh_fallback() {
+  local provider="$1" start_fn="$2" wait_fn="$3"
+  echo "Probando túnel de respaldo $provider..." >&2
+  printf -- '--- fallback %s ---\n' "$provider" >>"$LOG_FILE"
+  "$start_fn"
+  TUNNEL_URL="$("$wait_fn" || true)"
+  if [ -n "$TUNNEL_URL" ] && verify_tunnel "$TUNNEL_URL"; then
+    TUNNEL_PROVIDER="$provider"
+    return 0
+  fi
+  echo "El túnel de respaldo $provider no respondió." >&2
+  stop_tunnel_process
+  TUNNEL_URL=""
+  return 1
+}
+
+try_ngrok() {
+  local config
+  NGROK_BIN="$(find_ngrok || true)"
+  config="$(ngrok_config_path)"
+  if [ -z "$NGROK_BIN" ] || [ ! -f "$config" ]; then
+    return 1
+  fi
+  echo "Abriendo túnel ngrok ($(ngrok_hostname))..."
+  printf -- '--- ngrok ---\n' >>"$LOG_FILE"
+  start_ngrok
+  TUNNEL_URL="$(wait_for_ngrok_url || true)"
+  if [ -n "$TUNNEL_URL" ] && verify_tunnel "$TUNNEL_URL"; then
+    TUNNEL_PROVIDER="ngrok"
+    return 0
+  fi
+  echo "El túnel ngrok no respondió; probando otras alternativas..." >&2
+  stop_tunnel_process
+  TUNNEL_URL=""
   return 1
 }
 
@@ -333,29 +512,42 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 TUNNEL_URL=""
-attempt=1
-while [ "$attempt" -le "$TUNNEL_ATTEMPTS" ]; do
-  if [ "$attempt" -gt 1 ]; then
-    echo "Reintentando túnel ($attempt/$TUNNEL_ATTEMPTS)..." >&2
-    printf -- '--- reintento %s ---\n' "$attempt" >>"$LOG_FILE"
-    sleep 2
-  fi
+TUNNEL_PROVIDER="cloudflare"
 
-  start_tunnel
-  if TUNNEL_URL="$(wait_for_tunnel_url)"; then
-    break
-  fi
+if ! try_ngrok; then
+  attempt=1
+  while [ "$attempt" -le "$TUNNEL_ATTEMPTS" ]; do
+    if [ "$attempt" -gt 1 ]; then
+      echo "Reintentando túnel ($attempt/$TUNNEL_ATTEMPTS)..." >&2
+      printf -- '--- reintento %s ---\n' "$attempt" >>"$LOG_FILE"
+      sleep 2
+    fi
 
-  echo "cloudflared no respondió (intento $attempt/$TUNNEL_ATTEMPTS)." >&2
-  kill "$TUNNEL_PID" 2>/dev/null || true
-  wait "$TUNNEL_PID" 2>/dev/null || true
-  TUNNEL_PID=""
-  TUNNEL_URL=""
-  attempt=$((attempt + 1))
-done
+    start_tunnel
+    TUNNEL_URL="$(wait_for_tunnel_url || true)"
+    if [ -n "$TUNNEL_URL" ]; then
+      if verify_tunnel "$TUNNEL_URL"; then
+        break
+      fi
+      echo "El túnel de Cloudflare no responde en $TUNNEL_URL/health." >&2
+    else
+      echo "cloudflared no respondió (intento $attempt/$TUNNEL_ATTEMPTS)." >&2
+    fi
+
+    stop_tunnel_process
+    TUNNEL_URL=""
+    attempt=$((attempt + 1))
+  done
+
+  if [ -z "$TUNNEL_URL" ] && command -v ssh >/dev/null 2>&1; then
+    run_ssh_fallback serveo start_serveo wait_for_serveo_url ||
+      run_ssh_fallback localhost.run start_localhost_run wait_for_localhost_run_url ||
+      true
+  fi
+fi
 
 if [ -z "$TUNNEL_URL" ]; then
-  echo "No se pudo obtener la URL del túnel tras $TUNNEL_ATTEMPTS intento(s). Log:" >&2
+  echo "No se pudo obtener un túnel operativo. Log:" >&2
   cat "$LOG_FILE" >&2
   exit 1
 fi
@@ -368,6 +560,7 @@ fi
 update_env_file "$ENV_FILE" "$TUNNEL_URL"
 
 echo
+echo "Proveedor:       $TUNNEL_PROVIDER"
 echo "URL del backend: $TUNNEL_URL"
 echo "Health:          $TUNNEL_URL/health"
 echo "Actualizado:     $ENV_FILE"

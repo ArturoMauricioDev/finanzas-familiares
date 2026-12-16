@@ -142,10 +142,14 @@ nueva:
 ./scripts/dev-tunnel.sh --stop   # detiene un túnel que quedó en ejecución
 ```
 
-La URL `*.trycloudflare.com` cambia en cada arranque; el script se encarga de actualizarla. Si
-`cloudflared` no está instalado lo descarga en `~/.cache/kitho`. Con `--expo` se ejecuta
+El script verifica `GET /health` antes de escribir la URL en `frontend-mobile/.env`. El orden de
+proveedores es: ngrok del proyecto (`*.exp.direct`, reutiliza la configuración de Expo en
+`~/.expo/ngrok.yml`), quick tunnel de Cloudflare (`*.trycloudflare.com`) y respaldos SSH con
+`serveo.net` (`*.serveousercontent.com`) y `localhost.run` (`*.lhr.life`). `TUNNEL_ATTEMPTS`
+controla los intentos de Cloudflare (por defecto 3; `0` los omite y pasa directo a los respaldos).
+Si `cloudflared` no está instalado lo descarga en `~/.cache/kitho`. Con `--expo` se ejecuta
 `pnpm exec expo start --dev-client --tunnel ngrok`; puedes cambiarlo con `EXPO_CMD`. Se usa el
-proveedor `ngrok` porque el túnel propio de Expo (`--tunnel` sin proveedor) exige
+proveedor `ngrok` de Expo porque el túnel propio de Expo (`--tunnel` sin proveedor) exige
 `pnpm exec expo login`. Como los `EXPO_PUBLIC_*` se inyectan al empaquetar, reinicia Metro después
 de cambiar de URL: `--clear` hace eso mismo y además limpia la caché de Metro (`expo start --clear`).
 
