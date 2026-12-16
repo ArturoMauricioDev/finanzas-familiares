@@ -140,3 +140,13 @@ El wizard no añade entidades ni columnas. El borrador vive solo en el cliente:
 `{step, nombre, moneda, rolFamiliar}`, persistido bajo `kitho_family_draft` y limpiado al crear
 (FR-041) o descartar. No contiene secretos ni datos de servidor. En el éxito se reutiliza
 `FamilyCreateResponse` (`family_id`, `tokens`, `membership`).
+
+## Tiempo real (enmienda 2026-12-16, sin cambios de datos)
+
+El canal `/api/v1/ws/family` no crea tablas, columnas ni migraciones: es solo transporte de
+invalidaciones. El estado vive en memoria del proceso Uvicorn (`manager` por `family_id` y
+`user_id`) y se reconstruye al reconectar los clientes; ningún dato de integrantes, invitaciones,
+roles o permisos se guarda ni se envía por el socket. Los eventos se calculan tras `commit()` a
+partir de las mutaciones ya persistidas y su pérdida no afecta a la consistencia porque REST sigue
+siendo la fuente de verdad. El límite de escalado y la futura migración a Redis pub/sub están en
+`research.md` R19 y `contracts/api-realtime.md`.

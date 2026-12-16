@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { axe } from "jest-axe";
 import type { ReactNode } from "react";
 
@@ -55,6 +55,7 @@ jest.mock("@/lib/session", () => ({
   clearPendingInviteCode: jest.fn(),
   capturePendingInviteFromUrl: jest.fn(() => null),
   applyFamilyLeft: jest.fn(),
+  getAccessToken: jest.fn(() => "access"),
 }));
 
 jest.mock("@/lib/api", () => {
@@ -122,8 +123,29 @@ const family = {
   fecha_creacion: "2026-10-29T00:00:00Z",
 };
 
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(public url: string) {
+    FakeWebSocket.instances.push(this);
+  }
+
+  send() {}
+
+  close() {
+    this.readyState = 3;
+  }
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
+  FakeWebSocket.instances = [];
+  (globalThis as { WebSocket?: unknown }).WebSocket = FakeWebSocket;
   mockApi.listInvitations.mockResolvedValue([]);
   mockSearchParams.delete("token");
   mockSession.getPendingInviteCode.mockReturnValue(null);
@@ -737,6 +759,84 @@ describe("web onboarding flows", () => {
     expect(await screen.findByText("Invitaciones")).toBeInTheDocument();
     expect(screen.getByText("ABCD-1234")).toBeInTheDocument();
     expect(screen.getByText("Invitación para: Abuela")).toBeInTheDocument();
+  });
+
+  it("removes an accepted invitation and shows the new member on the next refresh", async () => {
+    const refreshCallbacks: (() => void)[] = [];
+    const setIntervalSpy = jest.spyOn(window, "setInterval").mockImplementation(((
+      handler: Parameters<typeof window.setInterval>[0],
+    ) => {
+      if (typeof handler === "function") refreshCallbacks.push(() => handler());
+      return 1 as unknown as ReturnType<typeof window.setInterval>;
+    }) as typeof window.setInterval);
+
+    try {
+      useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+      mockApi.getFamily
+        .mockResolvedValueOnce({
+          family,
+          members: [
+            {
+              user_id: "user-1",
+              nombre_visualizacion: "Ana",
+              foto_avatar: null,
+              role: "admin",
+              parentesco: null,
+              estado: "activo",
+            },
+          ],
+          member_count: 1,
+        })
+        .mockResolvedValue({
+          family,
+          members: [
+            {
+              user_id: "user-1",
+              nombre_visualizacion: "Ana",
+              foto_avatar: null,
+              role: "admin",
+              parentesco: null,
+              estado: "activo",
+            },
+            {
+              user_id: "user-2",
+              nombre_visualizacion: "Luis",
+              foto_avatar: null,
+              role: "member",
+              parentesco: "hijo",
+              estado: "activo",
+            },
+          ],
+          member_count: 2,
+        });
+      mockApi.listInvitations
+        .mockResolvedValueOnce([
+          {
+            invitation_id: "invitation-1",
+            codigo: "ABCD1234",
+            rol_familiar: "hijo",
+            usado: false,
+            expira_en: "2027-12-03T00:00:00Z",
+          },
+        ])
+        .mockResolvedValue([]);
+
+      render(<FamilyMembersPage />);
+      expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 30000);
+      expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === 5000)).toBe(false);
+      expect(screen.queryByText("Luis")).not.toBeInTheDocument();
+      expect(refreshCallbacks.length).toBeGreaterThanOrEqual(2);
+
+      await act(async () => {
+        for (const refresh of refreshCallbacks) refresh();
+      });
+
+      await waitFor(() => expect(screen.queryByText("ABCD-1234")).not.toBeInTheDocument());
+      expect(await screen.findByText("Luis")).toBeInTheDocument();
+    } finally {
+      setIntervalSpy.mockRestore();
+    }
   });
 
   it("retries when the pending invitations fail to load", async () => {

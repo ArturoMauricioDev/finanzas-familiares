@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+
+import { AppState } from "react-native";
 
 import { api, ApiError, refreshSession } from "../lib/api";
 import * as auth from "../lib/auth";
@@ -60,6 +62,7 @@ jest.mock("../lib/session", () => ({
   clearPendingInviteCode: jest.fn(async () => {}),
   applyFamilyLeft: jest.fn(),
   sessionNeedsRefresh: jest.fn(() => false),
+  getAccessToken: jest.fn(async () => "access"),
 }));
 
 jest.mock("../lib/api", () => {
@@ -128,8 +131,29 @@ const family = {
   fecha_creacion: "2026-10-29T00:00:00Z",
 };
 
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(public url: string) {
+    FakeWebSocket.instances.push(this);
+  }
+
+  send() {}
+
+  close() {
+    this.readyState = 3;
+  }
+}
+
 beforeEach(async () => {
   jest.clearAllMocks();
+  FakeWebSocket.instances = [];
+  (globalThis as { WebSocket?: unknown }).WebSocket = FakeWebSocket;
   mockApi.listInvitations.mockResolvedValue([]);
   delete mockParams.token;
   mockSession.getSession.mockResolvedValue(null);
@@ -693,6 +717,88 @@ describe("mobile onboarding flows", () => {
     expect(await screen.findByText("Invitaciones")).toBeTruthy();
     expect(screen.getByText("ABCD-1234")).toBeTruthy();
     expect(screen.getByText("Invitación para: Abuela")).toBeTruthy();
+  });
+
+  it("removes an accepted invitation and shows the new member on the next refresh", async () => {
+    const previousAppState = (AppState as { currentState: string | null | undefined }).currentState ?? null;
+    (AppState as { currentState: string | null }).currentState = "active";
+    const refreshCallbacks: (() => void)[] = [];
+    const setIntervalSpy = jest.spyOn(global, "setInterval").mockImplementation(((
+      handler: Parameters<typeof setInterval>[0],
+    ) => {
+      if (typeof handler === "function") refreshCallbacks.push(() => handler());
+      return 1 as unknown as ReturnType<typeof setInterval>;
+    }) as typeof setInterval);
+
+    try {
+      useSession(buildSession({ user: { ...buildSession().user, role: "admin" } }));
+      mockApi.getFamily
+        .mockResolvedValueOnce({
+          family,
+          members: [
+            {
+              user_id: "user-1",
+              nombre_visualizacion: "Ana",
+              foto_avatar: null,
+              role: "admin",
+              parentesco: null,
+              estado: "activo",
+            },
+          ],
+          member_count: 1,
+        })
+        .mockResolvedValue({
+          family,
+          members: [
+            {
+              user_id: "user-1",
+              nombre_visualizacion: "Ana",
+              foto_avatar: null,
+              role: "admin",
+              parentesco: null,
+              estado: "activo",
+            },
+            {
+              user_id: "user-2",
+              nombre_visualizacion: "Luis",
+              foto_avatar: null,
+              role: "member",
+              parentesco: "hijo",
+              estado: "activo",
+            },
+          ],
+          member_count: 2,
+        });
+      mockApi.listInvitations
+        .mockResolvedValueOnce([
+          {
+            invitation_id: "invitation-1",
+            codigo: "ABCD1234",
+            rol_familiar: "hijo",
+            usado: false,
+            expira_en: "2027-12-03T00:00:00Z",
+          },
+        ])
+        .mockResolvedValue([]);
+
+      await render(<FamilyMembersScreen />);
+      expect(await screen.findByText("ABCD-1234")).toBeTruthy();
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 30000);
+      expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === 5000)).toBe(false);
+      expect(screen.queryByText("Luis")).toBeNull();
+      expect(refreshCallbacks.length).toBeGreaterThanOrEqual(2);
+
+      await act(async () => {
+        for (const refresh of refreshCallbacks) refresh();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+
+      expect(screen.queryByText("ABCD-1234")).toBeNull();
+      expect(await screen.findByText("Luis")).toBeTruthy();
+    } finally {
+      (AppState as { currentState: string | null }).currentState = previousAppState;
+      setIntervalSpy.mockRestore();
+    }
   });
 
   it("retries when the pending invitations fail to load", async () => {

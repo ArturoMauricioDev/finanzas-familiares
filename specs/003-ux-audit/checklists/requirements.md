@@ -36,3 +36,11 @@
 - Observación de UX Gate (no bloquea planificación): falta el enlace visible a privacidad/términos
   (UX-02.2). La jerarquía de la pantalla de elegir familia quedó decidida el 2026-11-19 (contextual:
   con código → unirme; sin código → crear; FR-029/FR-030).
+
+## Enmiendas posteriores
+
+- **2026-12-15**: límites gratuitos (5 integrantes, 2 administradores), permiso de administración
+  separado del rol familiar, revocación y grandfathering; FR-056...FR-061.
+- **2026-12-16**: actualización híbrida WebSocket + REST; FR-062 reescrito, FR-063...FR-065 y
+  SC-022/SC-023. Requisitos medibles, sin `NEEDS CLARIFICATION` y con contrato propio
+  (`contracts/api-realtime.md`).

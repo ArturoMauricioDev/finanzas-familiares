@@ -28,6 +28,17 @@ administradores activos**, promoción de miembros a administradores, revocación
 sobre administradores promovidos no padre/madre, rol familiar fijo, grandfathering de familias por
 encima de los límites y placeholder de nombre visible `ana`. Ver `Phase 4 — Enmienda 2026-12-15`.
 
+**Enmienda 2026-12-15 · refresco automático** (FR-062, UX-10): primera solución con revalidación
+periódica de Familia para retirar un código aceptado y mostrar a la persona nueva sin recargar. Se
+conserva como antecedente en `Phase 5 — Refresco automático de Familia` y `R18` en `research.md`.
+
+**Enmienda 2026-12-16 · actualización híbrida WebSocket + REST** (FR-062...FR-065, SC-022/SC-023,
+UX-10): sustituye el polling de 5 s por un WebSocket autenticado que solo señala invalidaciones y
+mantiene REST como única fuente de verdad. Sin socket abierto, respaldo REST cada 30 s; al recuperar
+foco/visibilidad/`AppState` se refresca una vez y se reconecta. Sin cambios de modelo de datos,
+migraciones, dependencias, tokens visuales ni copy. Ver `Phase 6 — Actualización híbrida WebSocket +
+REST` y `R19` en `research.md`.
+
 ## Summary
 
 Quien invita declara el rol de la persona invitada (`padre`, `madre`, `hijo`, `hija`, `tío`,
@@ -361,6 +372,161 @@ shared/
 un permiso que padre/madre tienen siempre y que otros miembros pueden recibir y perder según las
 reglas; la autoridad sigue en backend (Principio V), sin dependencias ni valores visuales nuevos.
 
+## Phase 5 — Refresco automático de Familia (Enmienda 2026-12-15) · antecedente
+
+> Sustituida por Phase 6 (2026-12-16): el intervalo de 5 s se elimina y se reemplaza por señal
+> WebSocket + respaldo REST de 30 s. Se conserva esta fase como registro histórico y la revalidación
+> silenciosa, el foco/`AppState` y el manejo de `createdInvitation`/`pendingCancellation` siguen
+> vigentes en la Fase 6.
+
+**Alcance original**: FR-062 y UX-10. Sin cambios de backend, contrato, modelo de datos ni copy
+compartido.
+
+**Diseño**
+
+1. **Web**: intervalo de 5 s mientras `document.visibilityState === "visible"` y listeners de
+   `focus`/`visibilitychange`. Revalida `getFamily` siempre y `listInvitations` solo para
+   administradores.
+2. **Móvil**: intervalo de 5 s mientras `AppState.currentState === "active"` y listener de retorno a
+   primer plano (`change` → `active`). Revalida familia e invitaciones con la misma regla de admin.
+3. **Refresco silencioso**: las revalidaciones de fondo no activan `loading` ni muestran errores
+   transitorios; los `401`/`403` de familia conservan el manejo de sesión existente. Si un código
+   deja de estar pendiente, se retira del listado, del diálogo de invitación (`createdInvitation`) y
+   de cualquier confirmación de cancelación abierta.
+4. **Pruebas**: simular el tick de refresco en web y móvil y verificar que un código aceptado
+   desaparece y aparece el nuevo integrante.
+
+**Archivos**
+
+```text
+frontend-web/app/(app)/family/members/page.tsx   # polling silencioso + foco/visibilidad
+frontend-web/__tests__/flows.test.tsx            # prueba de refresco
+frontend-mobile/app/(app)/(tabs)/family/members.tsx  # polling silencioso + AppState
+frontend-mobile/__tests__/flows.test.tsx          # prueba de refresco
+specs/003-ux-audit/                               # FR-062, UX-10, quickstart, tareas y checklist
+```
+
+**Matriz de estados (refresco)**
+
+| Estado | Comportamiento |
+| --- | --- |
+| Carga inicial | sin cambios (`loading` solo en la carga inicial o reintento manual) |
+| Refresco de fondo | silencioso; conserva el contenido y no muestra spinner |
+| Error transitorio | se ignora en segundo plano y no reemplaza el contenido |
+| Éxito | el código aceptado desaparece y el integrante nuevo aparece sin recargar |
+| Offline | se conserva el último estado; el siguiente tick reintenta |
+| Sesión inválida | `401`/`403` de familia ejecutan el flujo de sesión existente |
+
+**Constitution Check (enmienda)**: sin violaciones. No hay dependencias ni valores visuales nuevos;
+la revalidación consulta los endpoints existentes y no introduce lógica de negocio en cliente
+(Principios II, V y UX).
+
+
+## Phase 6 — Actualización híbrida WebSocket + REST (Enmienda 2026-12-16)
+
+**Alcance**: FR-062, FR-063, FR-064, FR-065, SC-022 y SC-023; cierre de UX-10. Sin cambios de
+modelo de datos, migraciones, dependencias, tokens visuales ni copy/i18n.
+
+**Arquitectura**
+
+1. **Señal de invalidación, no de datos**: WebSocket en `/api/v1/ws/family`; los eventos solo dicen
+   `family.changed` o `invitations.changed` con `family_id`. Los clientes siempre revalidan por
+   REST (`GET /families/me` y, para administradores, `GET /families/me/invitations`), que sigue
+   siendo la única fuente de verdad y donde viven las reglas de negocio.
+2. **Backend**:
+   - `backend/app/realtime/manager.py`: gestor en memoria por familia y por usuario, envíos
+     serializados por conexión con `asyncio.Lock`; captura del event loop al conectar y publicación
+     thread-safe desde rutas síncronas con `run_coroutine_threadsafe`; sin conexiones es no-op;
+     nunca lanza hacia la mutación.
+   - `backend/app/realtime/auth.py`: valida el token de acceso (tipo `access`, expiración, usuario
+     activo, membresía activa y familia activa) reutilizando `verify_token` y los modelos actuales.
+   - `backend/app/realtime/events.py`: `publish_family_changed` y `publish_invitations_changed`
+     detrás de las cuales se podrá cambiar a Redis pub/sub si se escala.
+   - `backend/app/api/v1/realtime.py`: handshake `accept`, auth por primer mensaje
+     `{"type":"auth","token":"..."}` en ≤5 s, validación de `Origin` contra CORS si existe,
+     respuesta `ready` (`protocol: 1`, `family_id`), `ping`/`pong`, cierre por expiración del token
+     (`4401`) y códigos `4400`/`4401`/`4403`/`4408`.
+   - Emisión después de `commit()` y antes de cerrar conexiones afectadas en invitaciones, familia y
+     perfil/cuenta.
+3. **Protocolo** (detalle en `contracts/api-realtime.md`):
+   - Cliente → servidor: `auth` (solo primer mensaje) y `ping`.
+   - Servidor → cliente: `ready`, `pong`, `family.changed`, `invitations.changed`.
+   - Cierres: `4400` mensaje inválido, `4401` token inválido/caducado/inactivo, `4403` sin
+     membresía o membresía retirada, `4408` timeout de auth; `1008` si `Origin` no está permitido.
+   - Heartbeat: `ping` cada 25 s; sin `pong` en 10 s se cierra el socket y se reconecta.
+4. **Clientes web y móvil (paridad)**:
+   - `lib/realtime.ts`: deriva `ws://`/`wss://` desde `NEXT_PUBLIC_API_URL`/`EXPO_PUBLIC_API_URL`
+     y parsea mensajes.
+   - `hooks/useFamilyRealtime.ts`: conexión, auth por mensaje, `ready` → refresco, eventos →
+     invalidación, heartbeat, reconexión con backoff 1/2/4/8/16/máx. 30 s + jitter (se reinicia
+     en `ready`), contador de generación para ignorar sockets antiguos, `4401` → refrescar sesión
+     una vez y reconectar, `4403` → reconciliación existente sin bucle, cierre al ocultar pestaña o
+     pasar a segundo plano y al volver refrescar una vez y reconectar.
+   - Pantalla Familia: reemplaza los intervalos de 5 s por el hook y un refresco de respaldo de
+     30 s solo mientras el socket no esté abierto y la pantalla esté visible/activa; agrupa
+     invalidaciones (~200 ms) y evita peticiones concurrentes duplicadas; conserva el refresco
+     silencioso y la limpieza de `createdInvitation`/`pendingCancellation`.
+5. **Eventos por mutación**:
+
+   | Mutación confirmada | Eventos | Cierre de conexiones |
+   | --- | --- | --- |
+   | Crear invitación | `invitations.changed` | — |
+   | Revocar invitación | `invitations.changed` | — |
+   | Aceptar invitación | `family.changed`, `invitations.changed` | — |
+   | Promover / revocar administración | `family.changed` | — |
+   | Expulsar integrante | `family.changed` | expulsado `4403` tras el evento |
+   | Salir de la familia | `family.changed` | quien sale `4403` tras el evento |
+   | Eliminar familia | `family.changed` | todas `4403` tras el evento |
+   | Actualizar perfil | `family.changed` | — |
+   | Eliminar cuenta | `family.changed` | la cuenta `4403` (o todas si elimina la familia) |
+   | Caducidad de invitación | — | la cubren foco y respaldo REST |
+
+**Escalado**: el gestor en memoria es válido para el único proceso Uvicorn actual, que no usa
+`--workers >1`; para varias instancias se sustituirá la publicación por Redis pub/sub sin cambiar el
+contrato. El scheduler es un proceso separado y no aloja WebSocket.
+
+**Archivos**
+
+```text
+backend/app/realtime/{__init__,manager,auth,events}.py  # gestor, auth y publicación
+backend/app/api/v1/realtime.py                          # endpoint /api/v1/ws/family
+backend/app/core/{config,deps}.py                       # timeouts y fábrica de sesión inyectable
+backend/app/main.py                                     # registro del router
+backend/app/services/{invitation,family,user}_service.py # publicación tras commit y cierres
+backend/tests/test_realtime.py                          # contrato, seguridad, eventos y limpieza
+frontend-web/{lib/realtime.ts,hooks/useFamilyRealtime.ts}
+frontend-web/app/(app)/family/members/page.tsx          # integración + respaldo 30 s
+frontend-web/__tests__/{realtime.test.tsx,flows.test.tsx}
+frontend-mobile/{lib/realtime.ts,hooks/useFamilyRealtime.ts}
+frontend-mobile/app/(app)/(tabs)/family/members.tsx     # integración + respaldo 30 s
+frontend-mobile/__tests__/{realtime.test.tsx,flows.test.tsx}
+specs/003-ux-audit/contracts/api-realtime.md            # contrato del canal
+specs/003-ux-audit/                                     # spec, plan, research, tasks, contratos,
+                                                        # quickstart, checklist, auditoría y README
+```
+
+**Matriz de estados (tiempo real)**
+
+| Estado | Comportamiento |
+| --- | --- |
+| Socket conectado (`ready`) | refresco inicial; eventos invalidan por REST; sin polling |
+| Conectando / reconectando | backoff 1→30 s con jitter; respaldo REST cada 30 s solo si no está abierto |
+| Pestaña oculta / app en segundo plano | socket cerrado y refrescos detenidos |
+| Retorno a visible/activo | refresco una vez y reconexión |
+| Token caducado (`4401`) | refresco de sesión una vez; si falla, se conserva el flujo de sesión actual |
+| Sin membresía (`4403`) | reconciliación de sesión existente (redirección/limpieza) sin bucle de reconexión |
+| Error transitorio de REST | se ignora en segundo plano; se conserva el último estado |
+| Sin socket / offline | último estado visible; el respaldo de 30 s o el foco reintentan |
+
+**Pruebas**: backend con TestClient WebSocket (handshake, auth inválida/timeout, origin,
+aislamiento, `ready`/`ping`/`pong`, expiración, eventos por mutación y cierre tras expulsión/salida/
+eliminación); web y móvil con `WebSocket` simulado y timers falsos (URL ws/wss, auth por mensaje,
+eventos, heartbeat, backoff, `4401`/`4403`, ocultar/segundo plano y respaldo de 30 s sin 5 s).
+
+**Constitution Check (enmienda)**: sin violaciones. REST y backend siguen siendo autoridad
+(Principio V); el cliente no recibe datos de negocio por WebSocket ni duplica reglas; no hay
+dependencias, tokens visuales ni copy nuevos; `uvicorn[standard]` ya soporta WebSocket.
+
 ## UX Gate (skill `kitho-ux`)
 
 Toda pantalla tocada cumple, antes de cerrar B2:
@@ -395,6 +561,11 @@ Toda pantalla tocada cumple, antes de cerrar B2:
 11. **Integrantes en una sola fila (web y móvil)**: identidad truncada con elipsis y acciones
     (lápiz, flecha y X) siempre visibles en la misma fila, de 320 a 1440 px en web y con texto
     grande en móvil; el orden por rol es idéntico en web y móvil (FR-053, FR-054).
+12. **Actualización sin ruido (híbrida)**: la pantalla Familia usa el WebSocket solo como señal
+    de invalidación y revalida por REST; con el socket abierto no hay polling de 5 s y sin socket se
+    conserva el respaldo de 30 s. Al recuperar foco/visibilidad/`AppState` refresca una vez; no
+    muestra carga inicial ni errores transitorios y retira el código aceptado sin recargar
+    (FR-062...FR-065, SC-022/SC-023, UX-10).
 
 ### Re-evaluación del Constitution Check
 

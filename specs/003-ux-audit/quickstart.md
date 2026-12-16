@@ -184,6 +184,47 @@ verticalmente y cabe con scroll interno si el viewport es bajo.
    promovido automáticamente; si queda al menos un administrador, no cambia ningún permiso.
 8. Abrir el perfil y verificar que el placeholder del nombre visible es exactamente `ana` en español
    e inglés.
+9. Con una invitación pendiente, aceptarla desde otra cuenta y verificar que en la pantalla de quien
+   invitó el código desaparece y la persona nueva aparece en ≤2 s sin recargar la pantalla.
+
+## Escenario 11 — Actualización híbrida WebSocket + REST
+
+**Contrato**: [contracts/api-realtime.md](./contracts/api-realtime.md). Requiere `NEXT_PUBLIC_API_URL`
+(web) / `EXPO_PUBLIC_API_URL` (móvil) apuntando a la API; la URL del socket se deriva a `ws://` o
+`wss://`.
+
+1. Abrir la pantalla Familia en web (y en móvil) con la cuenta A administradora y una invitación
+   pendiente; comprobar en las herramientas de red que hay una conexión `/api/v1/ws/family`, que el
+   primer mensaje enviado es `{"type":"auth","token":"..."}` y que tras él llega `ready`. La URL no
+   debe contener el token.
+2. Confirmar que no existe ninguna petición periódica cada 5 s: con el socket abierto no hay polling.
+3. Con la cuenta B, aceptar la invitación. En la pantalla de A el código desaparece y B aparece en
+   Integrantes en ≤2 s sin recargar. Las peticiones REST disparadas son `GET /families/me` y (si A
+   administra) `GET /families/me/invitations`.
+4. Probar mutaciones de Familia (crear/revocar invitación, promover/revocar administración,
+   actualizar perfil): comprobar que llegan `invitations.changed` o `family.changed` con `family_id`
+   y que la vista se actualiza revalidando por REST. Ningún mensaje del socket debe contener
+   integrantes, códigos, roles ni permisos.
+5. Con la cuenta B, salir o ser expulsada mientras tiene la pantalla abierta: debe recibir primero
+   `family.changed` y después el cierre `4403`; su siguiente revalidación REST la lleva al flujo de
+   sesión/familia existente sin bucle de reconexión.
+6. Simular caída del socket (cortar la red o detener el backend): sin errores visibles, reintentos de
+   reconexión con backoff 1, 2, 4, 8, 16 y máximo 30 s con jitter, y respaldo REST cada 30 s mientras
+   el socket no esté abierto; al restaurar el servicio, reconecta, recibe `ready`, refresca y
+   reinicia el backoff.
+7. Ocultar la pestaña (web) o pasar la app a segundo plano (móvil): el socket se cierra y se detienen
+   los refrescos. Al volver: un refresco REST y reconexión.
+8. Esperar 25 s con el socket abierto: debe enviarse `ping` y recibirse `pong`. Si no llega `pong`
+   en 10 s, el cliente cierra y reconecta.
+9. Forzar token caducado o inválido: el servidor cierra con `4401`; el cliente intenta refrescar la
+   sesión una vez y reconecta, sin bucle si falla. Sin token, sin membresía activa o con `Origin` no
+   permitido se aplican los códigos `4400`/`4401`/`4403`/`4408`/`1008` del contrato.
+10. Dejar caducar una invitación sin mutación: no llega evento; al recuperar foco/visibilidad o en el
+    siguiente respaldo REST desaparece del listado.
+
+**Esperado**: cambios reflejados en ≤2 s con socket y en ≤30 s sin socket; cero polling de 5 s; cero
+tokens en URL o logs; ningún dato de negocio viajando por WebSocket; sin errores visibles ni
+parpadeo de carga inicial durante las revalidaciones.
 
 ## Verificación automatizada
 
@@ -220,7 +261,13 @@ Se suman los tests de la enmienda 2026-12-15: límite de 5 integrantes y 2 admin
 idempotente y bloqueo con 2 administradores, revocación solo por padre/madre sobre promovidos no
 padre/madre, inmutabilidad de `rol_familiar`, reasignación al más antiguo solo con 0 administradores,
 grandfathering de familias por encima de límites, bloqueo de invitaciones/uniones/promociones y
-placeholder `ana` en español e inglés (FR-056...FR-061).
+placeholder `ana` en español e inglés (FR-056...FR-061). Se añade la prueba de refresco automático de
+integrantes e invitaciones sin recargar (FR-062) en web y móvil.
+Se suman los tests de la enmienda 2026-12-16: backend con TestClient WebSocket (auth por primer
+mensaje, token inválido/caducado/refresh token, `Origin`, timeout, heartbeat, expiración de conexión,
+aislamiento por familia, eventos por mutación y cierres tras expulsión/salida/eliminación), y en web
+y móvil con `WebSocket` simulado (URL ws/wss, parseo, auth, eventos, heartbeat, backoff, `4401`/`4403`,
+ocultar pestaña/`AppState` y respaldo de 30 s sin intervalos de 5 s) (FR-062...FR-065, SC-022/SC-023).
 
 ## Limpieza
 

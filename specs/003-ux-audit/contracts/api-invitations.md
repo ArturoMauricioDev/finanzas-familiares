@@ -262,3 +262,17 @@ administrador, no se cambia ningún permiso.
 | `family.revokeAdminConfirmBody` | ¿Revocar la administración de {name}? Seguirá formando parte de la familia. | Revoke administrator access for {name}? They will remain part of the family. |
 | `family.revokeAdminConfirm` | Revocar administración | Revoke administrator access |
 | `family.inviteAdminFullHint` | Ya hay 2 administradores. Para invitar a un padre o una madre, primero revoca una administración. | There are already 2 administrators. To invite a father or mother, first revoke administrator access. |
+
+---
+
+## 8. Invalidación en tiempo real (enmienda 2026-12-16)
+
+Las respuestas y reglas de este contrato **no cambian**. Tras confirmar una mutación, el backend
+publica invalidaciones best-effort por WebSocket (`contracts/api-realtime.md`):
+
+- Crear o revocar una invitación → `invitations.changed`.
+- Aceptar una invitación → `family.changed` y `invitations.changed`.
+
+La pantalla Familia reacciona revalidando por REST `GET /families/me` y, para administradores,
+`GET /families/me/invitations`; el WebSocket no transporta códigos, integrantes, roles ni permisos.
+Un fallo de publicación no afecta a la respuesta de estos endpoints.

@@ -14,6 +14,7 @@ from app.models.membership import (
     StatusEnum,
 )
 from app.models.user import User
+from app.realtime.events import publish_family_changed
 
 
 def _utcnow() -> datetime:
@@ -251,6 +252,7 @@ def promote_member(db: Session, admin_id, user_id):
 
     target.role = RoleEnum.admin
     db.commit()
+    publish_family_changed(family_id)
     return {"success": True}
 
 
@@ -299,6 +301,7 @@ def revoke_member_admin(db: Session, admin_id, user_id):
 
     target.role = RoleEnum.member
     db.commit()
+    publish_family_changed(family_id)
     return {"success": True}
 
 
@@ -364,6 +367,7 @@ def remove_member(db: Session, admin_id, user_id):
 
     target.estado = StatusEnum.inactivo
     db.commit()
+    publish_family_changed(family_id, close_user_id=user_id)
     return {"success": True}
 
 
@@ -446,9 +450,11 @@ def leave_family(db: Session, user_id):
             detail="Family can only be deleted when it has one member",
         )
 
+    family_id = family.id
     locked.estado = StatusEnum.inactivo
     _reassign_admin_if_needed(db, family.id)
     db.commit()
+    publish_family_changed(family_id, close_user_id=user_id)
 
     from app.schemas.family import FamilyLifecycleResponse
 
@@ -497,10 +503,12 @@ def delete_family(db: Session, user_id):
             detail="Family can only be deleted when it has one member",
         )
 
+    family_id = family.id
     family.estado = FamilyStatusEnum.eliminado
     family.fecha_eliminacion = _utcnow()
     locked.estado = StatusEnum.inactivo
     db.commit()
+    publish_family_changed(family_id, close_all=True)
 
     from app.schemas.family import FamilyLifecycleResponse
 

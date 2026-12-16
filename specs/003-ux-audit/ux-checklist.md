@@ -1,6 +1,6 @@
 # UX Gate — Ciclo de vida de la familia (B2 ampliado)
 
-**Feature**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Actualizado**: 2026-11-20
+**Feature**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Actualizado**: 2026-12-16
 **Referencia**: `.opencode/skills/kitho-ux/SKILL.md`, `docs/ux-playbook.md`
 **Pantallas alcanzadas**: Miembros (roles tío/abuelo/otro, vínculo condicional, generar y mostrar
 código), Unirse con código, Elegir familia, Crear familia, Home. Login y perfil vienen de B1 y se
@@ -195,3 +195,49 @@ pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se ve
 - [x] **Verificación automatizada**: backend `pytest -q` 157 passed / 2 skipped; web y móvil
       typecheck y lint sin errores (solo warnings previos de `set-state-in-effect` en móvil);
       `check-contrast` 38 pares y `check-ui` 139 archivos en verde.
+
+## 12. Enmienda 2026-12-15 — refresco automático de Familia (FR-062, UX-10)
+
+- [x] **Revalidación automática**: web revalida `getFamily` y, para administradores,
+      `listInvitations` mientras la pestaña está visible y al recuperar foco; móvil lo hace con
+      `AppState.currentState === "active"` y al volver a primer plano. Intervalo de 5 s.
+- [x] **Sin parpadeo ni ruido**: la revalidación silenciosa no activa la carga inicial ni reemplaza
+      el contenido por errores transitorios; los errores 401/403 de familia mantienen el manejo de
+      sesión existente.
+- [x] **Invitación aceptada**: al desaparecer un código del listado pendiente se retira también del
+      diálogo de invitación y se cierra cualquier confirmación de cancelación asociada; la lista de
+      integrantes se actualiza con la persona nueva.
+- [x] **Pruebas**: flujos web y móvil simulan el tick de refresco y verifican que el código aceptado
+      desaparece y aparece el nuevo integrante sin recargar.
+
+## 13. Enmienda 2026-12-16 — actualización híbrida WebSocket + REST (FR-062...FR-065)
+
+- [x] **Señal, no datos**: el WebSocket `/api/v1/ws/family` solo transporta `auth`, `ping`/`pong`,
+      `ready` e invalidaciones `family.changed` / `invitations.changed` con `family_id`. Ningún
+      integrante, código, rol ni permiso viaja por el socket; REST sigue siendo la única fuente de
+      verdad y no se duplican reglas en cliente.
+- [x] **Seguridad**: token en el primer mensaje (≤5 s), nunca en URL ni logs; `Origin` validado si
+      existe; cierres `4400`/`4401`/`4403`/`4408` (`1008` origen) y expiración de conexión con
+      `4401`; aislamiento estricto por familia.
+- [x] **Sin polling de 5 s**: con el socket abierto no hay intervalos de 5 s. Sin socket abierto se
+      mantiene un respaldo REST cada 30 s y se reintenta con backoff 1, 2, 4, 8, 16 y máximo 30 s con
+      jitter, reiniciado en `ready`.
+- [x] **Ciclo de vida**: heartbeat `ping`/`pong` (25 s / 10 s); al ocultar pestaña o pasar a segundo
+      plano se cierra el socket y se detienen refrescos; al volver se refresca una vez y se reconecta;
+      al recibir `ready` se refresca una vez.
+- [x] **Robustez de UI**: las invalidaciones se agrupan (~200 ms), no se solapan peticiones
+      concurrentes duplicadas, un contador de generación ignora sockets obsoletos y la revalidación
+      de fondo conserva la matriz de estados existente (sin carga inicial ni errores transitorios).
+- [x] **Reconciliación**: `4401` intenta refrescar la sesión una vez y reconecta; `4403` sigue el
+      flujo de sesión/familia existente sin bucle. Expulsión/salida/eliminación notifican antes del
+      cierre `4403`.
+- [x] **Paridad web/móvil**: mismo protocolo, URL derivada de `NEXT_PUBLIC_API_URL` /
+      `EXPO_PUBLIC_API_URL` (`http→ws`, `https→wss`), mismos códigos de cierre y mismo respaldo.
+      Móvil resuelve el token de forma asíncrona y usa `AppState`; web usa visibilidad/foco.
+- [x] **Cero cambios visuales**: sin tokens nuevos, sin copy/i18n nuevo, sin estados visuales
+      nuevos; sin migraciones ni dependencias.
+- [x] **Pruebas**: backend `test_realtime.py` (22 pruebas); web y móvil `realtime.test.tsx` (6 cada
+      uno) y `flows.test.tsx` (42 y 35) con socket simulado y verificación de respaldo 30000 sin 5000.
+- [x] **Verificación automatizada**: backend `pytest -q` 179 passed / 2 skipped; typecheck y lint en
+      verde en web y móvil (solo warnings previos de `set-state-in-effect` en móvil); `check-shared`,
+      `check-contrast`, `check-ui` y `git diff --check` en verde.

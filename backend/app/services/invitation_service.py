@@ -17,6 +17,7 @@ from app.models.membership import (
     RoleEnum,
     StatusEnum,
 )
+from app.realtime.events import publish_family_changed, publish_invitations_changed
 
 INVITATION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 INVITATION_CODE_LENGTH = 8
@@ -127,8 +128,9 @@ def create_invitation(db: Session, user_id, request):
     codigo = _generate_invitation_code(db)
     expira_en = _utcnow() + timedelta(days=INVITATION_EXPIRY_DAYS)
 
+    family_id = membership.family_id
     invitation = Invitation(
-        family_id=membership.family_id,
+        family_id=family_id,
         codigo=codigo,
         token=None,
         generado_por=user_id,
@@ -140,6 +142,7 @@ def create_invitation(db: Session, user_id, request):
     db.add(invitation)
     db.commit()
     db.refresh(invitation)
+    publish_invitations_changed(family_id)
 
     from app.schemas.invitation import InvitationResponse
 
@@ -251,8 +254,10 @@ def revoke_invitation(db: Session, user_id, invitation_id):
             detail="Invitation cannot be cancelled",
         )
 
+    family_id = membership.family_id
     invitation.revocada_en = _utcnow()
     db.commit()
+    publish_invitations_changed(family_id)
     return None
 
 
@@ -326,10 +331,11 @@ def join_invitation(db: Session, user_id, request):
             detail="Family has reached maximum admin limit",
         )
 
+    family_id = invitation.family_id
     try:
         membership = Membership(
             user_id=user_id,
-            family_id=invitation.family_id,
+            family_id=family_id,
             role=membership_role,
             rol_familiar=rol_familiar,
             parentesco=invitation.parentesco,
@@ -355,9 +361,12 @@ def join_invitation(db: Session, user_id, request):
         db.rollback()
         raise
 
+    publish_family_changed(family_id)
+    publish_invitations_changed(family_id)
+
     token_data = {
         "user_id": str(user_id),
-        "family_id": str(invitation.family_id),
+        "family_id": str(family_id),
         "role": membership_role.value,
     }
     access_token = create_access_token(token_data)
@@ -366,7 +375,7 @@ def join_invitation(db: Session, user_id, request):
     from app.schemas.invitation import JoinInvitationResponse, TokensResponse
 
     return JoinInvitationResponse(
-        family_id=str(invitation.family_id),
+        family_id=str(family_id),
         role=membership_role.value,
         rol_familiar=rol_familiar,
         estado="activo",

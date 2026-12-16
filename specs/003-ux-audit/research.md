@@ -294,3 +294,92 @@ Tailwind Preflight fija `margin: 0`, por eso el modal aparece descentrado. En Re
 
 **Implementación**: `frontend-web/components/ui/Dialog.tsx` con `m-auto`; `frontend-mobile/app/(app)/
 (tabs)/family/members.tsx` sin `flexWrap`, con truncado y acciones fijas.
+
+## R18 · Refresco automático de Familia sin recargar (FR-062, UX-10) · decisión sustituida
+
+> **Actualización 2026-12-16**: la revalidación de respaldo pasa a 30 s y deja de ser el mecanismo
+> principal; se sustituye por la solución híbrida WebSocket + REST de R19. El refresco silencioso,
+> foco/visibilidad/`AppState` y la limpieza de códigos aceptados se mantienen.
+
+**Decisión (2026-12-15)**: revalidar en cliente `GET /families/me` y, para administradores,
+`GET /families/me/invitations` cada 5 s mientras la pantalla está visible/activa, además de al
+recuperar foco/visibilidad (web) o al volver a primer plano (móvil). El refresco es silencioso: no
+activa el estado de carga inicial ni muestra errores transitorios; retira del listado y del diálogo
+de invitación cualquier código que ya no esté pendiente.
+
+**Rationale**: el backend ya expone listados de pendientes y no hay WebSocket/push para cambios de
+membresía; la revalidación periódica acotada a la pantalla visible resuelve el caso de aceptación
+desde otra cuenta sin añadir infraestructura ni contrato nuevo. Escuchar foco/visibilidad da
+respuesta inmediata al volver a la app.
+
+**Alternativas consideradas**:
+
+- *Recarga manual o botón*: el usuario reportó que solo desaparecía al actualizar la pantalla; no
+  cumple UX-10.
+- *WebSocket/SSE*: añade infraestructura, autenticación y complejidad fuera de spec para un caso
+  puntual.
+- *Polling global de toda la app*: consume red en pantallas donde los cambios no son relevantes;
+  se limita a Familia y a la pestaña/app activa.
+
+**Implementación**: efectos de polling en `frontend-web/app/(app)/family/members/page.tsx` y
+`frontend-mobile/app/(app)/(tabs)/family/members.tsx`, con `visibilitychange`/`focus` y `AppState`;
+pruebas de tick en `frontend-{web,mobile}/__tests__/flows.test.tsx`.
+
+## R19 · Actualización híbrida WebSocket + REST de Familia (FR-062...FR-065, SC-022/SC-023)
+
+**Decisión (2026-12-16)**: añadir un WebSocket autenticado en `/api/v1/ws/family` que **solo señala
+invalidaciones** (`family.changed`, `invitations.changed`). Los clientes revalidan siempre por REST
+(`GET /families/me` y, para administradores, `GET /families/me/invitations`), que sigue siendo la
+única fuente de verdad. Con el socket abierto se elimina el polling de 5 s; si el socket no está
+abierto se reintenta con backoff (1, 2, 4, 8, 16 y máx. 30 s con jitter) y se mantiene un respaldo
+REST cada 30 s. Al recuperar foco/visibilidad/`AppState` se refresca una vez y se reconecta; al
+ocultar o pasar a segundo plano se cierra el socket.
+
+**Rationale**: el polling de 5 s consume red y batería aunque nadie cambie nada y sigue teniendo
+hasta 5 s de latencia. Un WebSocket de invalidación da latencia de ~1 s y consume solo cuando hay
+mutaciones, sin convertir el socket en un segundo contrato de datos: no transporta integrantes,
+códigos, roles ni permisos, por lo que no duplica reglas de negocio ni amplía la superficie de
+seguridad. REST y el manejo de `401`/`403` existentes ya reconcilian sesión y membresía; el evento
+solo dispara esa revalidación.
+
+**Seguridad**: el access token viaja en el primer mensaje `{"type":"auth","token":"..."}` (≤5 s,
+máximo 4096 caracteres), nunca en la query string ni en logs; se reutiliza `verify_token` y se
+comprueba usuario activo, membresía activa y familia activa. Si hay cabecera `Origin`, debe estar en
+`CORS_ORIGINS` (los clientes nativos no la envían). Cierres: `4400` mensaje inválido, `4401` token
+inválido/caducado/usuario inactivo (también al caducar una conexión abierta), `4403` sin membresía o
+membresía retirada, `4408` timeout de auth y `1008` origen no permitido. Heartbeat: `ping` cada
+25 s y sin `pong` en 10 s se cierra y reconecta.
+
+**Emisión**: después de `commit()`, best-effort, a través de `publish_family_changed` /
+`publish_invitations_changed`. Un fallo de envío nunca rompe ni revierte la mutación; las mutaciones
+fallidas no emiten y la caducidad de invitaciones no emite (la cubren foco y respaldo). Las rutas
+son síncronas y corren en threadpool: el gestor captura el event loop al conectar y publica con
+`run_coroutine_threadsafe`; serializa envíos por conexión con `asyncio.Lock`. Expulsión, salida,
+eliminación de familia y de cuenta envían primero el evento y luego cierran las conexiones afectadas
+con `4403`, dando al cliente la invalidación antes de la reconciliación REST.
+
+**Alternativas consideradas**:
+
+- *Mantener polling de 5 s (R18)*: simple, pero con latencia y consumo innecesarios; se conserva
+  solo como respaldo de 30 s si no hay socket. Rechazada como mecanismo principal.
+- *SSE*: también unidireccional y suficiente, pero el stack ya soporta WebSocket (`uvicorn[standard]`)
+  y permite ping/pong y cierres con código; se elige WebSocket para paridad web/móvil.
+- *WebSocket con datos de integrantes/códigos*: elimina la revalidación, pero duplica reglas y
+  estado en cliente, complica permisos y filtraciones entre familias. Rechazada.
+- *Transportar eventos con lógica de negocio en cliente*: contradice el Principio V (backend como
+  autoridad). Rechazada.
+- *Redis pub/sub desde el inicio*: necesaria con varios workers/instancias, pero el despliegue
+  actual es un solo proceso Uvicorn y el scheduler no sirve WebSocket; se aísla la publicación en
+  `events.py` para migrar sin cambiar el contrato.
+
+**Límite de escalado**: el gestor vive en memoria y es válido para un único proceso Uvicorn (sin
+`--workers >1` ni varias instancias). Si se escala, sustituir `manager.publish_events` por Redis
+pub/sub manteniendo los mismos mensajes y códigos de cierre. No hay cambios de modelo de datos,
+migraciones, dependencias ni copy.
+
+**Implementación**: `backend/app/realtime/{manager,auth,events}.py`,
+`backend/app/api/v1/realtime.py`, publicación en `invitation_service`, `family_service` y
+`user_service`; `frontend-{web,mobile}/{lib/realtime.ts,hooks/useFamilyRealtime.ts}` e integración
+en la pantalla Familia con agrupación de ~200 ms, sin peticiones concurrentes duplicadas y con
+contador de generación para ignorar sockets antiguos. Pruebas en `backend/tests/test_realtime.py` y
+`frontend-{web,mobile}/__tests__/realtime.test.tsx` + flujos actualizados.

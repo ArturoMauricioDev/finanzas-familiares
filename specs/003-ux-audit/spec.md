@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: B1 y B2 implementados · Enmienda 2026-12-15 aplicada
+**Status**: B1 y B2 implementados · Enmiendas 2026-12-15 y 2026-12-16 aplicadas
 
 **Input**: User description: "B2: el rol viaja en el código de invitación; spec nueva de 003 con el
 ciclo de familia (B1 + B2). Las finanzas se desarrollan después (spec 004); esta etapa cubre solo
@@ -71,6 +71,15 @@ el ciclo de vida de la familia."
 - Q: ¿Qué pasa si sale o se elimina el último administrador? → A: se promueve automáticamente al integrante activo más antiguo; si todavía queda al menos un administrador, no se cambia nada.
 - Q: ¿Qué ocurre con familias existentes por encima de los límites? → A: se conservan sin bajas ni degradaciones automáticas (grandfathering), pero se bloquean nuevas uniones, invitaciones y promociones mientras sigan por encima de los límites.
 - Q: ¿Qué placeholder debe mostrar el nombre visible en el perfil? → A: exactamente `ana`, en español e inglés.
+- Q: ¿Cómo se refleja que un código ya fue aceptado en la pantalla de quien invitó sin recargar? → A: la pantalla Familia revalida integrantes e invitaciones pendientes mientras está visible/activa (al recuperar foco y periódicamente cada 5 s); el código aceptado desaparece y la persona nueva aparece sin actualizar manualmente la pantalla. *(Sustituida el 2026-12-16: el intervalo de 5 s se reemplaza por señal WebSocket + respaldo REST cada 30 s; ver la sesión siguiente y FR-062.)*
+
+### Session 2026-12-16
+
+- Q: ¿Cómo debe actualizarse la pantalla Familia sin recargar y sin mantener el polling de 5 s? → A: con un canal WebSocket autenticado que **solo señala invalidaciones** (`family.changed`, `invitations.changed`); los datos y las reglas siguen viniendo por REST (`GET /families/me` y, para administradores, `GET /families/me/invitations`). Con el socket abierto no hay polling; al perderlo se reintenta con backoff y se conserva un refresco de respaldo cada 30 s.
+- Q: ¿Qué puede viajar por el WebSocket? → A: solo el mensaje de autenticación del cliente, `ping`/`pong` y mensajes de invalidación con `family_id`; nunca integrantes, códigos de invitación, roles ni permisos.
+- Q: ¿Cuándo se emiten los eventos y qué pasa si fallan? → A: después del `commit()` de la mutación y en modo best-effort; un fallo de envío no revierte ni falla la operación. Las mutaciones fallidas o revertidas no emiten eventos. La caducidad de invitaciones no emite evento: la cubren el foco/retorno y el respaldo REST.
+- Q: ¿Qué ocurre al expulsar, salir, eliminar la familia o eliminar la cuenta? → A: se envía primero el evento a las conexiones afectadas y después se cierran con `4403`; la siguiente revalidación REST sigue el flujo de reconciliación de sesión existente.
+- Q: ¿Cómo se escala el canal? → A: el gestor de conexiones vive en memoria y es válido para el único proceso Uvicorn actual (`docker-compose.yml` no usa varios workers). Si en el futuro hay varios workers o instancias, se sustituirá la publicación por Redis pub/sub sin cambiar el contrato con los clientes.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -159,6 +168,13 @@ con el que entra la segunda cuenta.
 7. **Given** una invitación pendiente, **When** la persona administradora pulsa la X y confirma la
    cancelación, **Then** el código deja de funcionar, desaparece del listado y se confirma junto a
    la tarjeta **Invitaciones**.
+8. **Given** la pantalla Familia abierta con el canal en tiempo real conectado, **When** otra
+   persona acepta una invitación, **Then** en unos pocos segundos (objetivo ≤2 s) el código
+   desaparece y aparece la persona nueva sin recargar; si el canal no está disponible, el respaldo
+   REST lo refleja en ≤30 s o al volver a la pantalla.
+9. **Given** una persona que es expulsada o sale de la familia mientras tiene la pantalla abierta,
+   **When** se confirma la mutación, **Then** recibe primero la invalidación y su siguiente
+   revalidación REST la lleva por el flujo de reconciliación de sesión existente.
 
 ---
 
@@ -253,6 +269,14 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - Integrante sin rol (código heredado): se ordena al final de la lista y se muestra como "Miembro".
 - Nombre largo en móvil: se trunca con elipsis y la fila sigue en una sola línea, con las acciones
   visibles.
+- Socket caído o bloqueado: no hay errores visibles ni pérdida de la pantalla; se reintenta con
+  backoff y el refresco de respaldo de 30 s mantiene la vista al día.
+- Token caducado con el socket abierto: el servidor cierra con `4401`; el cliente intenta refrescar
+  la sesión una vez y reconecta; si falla, conserva el respaldo REST y el manejo de sesión actual.
+- Pestaña oculta o app en segundo plano: se cierra el socket y se detienen los refrescos; al volver
+  se refresca una vez y se reconecta.
+- Varias invalidaciones seguidas: se agrupan (~200 ms) en una sola revalidación por recurso, sin
+  peticiones concurrentes duplicadas.
 
 ## Requirements *(mandatory)*
 
@@ -453,6 +477,38 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   integrantes activos MUST bloquear invitaciones y uniones mientras sigan por encima de 5.
 - **FR-061**: El campo de nombre visible en el perfil MUST mostrar el placeholder exacto `ana` en
   español e inglés.
+- **FR-062**: La pantalla Familia MUST actualizar automáticamente integrantes e invitaciones
+  pendientes sin recargar manualmente la pantalla. Mientras está visible/activa MUST usar un canal
+  WebSocket autenticado como señal de invalidación y revalidar por REST (`GET /families/me` y, para
+  administradores, `GET /families/me/invitations`) al recibir `family.changed`,
+  `invitations.changed`, `ready` o al recuperar foco/visibilidad/`AppState` activo. Con el socket
+  abierto MUST NOT existir polling de 5 s. Si el socket no está abierto MUST reintentar la conexión
+  con backoff y MUST conservar un refresco de respaldo REST cada 30 s. La revalidación de fondo
+  MUST NOT mostrar el estado de carga inicial ni reemplazar el contenido por errores transitorios.
+- **FR-063**: El canal WebSocket (`/api/v1/ws/family`) MUST ser solo una señal de invalidación:
+  MUST NOT transportar datos de integrantes, códigos de invitación, roles ni permisos, y REST MUST
+  seguir siendo la única fuente de verdad y el lugar donde viven las reglas de negocio. La
+  autenticación MUST hacerse por el primer mensaje del cliente
+  `{"type":"auth","token":"<access_token>"}` dentro de ≤5 s, sin token en query string ni en URL y
+  sin escribirlo en logs. Si existe cabecera `Origin`, MUST validarse contra los orígenes CORS
+  permitidos. Los cierres MUST usar `4400` (mensaje inválido), `4401` (token inválido, caducado o
+  usuario inactivo, también al caducar el token de una conexión abierta), `4403` (sin membresía
+  activa o membresía retirada) y `4408` (timeout de autenticación).
+- **FR-064**: Tras cada mutación confirmada (`commit()`), el backend MUST publicar las
+  invalidaciones correspondientes de forma best-effort: `invitations.changed` al crear o revocar
+  una invitación; `family.changed` al aceptar una invitación (junto con `invitations.changed`),
+  promover o revocar administración, expulsar, salir, eliminar la familia, actualizar el perfil y
+  eliminar la cuenta. Las mutaciones fallidas o revertidas y la caducidad de invitaciones MUST NOT
+  emitir eventos. Un fallo al publicar MUST NOT romper ni revertir la mutación. Al expulsar, salir,
+  eliminar la familia o eliminar la cuenta, las conexiones afectadas MUST recibir primero el evento
+  y después cerrarse con `4403` y motivo de cambio de membresía.
+- **FR-065**: Los clientes web y móvil MUST reconectar con backoff exponencial (1, 2, 4, 8, 16 y
+  máximo 30 s, con jitter), reiniciar el backoff al recibir `ready`, enviar `ping` cada 25 s y
+  considerar caída la conexión sin `pong` en 10 s. MUST cerrar el socket al ocultarse la pestaña o
+  pasar la app a segundo plano y, al volver, refrescar una vez y reconectar. MUST agrupar
+  invalidaciones (~200 ms), evitar peticiones concurrentes duplicadas e ignorar eventos de sockets
+  obsoletos. Ante `4401` MUST intentar refrescar la sesión una vez y reconectar; ante `4403` MUST
+  ejecutar la reconciliación de sesión existente sin reconectar en bucle.
 
 ### Key Entities
 
@@ -489,6 +545,14 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
 - **SC-021**: 100% de las revocaciones de administración son ejecutadas por un administrador con rol
   padre o madre sobre un administrador promovido no padre/madre; 0 revocaciones sobre padre/madre o
   sobre uno mismo.
+- **SC-022**: Con el canal en tiempo real conectado, 100% de las mutaciones confirmadas relevantes se
+  reflejan en la pantalla Familia abierta en ≤2 s sin recargar y 0 intervalos de polling de 5 s
+  permanecen activos; sin socket disponible, el respaldo REST refleja el cambio en ≤30 s o al
+  recuperar foco/visibilidad.
+- **SC-023**: 0 tokens de acceso aparecen en URLs o logs; 100% de las conexiones sin token válido,
+  sin membresía activa o con token caducado se cierran con el código definido; ninguna conexión
+  recibe eventos de una familia ajena; expulsiones, salidas y eliminaciones cierran las conexiones
+  afectadas después de notificarles.
 - **SC-005**: 0 textos visibles que presenten finanzas o presupuestos como funciones disponibles.
 - **SC-006**: 0 violaciones de accesibilidad detectadas por las verificaciones automatizadas en las
   pantallas del ciclo.
@@ -587,3 +651,7 @@ Checklist completa de la skill `kitho-ux`: [ux-checklist.md](./ux-checklist.md).
 - **Veredicto**: aprobado con observaciones — falta añadir el enlace visible a privacidad/términos
   (UX-02.2). La jerarquía contextual de la elección de familia está decidida (FR-029/FR-030) y se
   verifica en la ronda 1.
+
+- **Tiempo real en memoria**: el canal WebSocket de invalidación vive en memoria del único proceso
+  Uvicorn actual y no cambia el modelo de datos ni añade dependencias, migraciones o copy. Para
+  escalar a varios workers o instancias se requiere Redis pub/sub (ver `research.md` R19).

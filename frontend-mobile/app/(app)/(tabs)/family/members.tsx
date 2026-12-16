@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { ArrowDownCircle, ArrowUpCircle, Pencil, X } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Share, StyleSheet, Text, View } from "react-native";
 
 import { FamilyActions } from "../../../../components/family/FamilyActions";
@@ -36,12 +36,15 @@ import { sortMembersByRole } from "../../../../lib/members";
 import { applyFamilyLeft, clearSession } from "../../../../lib/session";
 import type { FamilyDetail, FamilyRole, Invitation, Member } from "../../../../lib/types";
 import { useAuthGuard } from "../../../../hooks/useAuthGuard";
+import { useFamilyRealtime } from "../../../../hooks/useFamilyRealtime";
+import type { FamilyRealtimeScope } from "../../../../lib/realtime";
 import { spacing, shape } from "../../../../lib/generated/tokens";
 import { typeStyle } from "../../../../lib/ui-styles";
 
 type InviteGroup = "padre" | "madre" | "hijo" | "hija" | "otro";
 
 const inviteGroupOptions: InviteGroup[] = ["padre", "madre", "hijo", "hija", "otro"];
+const MEMBERS_FALLBACK_INTERVAL_MS = 30000;
 const inviteRelationOptions: FamilyRole[] = [
   "abuelo",
   "abuela",
@@ -91,6 +94,9 @@ export default function FamilyMembersScreen() {
   const [actionError, setActionError] = useState<ErrorDescriptor | null>(null);
   const [loadingAction, setLoadingAction] = useState<"delete" | "leave" | null>(null);
 
+  const currentMember = family?.members.find((member) => member.user_id === session?.user.id);
+  const isAdmin = (currentMember?.rol_permiso ?? currentMember?.role) === "admin";
+
   const handleError = useCallback(
     async (err: unknown) => {
       if (err instanceof ApiError && err.status === 401) {
@@ -117,18 +123,27 @@ export default function FamilyMembersScreen() {
     [router],
   );
 
-  const loadFamily = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.getFamily();
-      setFamily(data);
-    } catch (err) {
-      await handleError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [handleError]);
+  const loadFamily = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const data = await api.getFamily();
+        setFamily(data);
+        setError(null);
+      } catch (err) {
+        if (!silent || (err instanceof ApiError && (err.status === 401 || err.status === 403))) {
+          await handleError(err);
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [handleError],
+  );
 
   useEffect(() => {
     if (ready && session) {
@@ -160,23 +175,125 @@ export default function FamilyMembersScreen() {
     [router, t],
   );
 
-  const loadInvitations = useCallback(async () => {
+  const loadInvitations = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
     try {
       const data = await api.listInvitations();
       setInvitationsError(false);
       setPendingInvitations(data);
+      if (silent) {
+        setCreatedInvitation((current) =>
+          current && !data.some((item) => item.invitation_id === current.invitation_id)
+            ? null
+            : current,
+        );
+        setPendingCancellation((current) =>
+          current && !data.some((item) => item.invitation_id === current.invitation_id)
+            ? null
+            : current,
+        );
+      }
     } catch {
-      setInvitationsError(true);
+      if (!silent) setInvitationsError(true);
     }
   }, []);
 
   useEffect(() => {
-    if (!family || !session) return;
-    const me = family.members.find((member) => member.user_id === session.user.id);
-    if ((me?.rol_permiso ?? me?.role) === "admin") {
-      void loadInvitations();
-    }
-  }, [family, session, loadInvitations]);
+    if (!session || !isAdmin) return;
+    void loadInvitations();
+  }, [session, isAdmin, loadInvitations]);
+
+  const isAdminRef = useRef(isAdmin);
+  useEffect(() => {
+    isAdminRef.current = isAdmin;
+  }, [isAdmin]);
+  const refreshQueueRef = useRef({ family: false, invitations: false });
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshRunningRef = useRef(false);
+
+  const flushRefresh = useCallback(
+    async function flush() {
+      if (refreshRunningRef.current) return;
+      const queue = refreshQueueRef.current;
+      refreshQueueRef.current = { family: false, invitations: false };
+      const shouldInvitations = queue.invitations && isAdminRef.current;
+      if (!queue.family && !shouldInvitations) return;
+      refreshRunningRef.current = true;
+      try {
+        if (queue.family) await loadFamily({ silent: true });
+        if (shouldInvitations) await loadInvitations({ silent: true });
+      } finally {
+        refreshRunningRef.current = false;
+        const hasPending =
+          refreshQueueRef.current.family ||
+          (refreshQueueRef.current.invitations && isAdminRef.current);
+        if (hasPending && refreshTimerRef.current === null) {
+          refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null;
+            void flushRefresh();
+          }, 0);
+        }
+      }
+    },
+    [loadFamily, loadInvitations],
+  );
+
+  const requestRefresh = useCallback(
+    (scopes: { family?: boolean; invitations?: boolean }) => {
+      if (scopes.family) refreshQueueRef.current.family = true;
+      if (scopes.invitations && isAdminRef.current) {
+        refreshQueueRef.current.invitations = true;
+      }
+      if (refreshTimerRef.current === null) {
+        refreshTimerRef.current = setTimeout(() => {
+          refreshTimerRef.current = null;
+          void flushRefresh();
+        }, 200);
+      }
+    },
+    [flushRefresh],
+  );
+
+  const refreshAllFromRealtime = useCallback(() => {
+    requestRefresh({ family: true, invitations: true });
+  }, [requestRefresh]);
+
+  const handleRealtimeInvalidate = useCallback(
+    (scope: FamilyRealtimeScope) => {
+      if (scope === "family") {
+        requestRefresh({ family: true, invitations: isAdminRef.current });
+      } else {
+        requestRefresh({ invitations: true });
+      }
+    },
+    [requestRefresh],
+  );
+
+  const realtime = useFamilyRealtime({
+    enabled: ready && Boolean(session),
+    onInvalidate: handleRealtimeInvalidate,
+    onConnected: refreshAllFromRealtime,
+    onResume: refreshAllFromRealtime,
+    onForbidden: refreshAllFromRealtime,
+  });
+
+  useEffect(() => {
+    if (!ready || !session || !realtime.active || realtime.status === "open") return;
+    const timer = setInterval(() => {
+      requestRefresh({ family: true, invitations: true });
+    }, MEMBERS_FALLBACK_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [ready, session, realtime.active, realtime.status, requestRefresh]);
+
+  useEffect(
+    () => () => {
+      if (refreshTimerRef.current !== null) {
+        clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   const generateInvitation = async () => {
     if (inviteGroup === "otro" && !inviteRelation) {
@@ -332,8 +449,6 @@ export default function FamilyMembersScreen() {
 
   if (!ready || !session) return <Loading />;
 
-  const currentMember = family?.members.find((member) => member.user_id === session.user.id);
-  const isAdmin = (currentMember?.rol_permiso ?? currentMember?.role) === "admin";
   const isParentAdmin =
     isAdmin && (currentMember?.rol_familiar === "padre" || currentMember?.rol_familiar === "madre");
   const adminCount =

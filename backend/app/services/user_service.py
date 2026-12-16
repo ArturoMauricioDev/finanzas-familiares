@@ -7,6 +7,7 @@ from app.models.family import Family, FamilyStatusEnum
 from app.models.membership import Membership, StatusEnum
 from app.models.user import User, UserStatusEnum
 from app.schemas.user import ProfileUpdateRequest, UserResponse
+from app.realtime.events import publish_family_changed
 from app.services.family_service import _reassign_admin_if_needed
 
 
@@ -29,6 +30,8 @@ def update_profile(db: Session, user_id: str, request: ProfileUpdateRequest):
         .filter(Membership.user_id == user.id, Membership.estado == StatusEnum.activo)
         .first()
     )
+    if membership is not None:
+        publish_family_changed(membership.family_id)
 
     return UserResponse(
         id=str(user.id),
@@ -63,6 +66,8 @@ def delete_account(db: Session, user_id: str) -> None:
         )
         .first()
     )
+    family_id = membership.family_id if membership else None
+    family_deleted = False
 
     if membership:
         family = (
@@ -81,6 +86,7 @@ def delete_account(db: Session, user_id: str) -> None:
             if active_count <= 1:
                 family.estado = FamilyStatusEnum.eliminado
                 family.fecha_eliminacion = _utcnow()
+                family_deleted = True
             else:
                 db.flush()
                 _reassign_admin_if_needed(db, family.id)
@@ -90,3 +96,8 @@ def delete_account(db: Session, user_id: str) -> None:
     user.estado = UserStatusEnum.eliminado
     user.fecha_eliminacion = _utcnow()
     db.commit()
+    if family_id is not None:
+        if family_deleted:
+            publish_family_changed(family_id, close_all=True)
+        else:
+            publish_family_changed(family_id, close_user_id=user.id)

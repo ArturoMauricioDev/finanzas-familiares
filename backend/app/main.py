@@ -13,6 +13,7 @@ from app.api.v1 import (
     months,
     movements,
     notifications,
+    realtime,
     users,
 )
 from app.core.config import settings
@@ -50,6 +51,7 @@ app.include_router(categories.router, prefix="/api/v1/categories", tags=["financ
 app.include_router(movements.router, prefix="/api/v1/movements", tags=["finance"])
 app.include_router(months.router, prefix="/api/v1/months", tags=["finance"])
 app.include_router(notifications.router, prefix="/api/v1/notifications", tags=["finance"])
+app.include_router(realtime.router, prefix="/api/v1", tags=["realtime"])
 
 
 @app.get("/health")

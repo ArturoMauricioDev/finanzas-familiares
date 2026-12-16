@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     INVITATION_LINK_BASE: str = "http://localhost:3000/invite"
     APP_TIMEZONE: str = "UTC"
     EXPO_PUSH_URL: str = "https://exp.host/--/api/v2/push/send"
+    REALTIME_AUTH_TIMEOUT_SECONDS: float = 5.0
+    REALTIME_MAX_MESSAGE_CHARS: int = 4096
 
     class Config:
         env_file = ".env"

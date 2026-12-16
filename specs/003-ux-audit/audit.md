@@ -177,6 +177,7 @@ arriba de la pantalla).
 **Recomendación**: pull-to-refresh (móvil) y recarga al recuperar foco; en web, botón o revalidación.
 **Criterios**: un cambio de otro miembro se ve sin reiniciar la app.
 **Esfuerzo**: S · **Impacto**: medio
+**Estado**: ✅ resuelto en la enmienda 2026-12-15 (FR-062) y refinado el 2026-12-16: señal WebSocket de invalidación + revalidación REST, respaldo cada 30 s sin socket y refresco al recuperar foco/visibilidad/`AppState`, sin polling de 5 s.
 
 #### UX-16 · Sin salida al login desde el ciclo de familia
 **Evidencia**: `frontend-web/app/(onboarding)/layout.tsx` (solo wordmark, sin salir),
@@ -621,7 +622,46 @@ Se aplican las decisiones de producto de la sesión 2026-12-15 (spec 003, FR-056
 - **Perfil**: el placeholder de nombre visible es exactamente `ana` en español e inglés.
 - **Fila móvil de Integrantes**: acciones agrupadas y pegadas a la derecha, sin `flexWrap`, sin
   desbordar a una segunda fila.
+- **Actualización sin recargar (FR-062, UX-10)**: en web, la pantalla Familia revalida integrantes e
+  invitaciones pendientes cada 5 s mientras `document.visibilityState === "visible"` y al recuperar
+  foco/visibilidad; en móvil, cada 5 s mientras `AppState.currentState === "active"` y al volver a
+  primer plano. La revalidación silenciosa no activa la carga inicial ni muestra errores transitorios;
+  si un código deja de estar pendiente se retira del listado y del diálogo de invitación, y el nuevo
+  integrante aparece en la lista sin recargar.
 
-Verificación: `pytest -q` 157 passed / 2 skipped; web 216 passed con 1 fallo previo y ajeno
-(`movement-edit.test.tsx` por fecha del sistema); móvil 217 passed; typecheck/lint sin errores;
-`check-shared`, `check-contrast` y `check-ui` en verde. Tareas T103–T122 en `tasks.md`.
+Verificación: `pytest -q` 157 passed / 2 skipped; web 217 passed con 1 fallo previo y ajeno
+(`movement-edit.test.tsx` por fecha del sistema); móvil 218 passed; typecheck/lint sin errores;
+`check-shared`, `check-contrast` y `check-ui` en verde. Tareas T103–T122 y T123–T126 en `tasks.md`.
+
+### Enmienda 2026-12-16 · actualización híbrida WebSocket + REST de Familia
+
+Sustituye el polling de 5 s de la enmienda anterior por un canal WebSocket autenticado que solo
+señala invalidaciones (FR-062...FR-065, SC-022/SC-023, UX-10):
+
+- **Contrato**: `WS /api/v1/ws/family` (ver `contracts/api-realtime.md`). Autenticación por primer
+  mensaje `{"type":"auth","token":"..."}` en ≤5 s, sin token en URL ni logs; `Origin` validado si
+  existe; `ready` con `protocol: 1`; `ping`/`pong`; cierres `4400`/`4401`/`4403`/`4408` y `1008`.
+- **Solo invalidación**: el socket envía `family.changed` e `invitations.changed` con `family_id`;
+  nunca integrantes, códigos, roles ni permisos. Los clientes revalidan siempre por REST
+  (`GET /families/me` y, para administradores, `GET /families/me/invitations`), que sigue siendo la
+  única fuente de verdad.
+- **Emisión**: tras `commit()`, best-effort; un fallo de envío no rompe ni revierte la mutación. Las
+  mutaciones fallidas y la caducidad de invitaciones no emiten eventos. Expulsión, salida,
+  eliminación de familia y de cuenta notifican primero y cierran después con `4403`.
+- **Clientes web y móvil**: backoff 1, 2, 4, 8, 16 y máximo 30 s con jitter; heartbeat cada 25 s
+  (sin `pong` en 10 s se reconecta); cierre al ocultar pestaña o pasar a segundo plano; al volver,
+  refresco único y reconexión; agrupación de invalidaciones (~200 ms), sin peticiones concurrentes
+  duplicadas y con contador de generación; `4401` refresca sesión una vez; `4403` sigue la
+  reconciliación existente. Respaldo REST cada 30 s solo si el socket no está abierto; sin polling
+  de 5 s.
+- **Escalado**: gestor en memoria válido para el único proceso Uvicorn actual (`docker-compose.yml`
+  sin `--workers >1`); el scheduler es otro proceso y no aloja WebSocket. Para varias instancias se
+  sustituirá la publicación por Redis pub/sub sin cambiar el contrato.
+- **Sin cambios de datos**: ni migraciones, ni dependencias, ni tokens visuales, ni copy/i18n.
+
+Verificación (T139): backend `pytest -q` 179 passed / 2 skipped (22 pruebas de realtime); web
+`typecheck` y `lint` en verde, `realtime.test.tsx` 6 passed y `flows.test.tsx` 42 passed; suite web
+completa 223 passed con 1 fallo previo y ajeno (`movement-edit.test.tsx`, fecha del sistema); móvil
+`typecheck` y `lint` sin errores (22 warnings previos de `set-state-in-effect`), `realtime.test.tsx`
+6 passed, `flows.test.tsx` 35 passed y suite completa 224 passed; `check-shared`, `check-contrast`,
+`check-ui` y `git diff --check` en verde.

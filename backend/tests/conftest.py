@@ -10,11 +10,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.deps import get_db
+from app.core.deps import get_db, get_session_factory
 from app.core.security import create_access_token
 from app.db.base import Base
 from app.main import app
 from app.models.user import User
+from app.realtime.manager import manager
 
 engine = create_engine(
     "sqlite://",
@@ -33,13 +34,16 @@ def override_get_db():
 
 
 app.dependency_overrides[get_db] = override_get_db
+app.dependency_overrides[get_session_factory] = lambda: TestingSessionLocal
 
 
 @pytest.fixture(autouse=True)
 def reset_database():
+    manager.reset()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
+    manager.reset()
 
 
 @pytest.fixture

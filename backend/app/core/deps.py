@@ -20,6 +20,16 @@ def get_db():
         db.close()
 
 
+def get_session_factory():
+    """Devuelve la fábrica de sesiones para usos puntuales fuera de Depends(get_db).
+
+    Se inyecta como dependencia para que los tests puedan sustituirla por la
+    sesión SQLite de pruebas sin mantener una sesión abierta durante toda la
+    vida de un WebSocket.
+    """
+    return SessionLocal
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: Session = Depends(get_db),

@@ -232,6 +232,29 @@ Los escenarios manuales end-to-end de autenticación están en
 `specs/001-autenticacion-y-grupos/quickstart.md`; los de UI, tema, idioma, avatar y navegación
 están en `specs/002-ui-styles-and-views/quickstart.md`.
 
+## Tiempo real de Familia
+
+La pantalla Familia se actualiza sin recargar mediante un WebSocket híbrido en
+`/api/v1/ws/family`: el socket **solo señala invalidaciones** (`family.changed`,
+`invitations.changed`) y los clientes revalidan siempre por REST (`GET /families/me` y, para
+administradores, `GET /families/me/invitations`), que sigue siendo la única fuente de verdad.
+
+- Autenticación por primer mensaje `{"type":"auth","token":"<access_token>"}` en ≤5 s; el token
+  nunca va en la URL ni en logs. Si hay cabecera `Origin`, debe estar permitida en CORS.
+- Mensajes: `ready` (`protocol: 1`), `pong`, `family.changed`, `invitations.changed`. Cierres:
+  `4400` mensaje inválido, `4401` token inválido/caducado/usuario inactivo, `4403` sin membresía o
+  membresía retirada, `4408` timeout de auth y `1008` origen no permitido.
+- Heartbeat: `ping` cada 25 s; sin `pong` en 10 s el cliente cierra y reconecta con backoff
+  1, 2, 4, 8, 16 y máximo 30 s con jitter. Al ocultar la pestaña o pasar a segundo plano se cierra el
+  socket; al volver se refresca una vez y se reconecta.
+- Con el socket abierto **no hay polling de 5 s**; sin socket disponible se mantiene un respaldo
+  REST cada 30 s.
+- El gestor de conexiones vive en memoria y es válido para el único proceso Uvicorn actual
+  (`docker-compose.yml` no usa `--workers >1`). No uses varios workers ni varias instancias sin
+  sustituir la publicación por Redis pub/sub; el contrato con los clientes no cambiaría.
+- Contrato completo: `specs/003-ux-audit/contracts/api-realtime.md`. Validación manual:
+  `specs/003-ux-audit/quickstart.md` (Escenario 11).
+
 ## Seguridad
 
 - El backend valida firma, audiencia, emisor y expiración del `id_token` de Google; cualquier

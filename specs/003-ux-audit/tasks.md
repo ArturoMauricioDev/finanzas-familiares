@@ -828,13 +828,99 @@ implementadas.
 
 ---
 
-## Dependencies & Execution Order (Fases 24–27)
+## Phase 28: Refresco automático de Familia (Enmienda 2026-12-15)
+
+**Goal**: dejar de mostrar un código aceptado y mostrar al nuevo integrante sin recargar, per
+FR-062 y UX-10.
+
+**Independent Test**: con la pantalla Familia abierta y una invitación pendiente, al aceptarla desde
+otra cuenta, el siguiente refresco automático (≤5 s) o el retorno de foco/visibilidad retira el
+código y muestra a la persona nueva sin recargar.
+
+- [X] T123 [P] [US3] Web: en `frontend-web/app/(app)/family/members/page.tsx` añadir refresco
+      silencioso de familia e invitaciones cada 5 s mientras la página está visible y al recuperar
+      foco/visibilidad; no mostrar carga inicial ni errores transitorios en segundo plano; retirar
+      `createdInvitation` y `pendingCancellation` si el código deja de estar pendiente.
+- [X] T124 [P] [US3] Móvil: replicar en `frontend-mobile/app/(app)/(tabs)/family/members.tsx` con
+      `AppState` activo y listeners de retorno a primer plano.
+- [X] T125 [P] [US3] Añadir pruebas en `frontend-web/__tests__/flows.test.tsx` y
+      `frontend-mobile/__tests__/flows.test.tsx` que simulan el tick de refresco y verifican que el
+      código aceptado desaparece y aparece el nuevo integrante sin recargar.
+- [X] T126 [P] Actualizar `specs/003-ux-audit/{spec,plan,research,audit,quickstart,ux-checklist}.md`
+      con FR-062, Phase 5, R18, la aclaración de sesión, el cierre de UX-10 y la verificación.
+
+### Resultado de la ejecución (2026-12-15, Fase 28)
+
+- Web: `flows.test.tsx` 42 passed; suite completa 217 passed / 1 fallo previo y ajeno
+  (`movement-edit.test.tsx`, fecha del sistema); `typecheck` y `lint` en verde.
+- Móvil: `flows.test.tsx` 35 passed; suite completa 218 passed / 35 suites; `typecheck` y `lint`
+  en verde (21 warnings previos).
+- Docs/spec: FR-062 y UX-10 alineados; sin cambios de backend ni copy compartido.
+
+---
+
+## Phase 29: Actualización híbrida WebSocket + REST (Enmienda 2026-12-16)
+
+**Goal**: eliminar el polling de 5 s de la pantalla Familia y reflejar los cambios con baja latencia
+mediante un WebSocket autenticado que solo señala invalidaciones, manteniendo REST como única fuente
+de verdad y un respaldo de 30 s cuando no hay socket, per FR-062...FR-065, SC-022/SC-023 y UX-10.
+
+**Independent Test**: con la pantalla Familia abierta y el socket conectado, al aceptar una
+invitación o cambiar integrantes/roles/invitaciones desde otra cuenta, la pantalla se actualiza en
+≤2 s sin recargar y sin intervalos de 5 s; al cortar el socket, el respaldo REST actualiza en ≤30 s
+o al recuperar foco/visibilidad/`AppState`, y la reconexión usa backoff con jitter.
+
+- [X] T127 [P] [US3] Backend: crear `backend/app/realtime/{__init__,manager,auth,events}.py` y
+      `backend/app/api/v1/realtime.py`, registrar el router en `main.py`, añadir
+      `get_session_factory` en `core/deps.py` y los ajustes `REALTIME_AUTH_TIMEOUT_SECONDS=5.0` /
+      `REALTIME_MAX_MESSAGE_CHARS=4096` en `core/config.py`. Endpoint `/api/v1/ws/family`: auth por
+      primer mensaje en ≤5 s (sin token en URL), validación de `Origin`, `ready` (`protocol: 1`),
+      `ping`/`pong`, cierre por expiración (`4401`) y códigos `4400`/`4401`/`4403`/`4408`.
+- [X] T128 [US3] Backend: publicar eventos best-effort tras `commit()` en `invitation_service`
+      (crear/revocar/aceptar), `family_service` (promover, revocar, expulsar, salir, eliminar) y
+      `user_service` (perfil, eliminar cuenta), cerrando conexiones afectadas con `4403` después del
+      evento. Sin cambios de modelo, migraciones ni dependencias.
+- [X] T129 [P] [US3] Backend: pruebas en `backend/tests/test_realtime.py` (handshake, auth
+      inválida/caducada/timeout/refresh token, `Origin`, `ready`, heartbeat, expiración de conexión,
+      aislamiento por familia, emisión por cada mutación, cierres tras expulsión/salida/eliminación y
+      limpieza); sustituir `get_session_factory` y reiniciar el gestor en `conftest.py`.
+- [X] T130 [P] [US3] Web: crear `frontend-web/lib/realtime.ts` y
+      `frontend-web/hooks/useFamilyRealtime.ts` (URL ws/wss desde `NEXT_PUBLIC_API_URL`, auth por
+      mensaje, heartbeat 25 s/10 s, backoff 1→30 s con jitter, contador de generación, `4401` →
+      refrescar sesión una vez, `4403` → reconciliación, cierre al ocultar pestaña y refresco al
+      volver).
+- [X] T131 [P] [US3] Móvil: replicar cliente en `frontend-mobile/lib/realtime.ts` y
+      `frontend-mobile/hooks/useFamilyRealtime.ts` con `EXPO_PUBLIC_API_URL`, `AppState` y resolución
+      asíncrona del token.
+- [X] T132 [US3] Web: en `frontend-web/app/(app)/family/members/page.tsx` integrar el hook, agrupar
+      invalidaciones (~200 ms), evitar peticiones concurrentes duplicadas, eliminar el intervalo de
+      5 s y dejar un respaldo REST de 30 s solo sin socket abierto.
+- [X] T133 [US3] Móvil: integrar en `frontend-mobile/app/(app)/(tabs)/family/members.tsx` con
+      paridad de comportamiento y respaldo de 30 s.
+- [X] T134 [P] [US3] Web: añadir `frontend-web/__tests__/realtime.test.tsx` (6 pruebas) y actualizar
+      `flows.test.tsx` con `FakeWebSocket` y verificación de respaldo 30000 sin 5000.
+- [X] T135 [P] [US3] Móvil: añadir `frontend-mobile/__tests__/realtime.test.tsx` (6 pruebas) y
+      actualizar `flows.test.tsx` (socket, `AppState` background/foreground, respaldo 30000 sin 5000).
+- [X] T136 [P] Crear `specs/003-ux-audit/contracts/api-realtime.md` y añadir nota de invalidación
+      realtime a `contracts/api-invitations.md`.
+- [X] T137 [P] Enmendar `specs/003-ux-audit/{spec,plan,research,tasks}.md`: FR-062 reescrito,
+      FR-063–FR-065, SC-022–SC-023, aclaración de sesión, Phase 6, R19 y Fase 29.
+- [X] T138 [P] Actualizar `specs/003-ux-audit/{audit,quickstart,ux-checklist,data-model}.md`,
+      `specs/003-ux-audit/checklists/requirements.md` y `README.md` con el canal híbrido.
+- [X] T139 Ejecutar `docker compose run --rm --no-deps backend pytest -q`, `pnpm run typecheck`,
+      `pnpm run lint` y suites Jest de web/móvil; `node scripts/check-shared.mjs`,
+      `node scripts/check-contrast.mjs`, `node scripts/check-ui.mjs` y `git diff --check`.
+
+## Dependencies & Execution Order (Fases 24–29)
 
 - **Fase 24**: T103 → T104/T105/T106 → T107 → T108 (T104 y T105 comparten servicio; T106 depende de
   T105).
 - **Fase 25**: T109 → T110/T111 → T112; T113 es independiente.
 - **Fase 26**: T114 → T115; T116–T118 pueden ir en paralelo con la implementación.
 - **Fase 27**: T119–T122 requieren Fases 24–26 completas.
+- **Fase 28**: T123/T124 → T125; T126 puede ir en paralelo.
+- **Fase 29**: T127 → T128 → T129; T130 → T132 → T134 y T131 → T133 → T135 en paralelo; T136–T138
+  en paralelo con la implementación; T139 requiere todo lo anterior.
 
 ### Parallel Example: Fases 24–25
 
@@ -855,3 +941,13 @@ Task: "T114 claves nuevas en shared/i18n/{es,en}.json y shared/errors/error-keys
   `git diff --check` limpio.
 - Documentación: spec/plan/data-model/contrato/quickstart/copy-deck/checklist/research/README y
   constitución v1.3.0 alineados; tareas T103–T122 completadas.
+
+## Resultado de la ejecución (2026-12-16, Fase 29)
+
+- Backend: `pytest -q` → **179 passed, 2 skipped** (22 pruebas de realtime).
+- Web: `realtime.test.tsx` 6 passed; `flows.test.tsx` 42 passed; typecheck y lint en verde.
+- Móvil: `realtime.test.tsx` 6 passed; `flows.test.tsx` 35 passed; typecheck y lint en verde
+  (solo warnings previos de `set-state-in-effect`).
+- Guardas: `check-shared`, `check-contrast`, `check-ui` y `git diff --check` en verde.
+- Docs: spec, plan, research, tasks, contrato realtime, audit, quickstart, ux-checklist,
+  data-model, requirements y README alineados con la enmienda 2026-12-16.
