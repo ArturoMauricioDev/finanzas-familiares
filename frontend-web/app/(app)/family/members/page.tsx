@@ -518,7 +518,7 @@ export default function FamilyMembersPage() {
 
       {family ? (
         <Card variant="outlined" className="space-y-2">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <h2 className="text-title-large text-on-surface">{t("family.membersHeading")}</h2>
               <p id="member-limit" className="text-body-small text-on-surface-variant">

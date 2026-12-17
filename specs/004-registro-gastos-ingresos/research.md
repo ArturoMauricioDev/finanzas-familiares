@@ -183,7 +183,91 @@
 - **Alternatives considered**: solo e2e (lento y frágil); solo unitarias (no cubren permisos ni
   ventana temporal).
 
+## Enmienda 2026-12-17 — Wizard de movimiento y feedback sonoro
+
+### 18. Un solo wizard de 3 pasos para alta y edición
+
+- **Decision**: `MovementForm` pasa a orquestador con `step: 1 | 2 | 3` en estado local, sin ruta ni
+  query param por paso. Web y móvil usan el mismo asistente y el mismo orden: (1) Categorías,
+  (2) Fecha, producto y descripción, (3) Monto. En edición el asistente arranca en el paso 1 con la
+  categoría actual preseleccionada y **Continuar** habilitado, para revisar o corregir sin re-elegir.
+- **Rationale**: FR-002/FR-053 piden un único asistente en ambas plataformas y para alta y edición. Un
+  solo componente evita dos flujos que se desincronicen y conserva el aviso de duplicado, la cola
+  offline y la idempotencia ya existentes. El estado local basta porque el registro no necesita
+  sobrevivir a una recarga (a diferencia del wizard de familia de la spec 003).
+- **Alternatives considered**: asistentes separados de alta y edición (duplicación y deriva de copy);
+  una ruta por paso con URL (no hay requisito de enlace profundo y complica el flujo de huérfanos
+  `?orphan=`); acordeón en una sola página (no cumple el orden y el avance explícitos de la spec).
+
+### 19. Navegación y validación por paso
+
+- **Decision**: en el paso 1, tocar una categoría la selecciona y avanza automáticamente; cambiar de
+  pestaña Gastos/Ingresos limpia la categoría y no avanza. En el paso 2 la acción primaria es
+  **Continuar** (valida fecha no futura y categoría presente) y **Atrás** vuelve sin perder valores. En
+  el paso 3 solo se guarda desde el teclado. Cada paso tiene una única acción primaria; el paso 1 no
+  muestra botón primario porque la acción es la propia categoría.
+- **Rationale**: FR-003/FR-004; reduce toques (SC-001) y coloca cada error en el paso que lo origina.
+- **Alternatives considered**: avanzar con doble toque (acción oculta y no accesible); avanzar solo con
+  un botón **Continuar** también en el paso 1 (un toque extra sin beneficio); validar todo al guardar
+  (feedback tardío y salto de paso confuso).
+
+### 20. Descripción multilínea plegada por defecto
+
+- **Decision**: la descripción ocupa el tercer lugar del paso 2 y es un área de texto multilínea
+  plegada por defecto, también al editar un movimiento que ya tiene texto. Un control con flecha la
+  despliega y la pliega, expone `aria-expanded`/`accessibilityState.expanded`, y el texto existente se
+  conserva y se envía aunque permanezca plegada.
+- **Rationale**: FR-011. Mantiene el paso 2 corto (fecha y producto son los campos frecuentes) sin
+  perder el dato ya escrito ni obligar a desplegar para guardar.
+- **Alternatives considered**: mostrar siempre el área de texto (más peso visual y scroll); plegarla
+  solo en alta (inconsistente entre alta y edición); descartar el texto al plegar (pérdida de datos).
+
+### 21. Guardado con `=`, `✓` y sonido de confirmación
+
+- **Decision**: el botón de acción del teclado alterna `=` (resuelve la operación pendiente) y `✓`
+  (guarda). Se elimina el botón de guardar separado en web y móvil. El sonido de confirmación suena
+  solo tras un guardado correcto: `201`/`200` en línea o alta encolada sin conexión (que la interfaz
+  presenta como guardado local). No suena en error de validación, error de red no encolado ni al
+  mostrar el aviso de duplicado; sí cuando el usuario confirma **Guardar igual** y la operación se
+  completa.
+- **Rationale**: FR-005/FR-013/FR-054 y SC-001. El teclado ya conoce el estado de la operación, así que
+  un botón aparte duplicaba la acción primaria. Encolar sin conexión es un éxito local explícito, por
+  lo que el feedback sonoro debe ser coherente con el mensaje que ve la persona.
+- **Alternatives considered**: mantener el botón inferior de guardado (dos acciones primarias y más
+  toques); sonar solo en línea (el alta offline quedaría muda aunque se confirme el guardado); sonar
+  al mostrar el duplicado (castigaría una acción válida que aún no se ha completado).
+
+### 22. Sonidos con `expo-audio` y respeto del modo silencio
+
+- **Decision**: `expo-audio` (recomendada `~58.0.12`) con dos assets cortos y distintos
+  (`assets/sounds/add.wav`, `assets/sounds/confirm.wav`). `lib/finance/sounds.ts` expone
+  `playAddSound()` y `playConfirmSound()`: no-op en web, si `AppState.currentState !== "active"` o si
+  el audio falla (error tragado). Configuración única:
+  `setAudioModeAsync({ playsInSilentMode: false, shouldPlayInBackground: false, interruptionMode: "mixWithOthers" })`.
+- **Rationale**: la documentación de `expo-audio` indica que `playsInSilentMode: false` suprime la
+  reproducción con el móvil en silencio (iOS) y con el timbre en silencio o vibración (Android), que es
+  exactamente FR-054. `shouldPlayInBackground: false` y la guarda de `AppState` cubren "solo en primer
+  plano"; `mixWithOthers` evita cortar la música del usuario con un efecto de 100 ms. Un fallo de audio
+  nunca debe romper la navegación ni el guardado.
+- **Alternatives considered**: `expo-av` (reemplazada por `expo-audio` en el SDK 58);
+  `expo-haptics` (no es sonido); Web Audio / `react-native-audio-api` (más potencia de la necesaria y
+  sin la semántica de sesión de audio que resuelve el modo silencio); sonidos remotos (latencia y
+  dependencia de red).
+
+### 23. Botón `+` móvil relleno y accesible
+
+- **Decision**: se añade la variante `filled` a `IconButton` (móvil) y Movimientos la usa para el `+`:
+  círculo (`shape.full`), fondo `colors.primary`, icono `Plus` en `colors.onPrimary`,
+  `touchTarget.min` (48 ≥ 44) y etiqueta accesible `finance.history.register` =
+  **Registrar movimiento** / **Record movement**. Conserva su posición en el encabezado del historial.
+- **Rationale**: FR-053. Reutiliza el componente `ui` en vez de un botón ad hoc, mantiene los tokens
+  como fuente única y conserva el nombre accesible que ya usaban las pruebas.
+- **Alternatives considered**: un `Pressable` local solo en la pantalla (duplica estilos y estados);
+  mantener el `IconButton` de texto (no cumple el relleno circular pedido); un `FAB` flotante nuevo
+  (cambia la jerarquía y la posición que la spec manda conservar).
+
 ## Open Questions Resolved
 
 No quedan `NEEDS CLARIFICATION`: las decisiones de producto se resolvieron en la spec y las técnicas
-en este documento.
+en este documento. La enmienda 2026-12-17 no abre incógnitas: el wizard y los sonidos se resolvieron en
+R18–R23 y en `contracts/movement-wizard.md`, sin afectar al backend ni al contrato de API.

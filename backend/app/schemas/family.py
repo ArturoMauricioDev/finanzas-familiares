@@ -79,6 +79,7 @@ class FamilyDetailResponse(BaseModel):
     family: FamilyResponse
     members: List[MemberInfo]
     member_count: int
+    puesta_en_marcha_vista: bool = False
 
 
 class FamilyLifecycleResponse(BaseModel):

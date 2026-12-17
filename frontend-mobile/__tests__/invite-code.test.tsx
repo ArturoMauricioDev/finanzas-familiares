@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { InviteCode } from "../components/family/InviteCode";
+import { Badge } from "../components/ui/Badge";
 
 import { renderWithProviders } from "./helpers/renderWithProviders";
 
@@ -100,5 +102,53 @@ describe("mobile InviteCode", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Eliminar código" })).toBeNull();
+  });
+
+  it("centers the title, status badge and delete action on one line and truncates the title", async () => {
+    await renderWithProviders(
+      <InviteCode
+        code="ABCD1234"
+        expiresAt={expiresAt}
+        daysRemaining={7}
+        onCopy={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    const title = screen.getByText("Código de invitación");
+    const header = title.parent;
+    const badge = screen.getByText("Activa");
+    const badgeVisual = badge.parent;
+    const badgeWrapper = badgeVisual?.parent;
+    const actions = badgeWrapper?.parent;
+    const cancel = screen.getByRole("button", { name: "Eliminar código" });
+
+    expect(title.props.numberOfLines).toBe(1);
+    expect(title.props.ellipsizeMode).toBe("tail");
+    expect(StyleSheet.flatten(title.props.style)).toMatchObject({ flex: 1, minWidth: 0 });
+    expect(StyleSheet.flatten(header?.props.style)).toMatchObject({
+      flexDirection: "row",
+      alignItems: "center",
+    });
+    expect(StyleSheet.flatten(badgeWrapper?.props.style)).toMatchObject({
+      alignItems: "center",
+      justifyContent: "center",
+    });
+    expect(StyleSheet.flatten(actions?.props.style)).toMatchObject({
+      flexDirection: "row",
+      alignItems: "center",
+      flexShrink: 0,
+    });
+    expect(actions?.parent).toBe(header);
+    expect(cancel).toBeTruthy();
+  });
+
+  it("keeps the global Badge self-alignment unchanged", async () => {
+    await renderWithProviders(<Badge label="Etiqueta" />);
+
+    const badgeVisual = screen.getByText("Etiqueta").parent;
+    expect(StyleSheet.flatten(badgeVisual?.props.style)).toMatchObject({
+      alignSelf: "flex-start",
+    });
   });
 });

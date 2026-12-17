@@ -122,6 +122,16 @@ La marca es de la membresía (persona + familia): al cambiar de familia la membr
 marca vuelve a `false` (FR-069). El paso "invitar" se considera incompleto mientras haya 1 integrante
 activo; perfil y familia quedan resueltos antes de Home.
 
+### Estado local de Home (enmienda 2026-12-17, sin datos nuevos)
+
+Home mantiene en memoria el ocultado local de la tarjeta (`checklistDismissed` y el
+temporizador/animación de salida). No se persiste en servidor ni en dispositivo. Cuando la familia
+revalidada vuelve a 1 integrante activo (`member_count == 1`, paso invitar incompleto) o
+`puesta_en_marcha_vista` pasa a `false`, Home reinicia ese estado local para que la tarjeta se vuelva
+a mostrar sin recargar (FR-068). El copy del tercer paso no afecta al modelo: etiqueta pendiente
+**Agregar integrantes a tu familia** / **Add members to your family**, completada **Integrantes
+agregados** / **Members added** (FR-071).
+
 ## Reglas de validación (derivadas de la spec)
 
 | Regla | Origen | Respuesta esperada |

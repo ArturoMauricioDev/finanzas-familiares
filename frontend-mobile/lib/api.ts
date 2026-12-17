@@ -200,6 +200,12 @@ export const api = {
     return request<FamilyDetail>("/families/me");
   },
 
+  markSetupCardSeen(): Promise<void> {
+    return request<void>("/families/me/puesta-en-marcha/seen", {
+      method: "POST",
+    });
+  },
+
   createInvitation(payload: { rolFamiliar: FamilyRole }): Promise<Invitation> {
     return request<Invitation>("/families/me/invitations", {
       method: "POST",

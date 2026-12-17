@@ -7,8 +7,9 @@ description: "Task list for 004-registro-gastos-ingresos"
 
 **Input**: Design documents from `/home/toor/finanzas-familiares/specs/004-registro-gastos-ingresos/`
 
-**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7), `research.md`, `data-model.md`, `contracts/`,
-`quickstart.md`, `.specify/memory/constitution.md` (v1.2.0), `.opencode/skills/kitho-ux/SKILL.md`.
+**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7 + enmienda 2026-12-17), `research.md`,
+`data-model.md`, `contracts/`, `quickstart.md`, `.specify/memory/constitution.md` (v1.3.0),
+`.opencode/skills/kitho-ux/SKILL.md`.
 
 **Tests**: Incluidos. El plan (`Testing and Quality Gates`), el DoD de UI (`docs/ux-playbook.md` §10) y
 FR-052/SC-010 exigen `pytest`, `lint`, `typecheck`, `test` y `jest-axe` en verde.
@@ -137,7 +138,7 @@ categoría y búsqueda; miembro ve lo propio + consolidado aparte, admin ve toda
 
 - [x] T052 [P] [US2] Añadir a `backend/app/schemas/movement.py` los esquemas de listado/summary (`MovementListResponse` con `days[]`, `totals`, `family_totals`, `scope`, `editable`, paginación; `MovementSummaryResponse` con `by_category` y `last_movement`).
 - [x] T053 [US2] Implementar `movement_service.list_movements` en `backend/app/services/movement_service.py`: filtro por `period`, `category_id`, `product_id`, `author_user_id` (solo admin), `q` (nota/producto), paginación; agrupa por día con subtotales; calcula `totals`/`family_totals` con `SUM` SQL sobre `NUMERIC` excluyendo `deleted_at`.
-- [x] T054 [US2] Implementar `movement_service.get_movement` (detalle con permiso de autor o admin → `403 forbidden_movement`) y `movement_service.summary` (`by_category`, `last_movement`, `scope` por rol).
+- [x] T054 [US2] Implementar en `backend/app/services/movement_service.py` `movement_service.get_movement` (detalle con permiso de autor o admin → `403 forbidden_movement`) y `movement_service.summary` (`by_category`, `last_movement`, `scope` por rol).
 - [x] T055 [US2] Añadir `GET /movements`, `GET /movements/summary` y `GET /movements/{movement_id}` a `backend/app/api/v1/movements.py`.
 
 ### Web for User Story 2
@@ -318,7 +319,7 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 - [x] T112 [P] Verificar paridad i18n es/en sin claves sin traducir: ejecutar `node scripts/generate-shared.mjs` y `node scripts/check-shared.mjs`.
 - [X] T113 [P] Barrido de accesibilidad: `jest-axe` en todas las pantallas nuevas de web y revisión de foco/teclado en el flujo principal; comprobar 375/768/1024/1440 px y texto grande.
 - [x] T114 Ejecutar `node scripts/check-ui.mjs` y corregir cualquier valor visual fuera de tokens o icono/color no permitido.
-- [x] T115 Ejecutar las suites completas: `docker compose exec backend pytest`; en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test`; resolver fallos.
+- [x] T115 Ejecutar las suites completas en `backend/` (`docker compose exec backend pytest`), `frontend-web/` y `frontend-mobile/` (`pnpm run lint && pnpm run typecheck && pnpm test`); resolver fallos.
 - [X] T116 Validar los escenarios de `specs/004-registro-gastos-ingresos/quickstart.md` end-to-end (semilla, alta, historial, gracia/cierre, catálogo, Home, offline, notificaciones).
 - [x] T117 Actualizar `specs/003-ux-audit/decision-day-one.md` y `specs/003-ux-audit/audit.md` con el cambio de copy (finanzas ya no "en camino") y cerrar el hallazgo correspondiente.
 
@@ -332,6 +333,11 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 - **Foundational (Phase 2)**: depende de Setup y **bloquea todas las historias**.
 - **Historias (Phase 3–9)**: dependen de Foundational; en paralelo si hay capacidad.
 - **Polish (Phase 10)**: depende de las historias que se quieran entregar.
+- **Convergencia (Phases 11–12)**: correctivas posteriores a la implementación; cada una depende de las
+  historias que corrige.
+- **Enmienda 2026-12-17 (Phase 13)**: depende de US1 (alta) y US3 (edición) ya implementadas, porque
+  sustituye `MovementForm` y el teclado de ambas apps; T157 depende de T140/T155/T156; T158 depende de
+  T154/T155/T156; T159 depende de toda la fase.
 
 ### User Story Dependencies
 
@@ -342,6 +348,8 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 - **US5 (P5)**: tras Foundational y el endpoint `summary` de US2.
 - **US6 (P6)**: tras US1 (alta) y US4 (productos); la cola es ortogonal al resto.
 - **US7 (P7)**: tras US3 (cierre) y US6 (pendientes locales).
+- **Enmienda 2026-12-17 (Phase 13)**: tras US1 y US3; es un delta de interfaz sobre el mismo
+  `MovementForm` y no toca backend ni contrato. No altera la independencia de las historias previas.
 
 ### Within Each User Story
 
@@ -355,6 +363,7 @@ bandeja muestra avisos con contador; tras Cierre de mes desaparecen.
 - Foundational: T009–T012, T017, T018, T023, T024 en paralelo.
 - Tras Foundational: una persona por historia (US1→US7) si hay capacidad.
 - Dentro de cada historia: los bloques `[P]` de web y móvil (tipos, api, money, categories, componentes) corren juntos, y web/móvil pueden hacerse en paralelo al compartir contrato.
+- Enmienda 2026-12-17: T134, T135, T136, T138, T139, T140 corren en paralelo; T137 espera a T136. Los tests T141–T146 son paralelos entre sí. Los pasos de web (T147–T149) y los de móvil (T151–T153) se hacen en paralelo entre plataformas; T150 espera a T147–T149 y T154 a T151–T153. `sounds.ts` (T155) y los assets (T156) avanzan en paralelo; el cableado (T157, T158) espera a ambos.
 
 ---
 
@@ -400,6 +409,32 @@ Task: "frontend-mobile/components/finance/AmountKeypad.tsx"
 8. US7 → probar → demo (avisos).
 9. Polish → accesibilidad, i18n, métricas y quickstart.
 
+### Enmienda 2026-12-17 (Phase 13)
+
+1. Dependencia, mock, i18n y primitivas `ui` (T134–T140) → `generate-shared` en verde.
+2. Escribir los tests del wizard, sonidos y edición (T141–T146) y comprobar que fallan.
+3. Web: pasos 1–3 y orquestador (T147–T150); móvil: pasos 1–3 y orquestador (T151–T154) en paralelo.
+4. Sonidos (T155–T156) y cableado del `+` y del guardado (T157–T158).
+5. Guards, suites completas y `quickstart.md` §2/§5/§10 (T159).
+
+### Parallel Example: Enmienda 2026-12-17
+
+```bash
+# Primitivas e i18n (archivos distintos)
+Task: "frontend-web/components/ui/TextField.tsx (multilínea)"
+Task: "frontend-mobile/components/ui/Field.tsx (multilínea)"
+Task: "frontend-mobile/components/ui/IconButton.tsx (tone filled)"
+Task: "shared/i18n/{es,en}.json (claves del wizard)"
+
+# Pasos del wizard, web y móvil en paralelo
+Task: "frontend-web/components/finance/MovementStepCategory.tsx + MovementStepDetails.tsx + MovementStepAmount.tsx"
+Task: "frontend-mobile/components/finance/MovementStepCategory.tsx + MovementStepDetails.tsx + MovementStepAmount.tsx"
+
+# Sonido
+Task: "frontend-mobile/lib/finance/sounds.ts"
+Task: "frontend-mobile/assets/sounds/{add,confirm}.wav"
+```
+
 ### Parallel Team Strategy
 
 1. El equipo completa Setup + Foundational.
@@ -415,6 +450,7 @@ Task: "frontend-mobile/components/finance/AmountKeypad.tsx"
 - Verificar que los tests fallan antes de implementar.
 - DoD de UI en cada pantalla: 8 estados, copy es/en, cero valores fuera de tokens, foco/teclado/live regions, `jest-axe` y 375/768/1024/1440 px.
 - Sin jerga de modelo en la UI; permisos explicados, nunca ocultos sin explicación.
+- Enmienda 2026-12-17: el wizard conserva una única acción primaria por paso, no añade botón de guardar aparte, la descripción plegada no descarta texto y el sonido es refuerzo (nunca la única señal de éxito); se documenta en `contracts/movement-wizard.md`.
 - Commit tras cada tarea o grupo lógico.
 
 ---
@@ -427,7 +463,7 @@ constitución (v1.2.0). Se añaden al final; no reescriben ni renumeran tareas e
 - [X] T118 Hacer que el botón `✓` del teclado confirme y guarde el movimiento cuando no haya operación pendiente, en web y móvil, manteniendo `=` para resolver operaciones y actualizando las pruebas de flujo per US1/AC4, FR-005, FR-006 (contradicts).
 - [X] T119 Cachear familia y catálogo (categorías y productos) en almacenamiento local y usar esa caché para renderizar y validar el alta cuando no haya red, de modo que registrar sin conexión no dependa de `getFamily()` ni `listCategories()` per FR-037, US6/AC1, contracts/offline-sync.md (partial).
 - [X] T120 Añadir al historial móvil los filtros por producto y por integrante autor (solo administrador) y conectarlos a `productId`/`authorUserId` del listado per FR-017, FR-036, US2/AC6, US4/AC7 (partial).
-- [X] T121 Implementar navegación por flechas, Home y End con tabindex móvil en el componente `Tabs` web para que las pestañas Gastos e Ingresos sean alcanzables y operables por teclado per FR-052, SC-010, T113 (partial).
+- [X] T121 Implementar navegación por flechas, Home y End con tabindex móvil en `frontend-web/components/ui/Tabs.tsx` para que las pestañas Gastos e Ingresos sean alcanzables y operables por teclado per FR-052, SC-010, T113 (partial).
 - [X] T122 Distinguir `period_closed` de `category_unavailable` en la cola offline de web y móvil, y mostrar `finance.offline.periodClosed` con la acción de ajustar fecha o categoría antes de reintentar per FR-041, US6/AC5, US7/AC3 (partial).
 - [X] T123 Conservar `product_id` y los nombres de categoría/producto al encolar un movimiento offline en web y móvil, en lugar de enviar `product_id: null`, para no perder el producto elegido per FR-037, FR-040, contracts/offline-sync.md (partial).
 - [X] T124 Mostrar en móvil los totales consolidados de la familia de ingresos, gastos y balance (no solo el balance) tanto en el historial como en Home per US2/AC5, US5/AC3 (partial).
@@ -465,3 +501,61 @@ existentes.
 - Cobertura de quickstart: alta, historial, cierre por ventana y offline verificados por e2e;
   semilla, catálogo, Home y notificaciones por las suites unitarias y el barrido de accesibilidad.
   La validación manual con dos cuentas Google sigue siendo recomendable antes de desplegar.
+
+---
+
+## Phase 13: Enmienda 2026-12-17 — Wizard de 3 pasos y feedback sonoro (FR-053, FR-054)
+
+**Goal**: el alta y la edición usan un único wizard de 3 pasos (Categorías → Fecha/producto/descripción
+→ Monto) en web y móvil, con guardado desde el teclado (`=` resuelve, `✓` guarda, sin botón aparte),
+descripción multilínea plegada por defecto, botón `+` móvil circular relleno y dos sonidos breves
+(`+` y guardado correcto). Sin cambios de backend, contrato ni migraciones.
+
+**Independent Test**: en web y móvil, abrir el alta → tocar una categoría (avanza al paso 2) →
+**Continuar** → escribir `2500 + 1300 + 800` → `=` → `✓`; el movimiento aparece en el historial, no
+existe botón de guardar aparte y (en móvil) suenan `+` y la confirmación solo en primer plano y sin
+modo silencio. Repetir en edición con la descripción plegada.
+
+**Base**: sustituye el formulario de `MovementForm.tsx` creado en US1 (T038/T047) y la edición de US3
+(T071/T074). No renumerar ni reescribir tareas anteriores (T001–T133 quedan como están).
+
+### Setup e infraestructura de la enmienda
+
+- [X] T134 [P] Añadir `expo-audio` (versión recomendada del SDK 58, `~58.0.12`) con `npx expo install expo-audio` a `frontend-mobile/package.json`.
+- [X] T135 [P] Añadir a `frontend-mobile/jest.setup.js` el mock de `expo-audio`: `setAudioModeAsync` como `jest.fn(async () => {})`, `createAudioPlayer` devolviendo `{ seekTo: jest.fn(async () => {}), play: jest.fn(), release: jest.fn() }` y `AudioModule`/`useAudioPlayer` si aplica, para que las pruebas de sonido corran en Jest.
+- [X] T136 [P] Añadir a `shared/i18n/es.json` y `shared/i18n/en.json` las claves `finance.new.steps.category` (Categorías / Categories), `finance.new.steps.details` (Fecha y detalles / Date and details), `finance.new.steps.amount` (Monto / Amount), `finance.new.progress` (Paso {current} de {total} / Step {current} of {total}), `finance.new.continue` (Continuar / Continue), `finance.new.description.expand` (Mostrar descripción / Show description), `finance.new.description.collapse` (Ocultar descripción / Hide description) y `finance.history.register` (Registrar movimiento / Record movement).
+- [X] T137 Ejecutar `node scripts/generate-shared.mjs` para regenerar `frontend-web/lib/i18n/messages.generated.ts` y `frontend-mobile/lib/i18n/messages.generated.ts` (depende de T136).
+- [X] T138 [P] Ampliar `frontend-web/components/ui/TextField.tsx` con soporte multilínea (renderiza `<textarea>` cuando `multiline`, prop `rows`, `maxLength`, label asociada, foco visible y estilos solo de tokens).
+- [X] T139 [P] Ampliar `frontend-mobile/components/ui/Field.tsx` con soporte multilínea (`multiline`, `numberOfLines`, altura mínima y estilos de tokens).
+- [X] T140 [P] Añadir el tono `filled` a `frontend-mobile/components/ui/IconButton.tsx` (fondo `colors.primary`, manteniendo el color del icono a cargo del llamador para poder usar `colors.onPrimary`, y `touchTarget.min` ≥ 44).
+
+### Tests de la enmienda
+
+- [X] T141 [P] [US1] Crear `frontend-web/__tests__/movement-wizard.test.tsx`: paso 1→2 al tocar categoría, cambio de pestaña no avanza, **Continuar** lleva al paso 3, **Atrás** conserva valores, `=` resuelve y `✓` guarda, no existe botón de guardar separado, progreso "Paso n de 3" y paso activo expuestos, y `jest-axe` sin violaciones (FR-002–FR-005, FR-053, FR-054, SC-001, SC-009, SC-010).
+- [X] T142 [P] [US1] Crear `frontend-mobile/__tests__/movement-wizard.test.tsx` con los mismos escenarios en RNTL, más el anuncio del paso al cambiar y la descripción plegada (FR-004, FR-011, FR-042).
+- [X] T143 [P] [US1] Crear `frontend-mobile/__tests__/sounds.test.ts`: `playAddSound`/`playConfirmSound` llaman `play()`; con `AppState.currentState !== "active"` no reproducen; se llama a `setAudioModeAsync` con `playsInSilentMode: false`, `shouldPlayInBackground: false` e `interruptionMode: "mixWithOthers"`; un fallo de `expo-audio` no propaga error (FR-054).
+- [X] T144 [P] [US3] Actualizar `frontend-web/__tests__/movement-edit.test.tsx` al wizard de edición: arranca en el paso 1 con la categoría actual, descripción plegada con texto existente que se guarda sin desplegar, guardado con `✓` y solo lectura revisable sin guardar (FR-002, FR-011, FR-026).
+- [X] T145 [P] [US3] Actualizar `frontend-mobile/__tests__/movement-edit.test.tsx` con los mismos escenarios de edición (FR-002, FR-011, FR-026).
+- [X] T146 [P] [US1] Actualizar `frontend-web/e2e/specs/finance.spec.ts` (y `a11y-keyboard.spec.ts` si toca `/movements/new`) al flujo de tres pasos: categoría → **Continuar** → dígitos → `✓`; mantener los escenarios de historial, cierre y offline (FR-002–FR-005, SC-001).
+
+### Web (US1: alta con wizard)
+
+- [X] T147 [US1] Crear `frontend-web/components/finance/MovementStepCategory.tsx`: pestañas **Gastos**/**Ingresos** arriba de la cuadrícula (estado de pestaña expuesto), `CategoryGrid` con icono y nombre, tocar una categoría la selecciona y llama a `onSelected(categoryId)` para avanzar; cambiar de pestaña limpia la categoría y no avanza; conservar carga, error con reintento y vacío (FR-002, FR-003).
+- [X] T148 [US1] Crear `frontend-web/components/finance/MovementStepDetails.tsx`: campos en orden Fecha → Producto (solo `tipo === "expense"`) → Descripción; la acción primaria es **Continuar** (`finance.new.continue`) y **Atrás** (`common.back`) es secundaria; la descripción usa el `TextField` multilínea **plegada por defecto** con un control de flecha que expone `aria-expanded`/`aria-controls` y conserva el texto al plegar; `Continuar` valida `fecha <= hoy` y la presencia de categoría, mostrando el error local sin avanzar (FR-004, FR-009, FR-010, FR-011).
+- [X] T149 [US1] Crear `frontend-web/components/finance/MovementStepAmount.tsx`: `AmountKeypad` como única acción (`=` resuelve la operación pendiente y `✓` guarda), con el error de monto, el error de guardado y el banner no bloqueante de duplicado (`InlineBanner` con **Guardar igual**/**Revisar**) anclados al paso; sin botón de guardar separado (FR-005, FR-013, FR-014).
+- [X] T150 [US1] Refactorizar `frontend-web/components/finance/MovementForm.tsx` como orquestador del wizard: estado local `step: 1 | 2 | 3`, `Stepper` con los tres títulos y `finance.new.progress`, foco al encabezado del paso al cambiar, conservar la API pública (`currency`, `initial`, `draft`, `readOnly`, `onSaved`, `onDone`, `onCancel`), arrancar en el paso 1 con la categoría de `initial` si existe, permitir recorrer los tres pasos con **Continuar/Atrás** cuando `readOnly` (controles deshabilitados, sin `✓`), y mantener intactos el alta offline, la idempotencia por `client_id` y las métricas de entrada/éxito/abandono; retirar el botón `finance.new.save` (FR-002, FR-004, FR-005, FR-053).
+
+### Móvil (US1: alta con wizard y sonidos)
+
+- [X] T151 [P] [US1] Crear `frontend-mobile/components/finance/MovementStepCategory.tsx` (equivalente móvil con `Tabs`, `CategoryGrid`, `accessibilityState.selected` y touch ≥ 44).
+- [X] T152 [P] [US1] Crear `frontend-mobile/components/finance/MovementStepDetails.tsx`: mover `DatePickerDialog` aquí, orden Fecha → Producto (solo gastos) → Descripción, **Continuar**/**Atrás**, descripción `Field` multilínea plegada por defecto con `accessibilityState={{ expanded }}` y texto conservado, y anuncio del paso al cambiar (FR-004, FR-009, FR-010, FR-011, FR-042).
+- [X] T153 [P] [US1] Crear `frontend-mobile/components/finance/MovementStepAmount.tsx` (teclado como única acción, `=`/`✓`, error local y `Dialog` de duplicado aquí, sin botón de guardar).
+- [X] T154 [US1] Refactorizar `frontend-mobile/components/finance/MovementForm.tsx` como orquestador del wizard con `step`, `Stepper`, anuncio/foco por paso, arranque en el paso 1 con la categoría de `initial`, recorrido en modo `readOnly`, y la cola offline, el `client_id` y las métricas intactos; retirar el botón de guardar separado (FR-002, FR-004, FR-005, FR-053).
+- [X] T155 [P] [US1] Crear `frontend-mobile/lib/finance/sounds.ts` con `playAddSound()` y `playConfirmSound()`: `createAudioPlayer` reutilizable con `seekTo(0)` + `play()`, `setAudioModeAsync({ playsInSilentMode: false, shouldPlayInBackground: false, interruptionMode: "mixWithOthers" })`, guarda `AppState.currentState === "active"`, no-op en web y `try/catch` que traga el error (nunca bloquea navegación ni guardado) (FR-054).
+- [X] T156 [P] [US1] Añadir a `frontend-mobile/assets/sounds/` los dos efectos breves y distintos `add.wav` y `confirm.wav` (≤ 150 ms, mono, licencia libre o generados), referenciados por `sounds.ts` (FR-054).
+- [X] T157 [US1] En `frontend-mobile/app/(app)/(tabs)/movements.tsx`, sustituir el `IconButton` del `+` por `IconButton tone="filled"` con `Plus` en `colors.onPrimary` y etiqueta `finance.history.register`, conservando su posición en el encabezado, y llamar a `playAddSound()` antes de navegar (FR-053, FR-054).
+- [X] T158 [US1] Llamar a `playConfirmSound()` en `frontend-mobile/components/finance/MovementForm.tsx` solo tras un guardado correcto (create/update en línea o alta encolada), nunca en error de validación, error de red no encolado ni al abrir el `Dialog` de duplicado; debe sonar al confirmar **Guardar igual** y completarse (FR-054).
+
+### Polish de la enmienda
+
+- [ ] T159 Ejecutar `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs`, y en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test` más el e2e de `/movements/new`; corregir regresiones del wizard y validar manualmente los escenarios 2, 5 y 10 de `specs/004-registro-gastos-ingresos/quickstart.md` (FR-053, FR-054, SC-001, SC-009, SC-010).

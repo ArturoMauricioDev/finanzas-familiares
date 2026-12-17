@@ -60,11 +60,17 @@ export function InviteCode({
   return (
     <View style={[styles.root, { backgroundColor: colors.surfaceContainerHigh }]}>
       <View style={styles.header}>
-        <Text style={[typeStyle("labelLarge"), { color: colors.onSurface }]}>
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[typeStyle("labelLarge"), styles.title, { color: colors.onSurface }]}
+        >
           {t("family.invitationCode")}
         </Text>
         <View style={styles.headerActions}>
-          <Badge label={statusLabel} tone={statusTone} />
+          <View style={styles.badgeWrap}>
+            <Badge label={statusLabel} tone={statusTone} />
+          </View>
           {active && onCancel ? (
             <IconButton
               label={t("family.deleteInvitationCode")}
@@ -145,11 +151,19 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing[2],
   },
+  title: {
+    flex: 1,
+    minWidth: 0,
+  },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
     flexShrink: 0,
     gap: spacing[1],
+  },
+  badgeWrap: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   code: {
     letterSpacing: 2,

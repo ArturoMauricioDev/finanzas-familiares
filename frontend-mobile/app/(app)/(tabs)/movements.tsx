@@ -28,8 +28,9 @@ import {
   type ErrorDescriptor,
 } from "../../../lib/errors";
 import { currentPeriod, formatPeriodLabel } from "../../../lib/finance/dates";
+import { playAddSound } from "../../../lib/finance/sounds";
 import { clearSession } from "../../../lib/session";
-import { spacing } from "../../../lib/generated/tokens";
+import { iconSize, spacing } from "../../../lib/generated/tokens";
 import type {
   Category,
   FamilyDetail,
@@ -174,7 +175,10 @@ export default function MovementsScreen() {
   const periodLabel = formatPeriodLabel(period, formatLocale);
   const currency = family?.family.moneda_local;
   const isAdmin = session.user.role === "admin";
-  const goNew = () => router.push("/movements/new");
+  const goNew = () => {
+    playAddSound();
+    router.push("/movements/new");
+  };
 
   return (
     <Page title={t("finance.history.title")} subtitle={periodLabel}>
@@ -213,8 +217,12 @@ export default function MovementsScreen() {
             {data && !data.editable ? (
               <Badge label={t("finance.months.closedBadge")} tone="neutral" />
             ) : null}
-            <IconButton label={t("finance.history.emptyAction")} tone="primary" onPress={goNew}>
-              <Plus color={colors.primary} size={24} />
+            <IconButton
+              label={t("finance.history.register")}
+              tone="filled"
+              onPress={goNew}
+            >
+              <Plus color={colors.onPrimary} size={iconSize.md} />
             </IconButton>
           </View>
 

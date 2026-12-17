@@ -26,7 +26,8 @@ describe("finance money helpers", () => {
 
   it("flags a pending operation at the end of the expression", () => {
     expect(hasPendingOperation("2500+")).toBe(true);
-    expect(hasPendingOperation("2500+1300")).toBe(false);
+    expect(hasPendingOperation("2500+1300")).toBe(true);
+    expect(hasPendingOperation("2500+1300+800")).toBe(true);
     expect(hasPendingOperation("")).toBe(false);
   });
 

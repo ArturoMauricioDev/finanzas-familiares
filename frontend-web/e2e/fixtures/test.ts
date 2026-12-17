@@ -80,6 +80,46 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, "la página no debe tener scroll horizontal").toBeLessThanOrEqual(1);
 }
 
+/** T032: ninguna tarjeta (`Card` = `<section class="rounded-lg …">`) puede vivir dentro de otra. */
+export async function expectNoNestedCards(page: Page): Promise<void> {
+  const nested = await page.locator("main section.rounded-lg section.rounded-lg").count();
+  expect(nested, "no debe haber cards dentro de cards").toBe(0);
+}
+
+/**
+ * T032: cada fila de lista visible muestra como máximo dos líneas de texto.
+ * Cuenta los fragmentos de línea reales de cada nodo de texto hoja dentro de `li`.
+ */
+export async function expectRowsAtMostTwoLines(page: Page): Promise<void> {
+  const overflowing = await page.evaluate(() => {
+    const failures: Array<{ text: string; lines: number }> = [];
+    const rows = Array.from(document.querySelectorAll<HTMLLIElement>("main li")).filter((row) => {
+      const style = getComputedStyle(row);
+      const rect = row.getBoundingClientRect();
+      return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+    });
+
+    for (const row of rows) {
+      const leaves = Array.from(row.querySelectorAll<HTMLElement>("p, span, strong, em, a"));
+      for (const element of leaves) {
+        if (element.children.length > 0) continue;
+        const text = element.textContent?.trim();
+        if (!text) continue;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const tops = new Set(
+          Array.from(range.getClientRects())
+            .filter((rect) => rect.width > 0 && rect.height > 0)
+            .map((rect) => Math.round(rect.top)),
+        );
+        if (tops.size > 2) failures.push({ text, lines: tops.size });
+      }
+    }
+    return failures;
+  });
+  expect(overflowing, "ninguna fila debe superar dos líneas").toEqual([]);
+}
+
 /** Los tres `<nav>` del shell comparten etiqueta; el orden del DOM es sidebar, rail, tabs. */
 export function primaryNavs(page: Page) {
   // Selector CSS, no `getByRole`: `getByRole` descarta del árbol de

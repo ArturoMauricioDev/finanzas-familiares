@@ -42,4 +42,13 @@ describe("mobile translation catalogs", () => {
     expect(flattenKeys(messages.en)).toContain("errors.details.invitationExpired");
     expect(messages.en.nav.home).toBe("Home");
   });
+
+  it("uses the final setup card invite copy without a count", () => {
+    expect(messages.es.dashboard.checkInvite).toBe("Agregar integrantes a tu familia");
+    expect(messages.es.dashboard.checkInviteDone).toBe("Integrantes agregados");
+    expect(messages.en.dashboard.checkInvite).toBe("Add members to your family");
+    expect(messages.en.dashboard.checkInviteDone).toBe("Members added");
+    expect(messages.es.dashboard.checkInviteDone).not.toContain("{count}");
+    expect(messages.en.dashboard.checkInviteDone).not.toContain("{count}");
+  });
 });

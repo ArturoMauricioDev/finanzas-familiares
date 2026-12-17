@@ -44,6 +44,31 @@ provocaría retrabajo.
 - **Métricas**: se instrumentan en esta spec.
 - **Semilla de categorías**: se aplica también a las familias ya existentes.
 
+### Session 2026-12-17
+
+Decisiones sobre el registro de movimientos en móvil y web (botón `+`, sonidos y wizard de alta/edición).
+
+- **Botón `+` en móvil**: DEBE mostrarse como botón circular relleno con el color primario, icono en
+  color sobre primario, tamaño táctil ≥ 44 y etiqueta accesible **Registrar movimiento**. Conserva su
+  posición en el encabezado de Movimientos.
+- **Sonido del botón `+`**: reproduce un sonido breve de “agregar” al pulsarlo, solo con la app en
+  primer plano y respetando el modo silencio del dispositivo; si el audio falla, la navegación continúa.
+- **Wizard de 3 pasos**: tanto el alta como la edición usan el mismo asistente en móvil y web:
+  (1) Categorías, (2) Fecha, producto y descripción, (3) Monto.
+- **Paso 1 (Categorías)**: las pestañas **Gastos** / **Ingresos** se muestran arriba de la cuadrícula;
+  al tocar una categoría se avanza automáticamente al paso 2.
+- **Paso 2 (Fecha, producto y descripción)**: el orden es Fecha → Producto → Descripción. Avanza al
+  paso 3 con el botón **Continuar** y permite volver atrás. Descripción es un área de texto multilínea
+  plegada por defecto, incluso al editar un movimiento con descripción existente; la flecha hacia abajo
+  la despliega y la flecha hacia arriba la pliega. El texto existente se conserva y se guarda aunque
+  permanezca plegado.
+- **Paso 3 (Monto)**: el botón del teclado muestra `=` mientras hay una operación pendiente y `✓`
+  cuando no la hay; `=` resuelve la operación y `✓` guarda el movimiento. No existe un botón separado
+  de guardar.
+- **Sonido al guardar con `✓`**: reproduce un sonido breve de confirmación distinto al de `+`, solo
+  tras guardar correctamente, con la app en primer plano y respetando el modo silencio. No suena ante
+  errores de validación, red o aviso de duplicado, y un fallo de audio no bloquea el guardado.
+
 ## Nota de gobierno (enmienda constitucional v1.2.0 aprobada)
 
 La **ventana de gracia de 7 días** para editar el mes anterior requería modificar la Constitución
@@ -68,30 +93,41 @@ sumar o restar, para no perder tiempo ni dejar el dato para después.
 ágil, el historial y los resúmenes no existen.
 
 **Independent Test**: Se prueba abriendo la sección Movimientos, pulsando **+**, eligiendo Gastos, tocando
-una categoría, escribiendo un monto con la calculadora y guardando; el movimiento aparece en la lista del
-día con el total actualizado.
+una categoría (avanza al paso 2), revisando fecha y campos opcionales, pulsando **Continuar**, escribiendo
+un monto con la calculadora y guardando con `✓`; el movimiento aparece en la lista del día con el total
+actualizado.
 
 **Acceptance Scenarios**:
 
-1. **Given** un integrante con familia, **When** abre Movimientos y pulsa **+**, **Then** ve una pantalla con
-   dos pestañas: **Gastos** e **Ingresos**.
-2. **Given** la pestaña Gastos, **When** la selecciona, **Then** ve la rejilla de categorías de gasto con su
-   icono y su nombre.
-3. **Given** una categoría seleccionada, **When** el usuario la toca, **Then** se habilita un teclado tipo
-   calculadora con dígitos, `+`, `-` y un botón que muestra `=` mientras hay una operación pendiente y un
-   check (`✓`) cuando no la hay.
-4. **Given** el teclado en modo operación, **When** el usuario encadena `2.500 + 1.300 + 800` y pulsa `✓`,
-   **Then** se guarda el total neto `4.600`.
-5. **Given** un gasto en edición, **When** el monto resultante es negativo o cero, **Then** no se permite
-   guardar y se explica por qué.
-6. **Given** el botón de fecha mostrando **Hoy**, **When** el usuario lo pulsa, **Then** se abre un calendario
-   que permite elegir cualquier día pasado y bloquea los días futuros.
-7. **Given** un gasto, **When** el usuario escribe un producto (campo opcional), **Then** puede guardar con o
-   sin producto; en Ingresos el campo de producto no existe.
-8. **Given** todos los campos válidos, **When** el usuario completa el registro, **Then** el movimiento se
-   guarda, se confirma localmente junto al control y aparece en el historial del mes.
-9. **Given** un movimiento con el mismo día, monto y categoría que otro ya existente, **When** el usuario
-   intenta guardar, **Then** se muestra un aviso no bloqueante y el usuario puede continuar.
+1. **Given** un integrante con familia, **When** abre Movimientos y pulsa **+**, **Then** entra al paso 1
+   del wizard con dos pestañas: **Gastos** e **Ingresos**.
+2. **Given** la pestaña Gastos en el paso 1, **When** la selecciona, **Then** ve la rejilla de categorías
+   de gasto con su icono y su nombre.
+3. **Given** el paso 1 con categorías, **When** el usuario toca una categoría, **Then** se avanza
+   automáticamente al paso 2, que muestra en orden fecha, producto y descripción.
+4. **Given** el paso 2, **When** el usuario pulsa **Continuar**, **Then** se habilita el paso 3 con un
+   teclado tipo calculadora con dígitos, `+`, `-` y un botón que muestra `=` mientras hay una operación
+   pendiente y un check (`✓`) cuando no la hay.
+5. **Given** el teclado en modo operación, **When** el usuario encadena `2.500 + 1.300 + 800` y pulsa
+   `=` y luego `✓`, **Then** se resuelve la operación y se guarda el total neto `4.600`.
+6. **Given** un gasto en edición o alta, **When** el monto resultante es negativo o cero, **Then** no se
+   permite guardar y se explica por qué.
+7. **Given** el botón de fecha mostrando **Hoy** en el paso 2, **When** el usuario lo pulsa, **Then** se
+   abre un calendario que permite elegir cualquier día pasado y bloquea los días futuros.
+8. **Given** un gasto, **When** el usuario escribe un producto (campo opcional) en el paso 2, **Then**
+   puede continuar con o sin producto; en Ingresos el campo de producto no existe.
+9. **Given** el paso 2, **When** el usuario no despliega la descripción, **Then** ve solo el control con
+   la flecha hacia abajo; al pulsarla aparece el área de texto multilínea y la flecha cambia a hacia
+   arriba para plegarla de nuevo. Al editar un movimiento con descripción, esta empieza plegada y su
+   texto se conserva aunque no se despliegue.
+10. **Given** todos los campos válidos en el paso 3, **When** el usuario pulsa `✓`, **Then** el
+    movimiento se guarda, se confirma localmente, suena el sonido de confirmación en móvil y aparece en
+    el historial del mes. No hay botón de guardar separado del teclado.
+11. **Given** un movimiento con el mismo día, monto y categoría que otro ya existente, **When** el
+    usuario intenta guardar, **Then** se muestra un aviso no bloqueante y el usuario puede continuar.
+12. **Given** el botón `+` en Movimientos móvil, **When** el usuario lo pulsa, **Then** se reproduce un
+    sonido breve de agregar (respetando el modo silencio) y se abre el wizard. Si el audio falla, el
+    wizard se abre igualmente.
 
 ---
 
@@ -138,8 +174,8 @@ cerrar el mes.
 
 **Acceptance Scenarios**:
 
-1. **Given** un movimiento del mes corriente, **When** el autor lo edita y guarda, **Then** los totales y el
-   historial se actualizan.
+1. **Given** un movimiento del mes corriente, **When** el autor lo edita con el wizard de 3 pasos y guarda
+   con `✓`, **Then** los totales y el historial se actualizan.
 2. **Given** un movimiento del mes corriente, **When** el autor lo elimina, **Then** se mueve a la papelera y
    aparece un aviso con la opción de **deshacer** durante unos segundos.
 3. **Given** un administrador, **When** intenta editar o eliminar el movimiento de otro integrante del mes,
@@ -294,6 +330,12 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   fecha), sin necesidad de acción manual.
 - **Moneda de la familia**: todos los montos se muestran en la moneda única definida al crear la familia; no
   hay conversión.
+- **Descripción plegada en edición**: al editar un movimiento con descripción, el paso 2 la muestra plegada
+  por defecto; el texto se conserva y se guarda aunque el usuario no la despliegue.
+- **Fallo de audio**: si el sonido del botón `+` o el de guardado no puede reproducirse, la navegación o el
+  guardado continúan sin mostrar error al usuario.
+- **Guardado fallido con `✓`**: ante error de validación, red o aviso de duplicado, no se reproduce el
+  sonido de confirmación.
 
 ## Requirements *(mandatory)*
 
@@ -301,27 +343,42 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 
 #### Registro de movimientos
 - **FR-001**: El sistema DEBE permitir registrar movimientos de tipo **gasto** e **ingreso** desde web y móvil.
-- **FR-002**: El alta DEBE ofrecer dos pestañas, **Gastos** e **Ingresos**, con sus catálogos separados.
-- **FR-003**: Tras elegir tipo, el sistema DEBE mostrar las categorías correspondientes con su icono y su
-  nombre.
-- **FR-004**: Al elegir una categoría, el sistema DEBE habilitar un teclado numérico tipo calculadora con
-  dígitos, `+` y `-`.
-- **FR-005**: El botón de confirmación DEBE mostrar `=` mientras exista una operación pendiente y un check
-  (`✓`) cuando no la haya.
+- **FR-002**: El alta y la edición de movimientos DEBEN usar un wizard de 3 pasos en móvil y web:
+  (1) Categorías, (2) Fecha, producto y descripción, (3) Monto. El paso 1 DEBE ofrecer dos pestañas,
+  **Gastos** e **Ingresos**, con sus catálogos separados arriba de la cuadrícula de categorías.
+- **FR-003**: En el paso 1, el sistema DEBE mostrar las categorías correspondientes al tipo elegido con su
+  icono y su nombre. Al tocar una categoría, DEBE avanzar automáticamente al paso 2.
+- **FR-004**: El paso 2 DEBE mostrar los campos en orden: fecha, producto y descripción, y DEBE avanzar al
+  paso 3 con el botón **Continuar** y permitir volver atrás. El paso 3 DEBE habilitar un teclado numérico
+  tipo calculadora con dígitos, `+` y `-`.
+- **FR-005**: El botón de confirmación del teclado DEBE mostrar `=` mientras exista una operación pendiente
+  y un check (`✓`) cuando no la haya. `=` DEBE resolver la operación pendiente y `✓` DEBE guardar el
+  movimiento; no DEBE existir un botón de guardar separado.
 - **FR-006**: El sistema DEBE permitir encadenar sumas y restas y guardar el resultado neto.
 - **FR-007**: El monto DEBE ser siempre ≥ 0; el tipo define el signo. Un resultado ≤ 0 DEBE impedir el guardado
   con explicación.
 - **FR-008**: Los montos DEBEN manejar exactamente dos decimales y mostrarse con el locale activo y la moneda
   única de la familia.
-- **FR-009**: La fecha DEBE poder ser cualquier día pasado; los días futuros DEBEN quedar bloqueados en el
-  calendario. El botón de fecha DEBE mostrar **Hoy** por defecto.
-- **FR-010**: Un gasto PUEDE llevar un **producto** opcional; los ingresos NO tienen producto.
-- **FR-011**: El movimiento PUEDE incluir una descripción/nota libre.
+- **FR-009**: La fecha DEBE ser el primer campo del paso 2, poder ser cualquier día pasado y bloquear los
+  días futuros en el calendario. El botón de fecha DEBE mostrar **Hoy** por defecto.
+- **FR-010**: Un gasto PUEDE llevar un **producto** opcional en el paso 2; los ingresos NO tienen producto.
+- **FR-011**: El movimiento PUEDE incluir una descripción/nota libre en el paso 2, como área de texto
+  multilínea plegada por defecto (incluso en edición si ya tiene texto). La flecha hacia abajo DEBE
+  desplegarla y la flecha hacia arriba plegarla; el texto existente DEBE conservarse y guardarse aunque
+  permanezca plegado.
 - **FR-012**: El sistema DEBE asociar automáticamente el autor del movimiento, sin que el usuario lo escriba.
-- **FR-013**: Al guardar, el sistema DEBE confirmar localmente junto al control y reflejar el movimiento en el
-  historial y los totales.
+- **FR-013**: Al guardar con `✓`, el sistema DEBE confirmar localmente el éxito y reflejar el movimiento en
+  el historial y los totales.
 - **FR-014**: Si existe otro movimiento con el mismo día, monto y categoría, el sistema DEBE mostrar un aviso
   **no bloqueante** antes de guardar.
+- **FR-053**: En la app móvil, el botón `+` de Movimientos DEBE ser un botón circular relleno con el color
+  primario, icono en color sobre primario, tamaño táctil ≥ 44 y etiqueta accesible **Registrar
+  movimiento**.
+- **FR-054**: En la app móvil, el botón `+` DEBE reproducir un sonido breve de agregar y un guardado
+  exitoso con `✓` DEBE reproducir un sonido breve de confirmación distinto. Ambos sonidos solo DEBEN
+  reproducirse con la app en primer plano y respetando el modo silencio del dispositivo; un fallo de audio
+  NO DEBE bloquear la navegación ni el guardado. El sonido de confirmación NO DEBE sonar en errores de
+  validación, red o aviso de duplicado.
 
 #### Historial y totales
 - **FR-015**: El historial DEBE mostrar el mes completo agrupado por día, con subtotal en cada día.

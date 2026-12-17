@@ -1,28 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
-import {
-  Button,
-  Card,
-  ErrorMessage,
-  InlineBanner,
-  SuccessMessage,
-  Tabs,
-  TextField,
-} from "@/components/ui";
-import { api, ApiError } from "@/lib/api";
+import { Stepper } from "@/components/ui";
+import { ApiError, api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { errorText } from "@/lib/errors";
 import { readCategoriesCache, writeCategoriesCache } from "@/lib/finance/cache";
 import { enqueue, type QueuePayload } from "@/lib/finance/offline-queue";
 import { evaluateExpression, isAmountValid, toApiAmount } from "@/lib/finance/money";
 import { getSession } from "@/lib/session";
-import type { Category, Movement, MovementInput, MovementType } from "@/lib/types";
-import { AmountKeypad } from "./AmountKeypad";
-import { CategoryGrid } from "./CategoryGrid";
-import { ProductField } from "./ProductField";
+import type { Category, Movement, MovementInput, MovementType, Product } from "@/lib/types";
+
+import { MovementStepAmount } from "./MovementStepAmount";
+import { MovementStepCategory } from "./MovementStepCategory";
+import { MovementStepDetails } from "./MovementStepDetails";
 
 export interface MovementDraft {
   tipo: MovementType;
@@ -47,6 +40,8 @@ export interface MovementFormProps {
   onCancel?: () => void;
 }
 
+type WizardStep = 1 | 2 | 3;
+
 function todayIso(): string {
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60_000;
@@ -68,6 +63,7 @@ export function MovementForm({
 }: MovementFormProps) {
   const { t, formatLocale } = useI18n();
 
+  const [step, setStep] = useState<WizardStep>(1);
   const [tipo, setTipo] = useState<MovementType>(initial?.tipo ?? draft?.tipo ?? "expense");
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
@@ -84,12 +80,14 @@ export function MovementForm({
   const [pickedProduct, setPickedProduct] = useState<PickedProduct | null>(initial?.product ?? null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
-  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState(false);
   const trackedSave = useRef(false);
   const hasAmount = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const mounted = useRef(false);
   hasAmount.current = expression.length > 0;
 
   const loadCategories = useCallback(async () => {
@@ -116,6 +114,14 @@ export function MovementForm({
     void loadCategories();
   }, [loadCategories]);
 
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    headingRef.current?.focus();
+  }, [step]);
+
   const initialTipo = useRef(tipo);
   useEffect(() => {
     if (initial) return;
@@ -131,11 +137,6 @@ export function MovementForm({
     // Entry/abandon are measured once per visit, not per state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const visibleCategories = useMemo(
-    () => categories.filter((category) => category.tipo === tipo),
-    [categories, tipo],
-  );
 
   useEffect(() => {
     setPickedProduct((current) =>
@@ -155,6 +156,27 @@ export function MovementForm({
     });
   };
 
+  const handleCategorySelect = (categoryId: string) => {
+    setSelectedCategoryId(categoryId);
+    setDetailsError(null);
+    setSuccess(null);
+    setStep(2);
+  };
+
+  const handleDetailsContinue = () => {
+    if (fecha > todayIso()) {
+      setDetailsError(t("finance.new.validation.future"));
+      return;
+    }
+    if (!selectedCategoryId) {
+      setDetailsError(t("finance.new.validation.category"));
+      return;
+    }
+    setDetailsError(null);
+    setFormError(null);
+    setStep(3);
+  };
+
   const validate = (): boolean => {
     let valid = true;
     const amount = evaluateExpression(expression);
@@ -165,10 +187,8 @@ export function MovementForm({
       setAmountError(null);
     }
     if (!selectedCategoryId) {
-      setCategoryError(t("finance.new.validation.category"));
+      setFormError(t("finance.new.validation.category"));
       valid = false;
-    } else {
-      setCategoryError(null);
     }
     if (fecha > todayIso()) {
       setFormError(t("finance.new.validation.future"));
@@ -273,172 +293,101 @@ export function MovementForm({
     }
   };
 
-  const tabs = [
-    { id: "expense", label: t("finance.tabs.expense") },
-    { id: "income", label: t("finance.tabs.income") },
+  const handleAmountConfirm = () => {
+    if (!isAmountValid(evaluateExpression(expression))) {
+      setAmountError(t("finance.new.validation.positive"));
+      return;
+    }
+    setAmountError(null);
+    void submit(false);
+  };
+
+  const stepTitles = [
+    t("finance.new.steps.category"),
+    t("finance.new.steps.details"),
+    t("finance.new.steps.amount"),
   ];
+  const progressLabel = t("finance.new.progress", { current: step, total: 3 });
 
   return (
     <div className="space-y-4">
-      <Card>
-        <Tabs
-          items={tabs}
-          activeId={tipo}
-          onChange={handleTipoChange}
-          label={t("finance.tabs.label")}
+      <Stepper
+        current={step}
+        total={3}
+        titles={stepTitles}
+        progressLabel={progressLabel}
+        announce={`${progressLabel}: ${stepTitles[step - 1]}`}
+      />
+
+      {step === 1 ? (
+        <MovementStepCategory
+          tipo={tipo}
+          categories={categories}
+          loading={loadingCategories}
+          error={categoriesError}
+          selectedId={selectedCategoryId}
+          readOnly={readOnly}
+          showContinue={readOnly || Boolean(initial)}
+          headingRef={headingRef}
+          onTipoChange={handleTipoChange}
+          onSelect={handleCategorySelect}
+          onRetry={() => void loadCategories()}
+          onContinue={() => setStep(2)}
+          onCancel={onCancel}
         />
+      ) : null}
 
-        <div className="mt-4">
-          <ErrorMessage
-            message={categoriesError}
-            action={
-              categoriesError ? (
-                <Button size="sm" variant="text" onClick={() => void loadCategories()}>
-                  {t("common.retry")}
-                </Button>
-              ) : null
-            }
-          />
+      {step === 2 ? (
+        <MovementStepDetails
+          tipo={tipo}
+          categoryId={selectedCategoryId}
+          fecha={fecha}
+          today={todayIso()}
+          productName={productName}
+          nota={nota}
+          readOnly={readOnly}
+          error={detailsError}
+          headingRef={headingRef}
+          onFechaChange={(value) => {
+            setFecha(value);
+            setDetailsError(null);
+          }}
+          onProductChange={(value) => {
+            setProductName(value);
+            setPickedProduct((current) =>
+              current && value.trim() === current.nombre ? current : null,
+            );
+          }}
+          onPickProduct={(product: Product | null) => setPickedProduct(product)}
+          onNotaChange={setNota}
+          onBack={() => setStep(1)}
+          onContinue={handleDetailsContinue}
+        />
+      ) : null}
 
-          {loadingCategories ? (
-            <p role="status" className="py-6 text-center text-body-medium text-on-surface-variant">
-              {t("app.loading")}
-            </p>
-          ) : (
-            <CategoryGrid
-              categories={visibleCategories}
-              selectedId={selectedCategoryId}
-              onSelect={(id) => {
-                setSelectedCategoryId(id);
-                setCategoryError(null);
-              }}
-              label={t("finance.new.chooseCategory")}
-              emptyLabel={t("finance.categories.empty")}
-            />
-          )}
-          {categoryError ? (
-            <p role="alert" className="mt-2 text-body-small text-error">
-              {categoryError}
-            </p>
-          ) : null}
-        </div>
-      </Card>
-
-      <Card>
-        <h2 className="mb-3 text-title-large text-on-surface">{t("finance.new.amount")}</h2>
-        <AmountKeypad
+      {step === 3 ? (
+        <MovementStepAmount
           expression={expression}
+          currency={currency}
+          locale={formatLocale}
+          amountError={amountError}
+          saveError={formError}
+          success={success}
+          duplicate={duplicate}
+          saving={saving}
+          readOnly={readOnly}
+          headingRef={headingRef}
           onChange={(next) => {
             setExpression(next);
             setAmountError(null);
             setSuccess(null);
           }}
-          onConfirm={() => {
-            if (!isAmountValid(evaluateExpression(expression))) {
-              setAmountError(t("finance.new.validation.positive"));
-              return;
-            }
-            setAmountError(null);
-            void submit(false);
-          }}
-          currency={currency}
-          locale={formatLocale}
-          label={t("finance.new.calculator.label")}
-          equalsLabel={t("finance.new.calculator.equals")}
-          confirmLabel={t("finance.new.calculator.confirm")}
-          clearLabel={t("finance.new.calculator.clear")}
-          disabled={readOnly}
-          confirmDisabled={!isAmountValid(evaluateExpression(expression))}
+          onConfirm={handleAmountConfirm}
+          onBack={() => setStep(2)}
+          onDuplicateCancel={() => setDuplicate(false)}
+          onDuplicateContinue={() => void submit(true)}
         />
-        {amountError ? (
-          <p role="alert" className="mt-2 text-body-small text-error">
-            {amountError}
-          </p>
-        ) : null}
-      </Card>
-
-      <Card>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <TextField
-                label={t("finance.new.date")}
-                type="date"
-                value={fecha}
-                max={todayIso()}
-                disabled={readOnly}
-                onChange={(event) => setFecha(event.target.value)}
-              />
-            </div>
-            <Button
-              variant="tonal"
-              onClick={() => setFecha(todayIso())}
-              disabled={readOnly}
-            >
-              {t("finance.new.today")}
-            </Button>
-          </div>
-
-          {tipo === "expense" ? (
-            <ProductField
-              categoryId={selectedCategoryId}
-              value={productName}
-              disabled={readOnly}
-              onChange={(next) => {
-                setProductName(next);
-                setPickedProduct((current) =>
-                  current && next.trim() === current.nombre ? current : null,
-                );
-              }}
-              onPick={setPickedProduct}
-            />
-          ) : null}
-        </div>
-
-        <div className="mt-4">
-          <TextField
-            label={t("finance.new.note")}
-            placeholder={t("finance.new.notePlaceholder")}
-            value={nota}
-            maxLength={280}
-            disabled={readOnly}
-            onChange={(event) => setNota(event.target.value)}
-          />
-        </div>
-      </Card>
-
-      <SuccessMessage message={success} />
-      <ErrorMessage message={formError} />
-
-      {duplicate ? (
-        <InlineBanner
-          tone="info"
-          action={
-            <div className="flex gap-2">
-              <Button variant="text" size="sm" onClick={() => setDuplicate(false)}>
-                {t("finance.new.duplicate.cancel")}
-              </Button>
-              <Button variant="tonal" size="sm" onClick={() => void submit(true)}>
-                {t("finance.new.duplicate.continue")}
-              </Button>
-            </div>
-          }
-        >
-          <strong className="block text-label-large">{t("finance.new.duplicate.title")}</strong>
-          {t("finance.new.duplicate.body")}
-        </InlineBanner>
       ) : null}
-
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void submit(false)} loading={saving} disabled={readOnly}>
-          {t("finance.new.save")}
-        </Button>
-        {onCancel ? (
-          <Button variant="text" onClick={onCancel} disabled={saving}>
-            {t("common.cancel")}
-          </Button>
-        ) : null}
-      </div>
     </div>
   );
 }

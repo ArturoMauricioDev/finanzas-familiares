@@ -42,6 +42,14 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.633589769730-v2stl5vv1piaiaqfceg9b3gs1d6drje9"
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
       ]
     ],
     "orientation": "portrait",

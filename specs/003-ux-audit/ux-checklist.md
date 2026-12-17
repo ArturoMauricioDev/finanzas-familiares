@@ -63,9 +63,10 @@ revisan como regresión.
 - [x] Contraste 4.5:1 texto / 3:1 UI y foco con pares `on*`/`*Container` (FR-022).
 - [x] Touch ≥ 44 y objetivos no solapados.
 - [x] Reduced motion respetado.
-- [ ] Zoom 200% y texto grande sin recorte (FR-024). **Pendiente T029**: no hay navegador en este
-      entorno. La estructura no fija anchos y `jest-axe` no reporta violaciones, pero falta la
-      comprobación visual.
+- [ ] Zoom 200% y texto grande sin recorte (FR-024). **Parcial web (2026-12-16)**: Playwright
+      duplica la escala tipográfica a 375 px y simula el zoom al 200 % reduciendo el viewport
+      efectivo en 375/768/1024/1440; no hay scroll horizontal. Sigue pendiente el zoom real del
+      navegador y la comprobación visual en iOS/Android con texto grande.
 
 ## 5. Sistema visual
 
@@ -74,10 +75,12 @@ revisan como regresión.
       `InlineBanner`); sin duplicados.
 - [x] Sin temas, paletas ni fuentes paralelas.
 - [ ] Responsive verificado: 375 / 768 / 1024 / 1440 (web) e iOS/Android (móvil) (FR-028).
-      **Pendiente T029**: requiere navegador y dispositivo/emulador. Base automatizada: clases de
-      tokens sin anchos fijos + `check-ui` en 105 archivos.
+      **Parcial web (2026-12-16)**: `responsive.spec.ts` verifica los cuatro anchos en Home,
+      Miembros, Ajustes, Elegir, Crear y el wizard, sin scroll horizontal ni cards anidadas. Sigue
+      pendiente iOS/Android con dispositivo/emulador.
 - [x] Sin cards dentro de cards ni más de 2 líneas por fila en la lista de integrantes (revisión de
-      estructura; la confirmación visual va con T029).
+      estructura; **web automatizada el 2026-12-16** con `expectNoNestedCards` y
+      `expectRowsAtMostTwoLines`; móvil sigue pendiente).
 
 ## 6. Métricas
 
@@ -120,12 +123,13 @@ tests; typecheck y lint sin errores (5 warnings previos de `set-state-in-effect`
 migración `006` aplicada y revertida en `upgrade`; validación condicional del vínculo cubierta por
 pruebas de backend (`422` y persistencia); `jest-axe` sin violaciones con el campo de vínculo
 visible; `check-shared` sincronizado, `check-ui` 107 archivos y `check-contrast` 38 pares en verde;
-web 130 tests y móvil 131 tests. Falta el recorrido manual de los escenarios 2b, 2c y 7
-(apen­dice T033).
+web 130 tests y móvil 131 tests. **Web automatizada el 2026-12-16**: los escenarios 2b, 2c y 7 se
+recorren en español e inglés con Playwright y sesiones sembradas (`phase31-scenarios.spec.ts`); el
+consentimiento real de Google y el recorrido en móvil siguen siendo manuales (T033).
 
-**Abierto, no bloquea el código**: T029 (responsive 375/768/1024/1440, zoom 200%, iOS/Android) y T030
-(recorrido manual de los escenarios con cuentas reales) quedan pendientes porque este entorno no
-tiene navegador ni dispositivos. Registro en `audit.md` §8.
+**Abierto, no bloquea el código**: T032 y T049 (responsive 375/768/1024/1440, zoom 200%,
+iOS/Android) y T033 (consentimiento real de Google y móvil) quedan pendientes porque este entorno no
+tiene dispositivos. La parte web de las tres está automatizada y registrada en `audit.md` §8.
 
 **Cobertura web automatizada (2026-11-26)**: la suite Playwright (`frontend-web/e2e`, `pnpm test:e2e`)
 verifica en Chromium los breakpoints 320/375/599/600/768/839/840/1024/1440 px sin scroll horizontal y
@@ -135,6 +139,15 @@ Inicio/unirse/crear familia/diálogo, teclado (salto al contenido, Escape y foco
 bundle sin Recharts y Lighthouse de accesibilidad. Sigue siendo **manual**: móvil iOS/Android
 (Maestro), VoiceOver/TalkBack y Accessibility Scanner, zoom real al 200 % y la comparación visual del
 botón oficial de Google.
+
+**Ampliación web (2026-12-16)**: se suman T032 (375/768/1024/1440, texto al 200 %, zoom equivalente,
+movimiento reducido, cards no anidadas y filas de hasta dos líneas), T049 (tres pasos del wizard en
+los cuatro anchos), T033 (escenarios 2b, 2c y 7 en es/en con stub de Google) y los escenarios 13/14
+(auto-ocultado a 30 s, rearme, marca independiente por persona, fallo de marca sin conexión y
+alineación de `InviteCode` a 320/375/768/1024/1440). En la pasada completa, la suite E2E queda en
+**128 passed, 2 skipped y 5 fallos previos ajenos a este corte** (offline de movimientos, nav móvil
+con 3 pestañas, desborde de 2 px en Movimientos a 320 px y dos estados de invitación obsoletos);
+detalle y alcance en `audit.md` §8.
 
 **Observaciones abiertas**: enlace visible a privacidad/términos (UX-02.2). La jerarquía de la
 pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se verifica en la ronda 1.
@@ -258,20 +271,41 @@ pantalla de elegir familia ya está decidida (contextual, FR-029/FR-030) y se ve
       móvil no muestran **Expulsar** para administradores; `invite-code.test.tsx` usa la X; flujo
       móvil simula `invitations.changed` y retira la tarjeta sin esperar 30 s.
 
-## 15. Enmienda 2026-12-16 — tarjeta "Puesta en marcha" y alineación de Invitaciones *(por implementar)*
+## 15. Enmienda 2026-12-16 — tarjeta "Puesta en marcha" y alineación de Invitaciones
 
-- [ ] **Mostrar/auto-ocultar**: la tarjeta se ve mientras falte un paso; con los tres completos se
+- [x] **Mostrar/auto-ocultar**: la tarjeta se ve mientras falte un paso; con los tres completos se
       muestra una sola vez y se oculta a los 30 s con animación, respetando el movimiento reducido
       (FR-066, SC-026).
-- [ ] **Persistencia y rearme**: la marca es por persona y familia (`memberships.puesta_en_marcha_vista`),
+- [x] **Persistencia y rearme**: la marca es por persona y familia (`memberships.puesta_en_marcha_vista`),
       se fija al primer render con los tres completos y se rearma al caer a 1 integrante activo
       (FR-067...FR-069).
-- [ ] **Estados**: carga de familia, error con reintento, sin conexión (la marca no se persiste y se
+- [x] **Estados**: carga de familia, error con reintento, sin conexión (la marca no se persiste y se
       reintenta) y éxito local; la tarjeta nunca convive con un estado de carga permanente.
-- [ ] **Alineación**: en `InviteCode` (web y móvil) el título, la insignia y la X quedan centrados en
+- [x] **Alineación**: en `InviteCode` (web y móvil) el título, la insignia y la X quedan centrados en
       una sola línea; el `Badge` global no cambia y el título se trunca antes de romper la línea
       (FR-070, SC-027).
-- [ ] **Accesibilidad**: contraste por tokens, touch ≥44 en la X, `jest-axe` sin violaciones, zoom 200%
+- [x] **Accesibilidad**: contraste por tokens, touch ≥44 en la X, `jest-axe` sin violaciones, zoom 200%
       y movimiento reducido en la salida (FR-022/FR-024).
-- [ ] **Pruebas**: backend (valor por defecto `false`, `seen` idempotente, rearme) y web/móvil
-      (auto-ocultado a los 30 s, no reaparición y alineación del encabezado).
+- [x] **Pruebas**: backend (valor por defecto `false`, `seen` idempotente, rearme) y web/móvil
+      (auto-ocultado a los 30 s, no reaparición y alineación del encabezado). En móvil no hay
+      `jest-axe` instalado: la cabecera se cubre con aserciones de props/estilos y regresión del
+      `Badge`; web cubre `jest-axe`.
+- [x] **E2E web (2026-12-16)**: `phase31-scenarios.spec.ts` recorre los escenarios 13 y 14 con
+      reloj de Playwright (visible a 29 s, oculta a 31 s), rearme al quedar 1 integrante, marca
+      independiente por persona, fallo de `seen` sin conexión, y alineación/truncado de `InviteCode`
+      a 320/375/768/1024/1440. En móvil sigue siendo manual/dispositivo.
+
+## 16. Enmienda 2026-12-17 — reaparición en Home abierto y copy del tercer paso
+
+- [ ] **Rearme visible sin recargar (FR-068)**: con Home abierto y la tarjeta ya autoocultada, al
+      volver a la familia de 1 integrante activo se revalida la familia (foco/visibilidad/`AppState`
+      o `family.changed`), se reinicia el ocultado local y la tarjeta reaparece sin recargar.
+- [ ] **Ciclo completo**: al recompletar los tres pasos la tarjeta se muestra una vez más durante
+      30 s, se vuelve a marcar como vista y no se duplica la llamada `seen`; con movimiento reducido
+      la salida sigue siendo inmediata.
+- [ ] **Copy del tercer paso (FR-071)**: pendiente **Agregar integrantes a tu familia** / **Add
+      members to your family**; completo **Integrantes agregados** / **Members added**, sin conteo.
+- [ ] **Estados y accesibilidad**: la revalidación es silenciosa (sin carga inicial ni errores
+      transitorios); la tarjeta mantiene live regions, foco y contraste por tokens (FR-018, FR-022).
+- [ ] **Pruebas**: flujos web y móvil cubren reaparición en Home abierto, re-marcado y ambos copys
+      en español e inglés; `check-shared` sincronizado y backend sin cambios.

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: B1 y B2 implementados · Enmiendas 2026-12-15 y 2026-12-16 aplicadas
+**Status**: B1 y B2 implementados · Enmiendas 2026-12-15, 2026-12-16 y 2026-12-17 aplicadas
 
 **Input**: User description: "B2: el rol viaja en el código de invitación; spec nueva de 003 con el
 ciclo de familia (B1 + B2). Las finanzas se desarrollan después (spec 004); esta etapa cubre solo
@@ -88,6 +88,11 @@ el ciclo de vida de la familia."
 - Q: ¿La marca de "ya mostrada" se rearma cuando un paso vuelve a quedar incompleto? → A: sí; con un paso incompleto la tarjeta se muestra siempre y, al recompletar los tres, vuelve a mostrarse una vez durante 30 s.
 - Q: ¿El estado "ya mostrada" se reinicia al cambiar de familia? → A: sí; se guarda por persona + familia, así que en una familia nueva la tarjeta vuelve a mostrarse una vez.
 - Q: ¿Cómo deben alinearse el título "Código de invitación", la insignia de estado y la X dentro de cada bloque de código de la tarjeta **Invitaciones**? → A: los tres MUST quedar centrados verticalmente sobre la misma línea horizontal, sin que ninguno quede más arriba o más abajo, en web y móvil; si no caben, el título se acorta antes que romper la línea.
+
+### Session 2026-12-17
+
+- Q: Si la tarjeta **Puesta en marcha** ya se ocultó en esta sesión de Home y luego se elimina al último integrante hasta dejar solo a la persona creadora, ¿cómo debe reaparecer en Home si la pantalla sigue abierta (por ejemplo, en móvil al volver desde Familia)? → A: Reaparece automáticamente al revalidar el estado de la familia (al volver a Home, recuperar foco o recibir `family.changed`), reiniciando el ocultado local de la tarjeta.
+- Q: ¿El copy del tercer paso debe ser **Integrantes agregados** como etiqueta fija en ambos estados, o solo cuando el paso está completado? → A: Solo como etiqueta de completado (**Integrantes agregados** / **Members added**); mientras está pendiente se mantiene **Agregar integrantes a tu familia** / **Add members to your family**, sin conteo.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -293,6 +298,9 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   peticiones concurrentes duplicadas.
 - Tarjeta **Puesta en marcha** sin conexión: no se puede persistir la marca de "ya mostrada"; la
   tarjeta se comporta como no vista y la marca se reintenta al recuperar la conexión.
+- Home abierto con la tarjeta **Puesta en marcha** ya autoocultada y la familia reducida a 1
+  integrante activo: al volver a Home, recuperar foco/visibilidad o recibir `family.changed`, se
+  revalida la familia, se reinicia el ocultado local y la tarjeta vuelve a mostrarse sin recargar.
 - Título "Código de invitación" largo en pantallas estrechas: se trunca con elipsis; la insignia de
   estado y la X permanecen en la misma línea, centradas verticalmente.
 
@@ -539,7 +547,9 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   completos. Tras marcarse, la tarjeta MUST NOT volver a aparecer con los tres pasos completos.
 - **FR-068**: Si un paso vuelve a quedar incompleto, la marca de "ya mostrada" MUST rearmarse; con un
   paso incompleto la tarjeta se muestra siempre y, al recompletar los tres, MUST mostrarse una vez más
-  durante 30 s y volver a marcarse.
+  durante 30 s y volver a marcarse. Al rearmarse, Home MUST reiniciar su estado local de ocultado y
+  volver a mostrar la tarjeta sin recargar al revalidar la familia (volver a Home, recuperar
+  foco/visibilidad o recibir `family.changed`).
 - **FR-069**: El estado "ya mostrada" MUST guardarse por persona **y** familia; al cambiar de familia
   MUST reiniciarse, de modo que en una familia nueva la tarjeta vuelve a mostrarse una vez.
 - **FR-070**: En cada bloque de código de la tarjeta **Invitaciones**, y en el código recién generado
@@ -547,6 +557,9 @@ y reduce errores, pero el formulario único ya cumple el objetivo.
   cancelar MUST quedar centrados verticalmente sobre la misma línea horizontal, sin desalineación, en
   web y móvil y en los anchos de FR-028; si el espacio no alcanza, el título MUST truncarse con
   elipsis antes que empujar la insignia o la X fuera de la línea.
+- **FR-071**: En la tarjeta **Puesta en marcha**, el tercer paso (invitar) MUST usar **Agregar
+  integrantes a tu familia** / **Add members to your family** mientras esté pendiente y **Integrantes
+  agregados** / **Members added** cuando esté completo, sin contar integrantes en el texto.
 
 ### Key Entities
 

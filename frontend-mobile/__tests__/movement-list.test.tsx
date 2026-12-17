@@ -86,6 +86,7 @@ const family: FamilyDetail = {
     },
   ],
   member_count: 2,
+  puesta_en_marcha_vista: false,
 };
 
 function movement(id: string, fecha: string, monto: string, nombre = "Alimentación"): Movement {

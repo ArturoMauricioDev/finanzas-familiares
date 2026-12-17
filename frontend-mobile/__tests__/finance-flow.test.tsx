@@ -65,6 +65,7 @@ async function openCategory() {
     expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
   );
   await fireEvent.press(screen.getByRole("button", { name: "Alimentación" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Continuar" }));
 }
 
 async function enterChainedAmount() {
@@ -73,6 +74,12 @@ async function enterChainedAmount() {
   await typeAmount(["1", "3", "0", "0"]);
   await fireEvent.press(screen.getByRole("button", { name: "+" }));
   await typeAmount(["8", "0", "0"]);
+}
+
+async function confirmAmount() {
+  const equals = screen.queryByRole("button", { name: "Calcular" });
+  if (equals) await fireEvent.press(equals);
+  await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
 }
 
 describe("mobile finance flow (US1)", () => {
@@ -93,7 +100,7 @@ describe("mobile finance flow (US1)", () => {
 
     await openCategory();
     await enterChainedAmount();
-    await fireEvent.press(screen.getByRole("button", { name: "Guardar movimiento" }));
+    await confirmAmount();
 
     await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
 
@@ -121,7 +128,7 @@ describe("mobile finance flow (US1)", () => {
 
     await openCategory();
     await enterChainedAmount();
-    await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
+    await confirmAmount();
 
     await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
     expect(onSaved).toHaveBeenCalledWith(savedMovement);
@@ -131,7 +138,7 @@ describe("mobile finance flow (US1)", () => {
     await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
 
     await openCategory();
-    await fireEvent.press(screen.getByRole("button", { name: "Guardar movimiento" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
 
     expect(screen.getByText("El monto debe ser mayor que cero.")).toBeTruthy();
     expect(mockedApi.createMovement).not.toHaveBeenCalled();
@@ -148,7 +155,7 @@ describe("mobile finance flow (US1)", () => {
 
     await openCategory();
     await enterChainedAmount();
-    await fireEvent.press(screen.getByRole("button", { name: "Guardar movimiento" }));
+    await confirmAmount();
 
     await waitFor(() => expect(screen.getByText("Posible duplicado")).toBeTruthy());
     expect(screen.getByText(/Ya existe un movimiento con el mismo día/)).toBeTruthy();

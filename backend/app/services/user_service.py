@@ -8,7 +8,10 @@ from app.models.membership import Membership, StatusEnum
 from app.models.user import User, UserStatusEnum
 from app.schemas.user import ProfileUpdateRequest, UserResponse
 from app.realtime.events import publish_family_changed
-from app.services.family_service import _reassign_admin_if_needed
+from app.services.family_service import (
+    _rearm_setup_card_if_needed,
+    _reassign_admin_if_needed,
+)
 
 
 def _utcnow() -> datetime:
@@ -90,6 +93,7 @@ def delete_account(db: Session, user_id: str) -> None:
             else:
                 db.flush()
                 _reassign_admin_if_needed(db, family.id)
+                _rearm_setup_card_if_needed(db, family.id)
         else:
             membership.estado = StatusEnum.inactivo
 

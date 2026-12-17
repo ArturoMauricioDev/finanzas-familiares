@@ -108,8 +108,9 @@ describe("web finance flow", () => {
     expect(accessibility.violations).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
     typeDigits("2500");
-    fireEvent.click(screen.getByRole("button", { name: "Guardar movimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
 
     await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
     expect(mockedApi.createMovement).toHaveBeenCalledWith(
@@ -129,6 +130,7 @@ describe("web finance flow", () => {
 
     await screen.findByRole("button", { name: /Alimentación/ });
     fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
     typeDigits("2500");
     fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
 
@@ -144,8 +146,9 @@ describe("web finance flow", () => {
     render(<MovementForm currency="MXN" />);
     await screen.findByRole("button", { name: /Alimentación/ });
     fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
     typeDigits("2500");
-    fireEvent.click(screen.getByRole("button", { name: "Guardar movimiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
 
     await screen.findByText("Posible duplicado");
     fireEvent.click(screen.getByRole("button", { name: "Guardar igual" }));

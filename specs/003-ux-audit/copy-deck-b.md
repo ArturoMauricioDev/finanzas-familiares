@@ -89,7 +89,7 @@ usa el término canónico **familia**, nunca "grupo".
 | Clave | Español | Inglés |
 | --- | --- | --- |
 | `dashboard.checkInvite` | Agregar integrantes a tu familia | Add members to your family |
-| `dashboard.checkInviteDone` | Ya son {count} en la familia | You are already {count} in the family |
+| `dashboard.checkInviteDone` | Integrantes agregados | Members added |
 
 ## 4c. Crear familia (wizard)
 

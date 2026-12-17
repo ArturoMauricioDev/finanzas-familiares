@@ -2,21 +2,34 @@
 
 import { CheckCircle2, Circle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { MonthSummary } from "@/components/finance/MonthSummary";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { Badge, Button, Card, ErrorMessage, Loading, Page } from "@/components/ui";
 import { api, ApiError, refreshSession } from "@/lib/api";
 import { errorDescriptorText, toErrorDescriptor, type ErrorDescriptor } from "@/lib/errors";
+import { motion } from "@/lib/generated/tokens";
 import { clearSession } from "@/lib/session";
 import type { FamilyDetail } from "@/lib/types";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
+import { useFamilyRealtime } from "@/hooks/useFamilyRealtime";
+import type { FamilyRealtimeScope } from "@/lib/realtime";
+
+const SETUP_CARD_AUTO_HIDE_MS = 30_000;
 
 interface ChecklistStep {
   id: "profile" | "family" | "invite";
   label: string;
   done: boolean;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 export default function HomePage() {
@@ -83,9 +96,7 @@ export default function HomePage() {
       { id: "family", label: t("dashboard.checkFamily"), done: true },
       {
         id: "invite",
-        label: hasInvited
-          ? t("dashboard.checkInviteDone", { count: memberCount })
-          : t("dashboard.checkInvite"),
+        label: hasInvited ? t("dashboard.checkInviteDone") : t("dashboard.checkInvite"),
         done: hasInvited,
       },
     ];
@@ -93,6 +104,75 @@ export default function HomePage() {
 
   const completedSteps = steps.filter((step) => step.done).length;
   const invitePending = family ? memberCount <= 1 : false;
+  const allStepsComplete = steps.length > 0 && completedSteps === steps.length;
+  const checklistSeen = Boolean(family?.puesta_en_marcha_vista);
+  const [checklistDismissed, setChecklistDismissed] = useState(false);
+  const [checklistExiting, setChecklistExiting] = useState(false);
+  const markedSeenFor = useRef<string | null>(null);
+
+  const revalidateFamily = useCallback(async () => {
+    try {
+      const data = await api.getFamily();
+      setFamily(data);
+      setError(null);
+      const nextMemberCount = data.member_count || data.members.length;
+      if (nextMemberCount <= 1 || !data.puesta_en_marcha_vista) {
+        setChecklistDismissed(false);
+        setChecklistExiting(false);
+        markedSeenFor.current = null;
+      }
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        await handleError(err);
+      }
+    }
+  }, [handleError]);
+
+  const handleRealtimeInvalidate = useCallback(
+    (scope: FamilyRealtimeScope) => {
+      if (scope === "family") void revalidateFamily();
+    },
+    [revalidateFamily],
+  );
+
+  useFamilyRealtime({
+    enabled: ready && Boolean(session),
+    onInvalidate: handleRealtimeInvalidate,
+    onResume: revalidateFamily,
+    onForbidden: revalidateFamily,
+  });
+
+  const showChecklist =
+    Boolean(family) && !checklistDismissed && (!allStepsComplete || !checklistSeen);
+
+  useEffect(() => {
+    if (!family || !allStepsComplete || checklistSeen) return;
+    if (markedSeenFor.current === family.family.id) return;
+    markedSeenFor.current = family.family.id;
+    void api.markSetupCardSeen().catch(() => {
+      // Best-effort: si falla o no hay red, la marca se reintenta en la siguiente visita.
+    });
+  }, [family, allStepsComplete, checklistSeen]);
+
+  useEffect(() => {
+    if (!family || !allStepsComplete || checklistSeen || checklistDismissed) return;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
+    const hideTimer = setTimeout(() => {
+      if (prefersReducedMotion()) {
+        setChecklistDismissed(true);
+        return;
+      }
+      setChecklistExiting(true);
+      exitTimer = setTimeout(() => {
+        setChecklistDismissed(true);
+        setChecklistExiting(false);
+      }, motion.durationMedium);
+    }, SETUP_CARD_AUTO_HIDE_MS);
+    return () => {
+      clearTimeout(hideTimer);
+      if (exitTimer) clearTimeout(exitTimer);
+    };
+  }, [family, allStepsComplete, checklistSeen, checklistDismissed]);
 
   if (!ready || !session) return <Loading />;
 
@@ -133,8 +213,12 @@ export default function HomePage() {
         </Card>
       ) : null}
 
-      {family ? (
-        <Card>
+      {family && showChecklist ? (
+        <Card
+          className={`transition-all ease-[var(--md-sys-motion-easing-standard)] duration-[var(--md-sys-motion-duration-medium)] ${
+            checklistExiting ? "pointer-events-none translate-y-2 opacity-0" : "opacity-100"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-title-large text-on-surface">{t("dashboard.checklistHeading")}</h2>
             <span className="text-label-large text-on-surface-variant">

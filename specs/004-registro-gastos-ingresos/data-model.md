@@ -233,6 +233,39 @@ active ──archive──> archived
 - El cierre por fecha no crea fila; `is_editable` se calcula.
 - Un segundo cierre manual del mismo período es idempotente (no error visible).
 
+## Wizard de movimiento (estado de UI, no persistido)
+
+La enmienda 2026-12-17 **no añade entidades, columnas ni migraciones**. El asistente de alta/edición es
+estado de cliente en `MovementForm` y no viaja al backend: la API sigue recibiendo el movimiento
+completo (`tipo`, `monto`, `category_id`, `product_id`, `fecha`, `nota`, `client_id`) en un único
+`POST`/`PATCH`.
+
+```text
+step 1 (categorías) ──tap categoría──> step 2 (fecha · producto · descripción)
+        ^                                   │
+        └──────────── Atrás ────────────────┤
+                                            │ Continuar (fecha válida y categoría)
+                                            v
+                                   step 3 (monto =/✓) ──✓──> POST /movements | PATCH /movements/{id}
+                                                                  (o cola offline si es alta sin red)
+```
+
+| Estado de UI | Tipo | Regla |
+|--------------|------|-------|
+| `step` | `1 \| 2 \| 3` | Local, sin URL ni persistencia. En edición arranca en 1 con la categoría actual. |
+| `tipo` | `expense \| income` | Persiste entre pasos; cambiarlo limpia `category_id` y no avanza. |
+| `categoryId` | UUID \| null | Obligatorio para pasar al paso 3 (FR-003, FR-004). |
+| `fecha` | `YYYY-MM-DD` | Primer campo del paso 2; futuro bloqueado (FR-009). |
+| `producto` | texto libre \| null | Solo gastos; segundo campo del paso 2 (FR-010). |
+| `descripcion` | texto \| null | Tercer campo del paso 2; plegada por defecto y enviada aunque esté plegada (FR-011). |
+| `descripcionExpandida` | booleano | Local, por defecto `false` en alta y en edición con texto. |
+| `expression` | `string` | Paso 3; `=` resuelve y `✓` guarda (FR-005). |
+
+- El estado del wizard se descarta al salir; solo la cola offline existente persiste altas pendientes.
+- Con `readOnly` (mes cerrado u offline en edición) el wizard se recorre para revisar, pero no escribe.
+- Los sonidos (FR-054) no forman parte del modelo: son efectos de interfaz con guarda de primer plano y
+  modo silencio.
+
 ## Validation rules (from spec)
 
 - Monto `> 0` y `<= 9 999 999 999.99` por `NUMERIC(12,2)`; sin límite explícito adicional (FR-007,
@@ -273,3 +306,6 @@ active ──archive──> archived
 
 La siembra de familias nuevas se añade en `family_service.create_family` dentro de la misma
 transacción que crea la familia y la membresía admin.
+
+La enmienda 2026-12-17 (wizard y sonidos) **no requiere migración**: no hay columnas, tablas ni
+constraints nuevas; todo su estado es de cliente.

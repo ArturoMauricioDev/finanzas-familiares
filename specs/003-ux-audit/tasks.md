@@ -211,9 +211,15 @@ Home muestra el estado y las finanzas "en camino".
       texto grande y movimiento reducido; comprobar que no hay cards dentro de cards ni más de dos
       líneas por fila (FR-024, FR-028) y marcar el resultado en `specs/003-ux-audit/ux-checklist.md`
       (**requiere navegador/dispositivo**).
+      **Web automatizado (2026-12-16)**: `frontend-web/e2e/specs/responsive.spec.ts` cubre
+      375/768/1024/1440, texto al 200%, zoom equivalente al 200%, movimiento reducido, cards no
+      anidadas y filas de hasta dos líneas. Sigue pendiente iOS/Android y el zoom real del navegador.
 - [ ] T033 Ejecutar los escenarios 2b, 2c y 7 de `specs/003-ux-audit/quickstart.md` en español
       e inglés y anotar el resultado en `specs/003-ux-audit/audit.md` §8
       (**requiere cuentas Google reales**).
+      **Web automatizado (2026-12-16)**: `frontend-web/e2e/specs/phase31-scenarios.spec.ts` cubre
+      2b, 2c y 7 en es/en con sesiones sembradas y stub de Google; el consentimiento real de Google
+      sigue siendo manual. Resultado en `audit.md` §8.
 - [X] T034 [P] Revisar que no queden claves sin usar ni textos fuera de
       `specs/003-ux-audit/copy-deck-b.md` en `shared/i18n/{es,en}.json`; ajustar el copy deck con
       cualquier texto final (FR-017, SC-007).
@@ -302,8 +308,9 @@ Foundational (T007–T011) + US3 (T020–T027) + US2 de verificación (T017–T0
   tests; móvil 131 tests; typecheck y lint sin errores (5 warnings previos de `set-state-in-effect`
   en móvil); migración `006` aplicada y revertida con el enum `familyroleenum` de 7 valores;
   `check-shared`, `check-ui` (107 archivos) y `check-contrast` (38 pares) en verde.
-- **T032 y T033 siguen abiertas**: exigen navegador, dispositivo/emulador y cuentas Google reales,
-  no disponibles en este entorno.
+- **T032, T033 y T049 siguen abiertas**: su parte web quedó automatizada con Playwright el
+  2026-12-16 (responsive/zoom/texto/reduced motion, escenarios 2b/2c/7 en es/en y wizard); siguen
+  exigiendo dispositivo/emulador iOS/Android y consentimiento real de Google.
 - **Entrada protegida (nueva, 2026-11-20)**: T037–T040 cubren FR-034/FR-035/SC-012 (login primero,
   ciclo inaccesible sin sesión, secuencia login → perfil → ciclo → Home y conservación del código
   pendiente a través del login). El guard ya aplicaba la regla; T037–T040 añaden la verificación y
@@ -401,6 +408,9 @@ a Home; validaciones bloquean el avance; "Atrás" conserva; "Salir" descarta el 
       el resultado; verificar `check-shared`, `check-ui` y `check-contrast` (FR-019, FR-022).
 - [ ] T049 [US5] Verificación manual del wizard a 375/768/1024/1440, zoom 200% y iOS/Android
       (**requiere navegador/dispositivo**).
+      **Web automatizado (2026-12-16)**: `responsive.spec.ts` recorre los tres pasos a
+      375/768/1024/1440 sin scroll horizontal ni cards anidadas; iOS/Android y el zoom real siguen
+      pendientes.
 
 ---
 
@@ -1023,61 +1033,87 @@ quedan centrados en una sola línea. Per FR-066...FR-070, SC-026/SC-027 y
 **Independent Test**: `quickstart.md` Escenarios 13 y 14 (mostrar/auto-ocultar/rearme de la tarjeta y
 alineación del encabezado de `InviteCode` en web y móvil).
 
-- [ ] T149 [US4] Añadir `puesta_en_marcha_vista` (**booleano, no nulo, `server_default = false`**) a
+- [X] T149 [US4] Añadir `puesta_en_marcha_vista` (**booleano, no nulo, `server_default = false`**) a
       `Membership` en `backend/app/models/membership.py` y crear la migración
       `backend/alembic/versions/011_membership_setup_seen.py` (upgrade añade la columna con
       `server_default false`; downgrade la elimina; sin relleno de datos), dependiente de
       `010_invitation_revoked_at`.
-- [ ] T150 [US4] Exponer `puesta_en_marcha_vista` en la membresía de quien consulta dentro de
+- [X] T150 [US4] Exponer `puesta_en_marcha_vista` en la membresía de quien consulta dentro de
       `GET /families/me` (`backend/app/schemas/family.py` y `backend/app/services/family_service.py`),
       sin alterar el resto de la respuesta.
-- [ ] T151 [US4] Implementar `mark_setup_card_seen` en `backend/app/services/family_service.py` y
+- [X] T151 [US4] Implementar `mark_setup_card_seen` en `backend/app/services/family_service.py` y
       exponer `POST /families/me/puesta-en-marcha/seen` en `backend/app/api/v1/families.py`:
       `204` idempotente, marca **solo** la propia membresía, `401` sin sesión, `403` sin membresía
       activa y `404` familia inactiva/inexistente; best-effort (sin evento de realtime necesario).
-- [ ] T152 [US4] Rearme: cuando una baja (`DELETE /families/me/members/{id}`), salida
+- [X] T152 [US4] Rearme: cuando una baja (`DELETE /families/me/members/{id}`), salida
       (`POST /families/me/leave`) o eliminación de cuenta deja la familia con **1 integrante activo**,
       reiniciar `puesta_en_marcha_vista` de los integrantes activos restantes en
       `backend/app/services/family_service.py` (FR-068).
-- [ ] T153 [P] [US4] Pruebas backend en `backend/tests/test_families.py`: valor por defecto `false` en
+- [X] T153 [P] [US4] Pruebas backend en `backend/tests/test_families.py`: valor por defecto `false` en
       membresía nueva; `seen` idempotente con `204`; `403` sin membresía; rearme al caer a 1 integrante
       activo y no rearme al pasar de 3 a 2.
-- [ ] T154 [P] [US4] Añadir `markSetupCardSeen()` a `frontend-web/lib/api.ts` y
+- [X] T154 [P] [US4] Añadir `markSetupCardSeen()` a `frontend-web/lib/api.ts` y
       `frontend-mobile/lib/api.ts` (POST a §2 del contrato), y `puesta_en_marcha_vista: boolean` al tipo
       de la membresía en `frontend-web/lib/types.ts` y `frontend-mobile/lib/types.ts`.
-- [ ] T155 [US4] Web: en `frontend-web/app/(app)/page.tsx` mostrar la tarjeta mientras algún paso esté
+- [X] T155 [US4] Web: en `frontend-web/app/(app)/page.tsx` mostrar la tarjeta mientras algún paso esté
       incompleto; con los tres completos y `!puesta_en_marcha_vista`, mostrarla una vez, arrancar un
       contador de 30 s, ocultarla con animación de salida y llamar a `markSetupCardSeen()`; no mostrarla
       si `puesta_en_marcha_vista` es `true`; cancelar el contador al desmontar; respetar
       `prefers-reduced-motion` (salida inmediata sin animación) (FR-066...FR-069).
-- [ ] T156 [P] [US4] Web: pruebas en `frontend-web/__tests__/flows.test.tsx` con temporizadores falsos:
+- [X] T156 [P] [US4] Web: pruebas en `frontend-web/__tests__/flows.test.tsx` con temporizadores falsos:
       la tarjeta se ve con un paso pendiente; con los tres completos se auto-oculta a los 30 s, llama a
       `markSetupCardSeen()` una sola vez y no reaparece cuando la marca es `true`; `jest-axe` sin
       violaciones.
-- [ ] T157 [US4] Móvil: replicar T155 en `frontend-mobile/app/(app)/(tabs)/index.tsx` con `Animated`/
+- [X] T157 [US4] Móvil: replicar T155 en `frontend-mobile/app/(app)/(tabs)/index.tsx` con `Animated`/
       `LayoutAnimation` condicionado por `AccessibilityInfo.isReduceMotionEnabled()`, temporizador de
       30 s cancelable y llamada a `markSetupCardSeen()`; respetar el estado `puesta_en_marcha_vista`.
-- [ ] T158 [P] [US4] Móvil: pruebas en `frontend-mobile/__tests__/flows.test.tsx` con el auto-ocultado a
+- [X] T158 [P] [US4] Móvil: pruebas en `frontend-mobile/__tests__/flows.test.tsx` con el auto-ocultado a
       los 30 s, la llamada única a `markSetupCardSeen()` y la no reaparición con la marca en `true`.
-- [ ] T159 [P] [US3] Web: en `frontend-web/components/family/InviteCode.tsx`, asegurar que el
+- [X] T159 [P] [US3] Web: en `frontend-web/components/family/InviteCode.tsx`, asegurar que el
       encabezado centra verticalmente el título **Código de invitación**, la insignia y la X en una
       sola línea, y que el título se trunca (`min-w-0 truncate`) antes de mover la insignia o la X
       (FR-070).
-- [ ] T160 [P] [US3] Móvil: en `frontend-mobile/components/family/InviteCode.tsx`, neutralizar el
+- [X] T160 [P] [US3] Móvil: en `frontend-mobile/components/family/InviteCode.tsx`, neutralizar el
       `alignSelf: "flex-start"` del `Badge` **solo** en la cabecera (envoltorio con alineación centrada,
       sin tocar el `Badge` global), con `numberOfLines={1}` y truncado del título, para que título,
       insignia y X queden centrados verticalmente en una sola línea (FR-070, SC-027).
-- [ ] T161 [P] [US3] Pruebas de encabezado en `frontend-web/__tests__/invite-code.test.tsx` y
+- [X] T161 [P] [US3] Pruebas de encabezado en `frontend-web/__tests__/invite-code.test.tsx` y
       `frontend-mobile/__tests__/invite-code.test.tsx`: el bloque renderiza título, insignia y X en la
       misma fila, sin desalineación, con `jest-axe`; verificar que no hay regresión en otros usos del
       `Badge`.
-- [ ] T162 [P] Enmendar la documentación de la enmienda: `specs/003-ux-audit/{spec,plan,research,
+- [X] T162 [P] Enmendar la documentación de la enmienda: `specs/003-ux-audit/{spec,plan,research,
       data-model,quickstart,ux-checklist,tasks,audit}.md`, `contracts/api-setup-card.md`,
       `checklists/requirements.md` y `README.md` con FR-066...FR-070, SC-026/SC-027, R21/R22 y los
       escenarios de verificación (ya redactados; confirmar consistencia y enlazar desde `README.md`).
-- [ ] T163 Ejecutar y registrar: `docker compose exec backend pytest -q`; `pnpm run typecheck && pnpm
+- [X] T163 Ejecutar y registrar: `docker compose exec backend pytest -q`; `pnpm run typecheck && pnpm
       run lint && pnpm test` en `frontend-web` y `frontend-mobile`; `node scripts/check-shared.mjs`,
       `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs` y `git diff --check`.
+
+## Resultado de la ejecución (2026-12-16, Fase 31)
+
+- Backend: migración `011_membership_setup_seen` aplicada en PostgreSQL (`alembic upgrade head`);
+  `pytest -q` → **187 passed, 3 skipped**. Nuevas pruebas en `test_families.py`: valor por defecto
+  `false`, `seen` idempotente y solo de la propia membresía, `401`/`403`/`404`, rearme al caer a 1
+  integrante activo (baja, salida y eliminación de cuenta) y no rearme al pasar de 3 a 2.
+- Web: `typecheck` y `lint` en verde; suite completa **233 passed** (33 suites), incluidas las
+  pruebas de la tarjeta (visible con paso pendiente, auto-ocultado a los 30 s con temporizadores
+  falsos, `markSetupCardSeen()` una sola vez, oculta con la marca en `true` y `jest-axe` sin
+  violaciones) y del encabezado de `InviteCode` (una fila, truncado y `jest-axe`).
+- Móvil: `typecheck` sin errores y `lint` con 0 errores (22 warnings previos de
+  `set-state-in-effect`); suite completa **233 passed** (36 suites), incluidas las pruebas de
+  auto-ocultado a los 30 s + 200 ms, llamada única a `markSetupCardSeen()`, no reaparición con la
+  marca en `true` y alineación/truncado del encabezado con regresión del `Badge` global.
+- Guardas: `check-shared` sincronizado, `check-ui` (139 archivos), `check-contrast` (38 pares) y
+  `git diff --check` en verde.
+- Docs: `spec.md`, `plan.md`, `research.md` (R21/R22), `data-model.md`, `quickstart.md` (Escenarios
+  13 y 14), `ux-checklist.md` (§15), `audit.md`, `contracts/api-setup-card.md`,
+  `checklists/requirements.md`, `README.md` (enlaces al contrato y al quickstart) y este archivo
+  alineados.
+- Pendiente/manual: Escenarios 13 y 14 en móvil/dispositivo real y validación manual de
+  T032/T033/T049 en iOS/Android (la parte web de ambos escenarios y de esas tareas quedó cubierta
+  por Playwright el 2026-12-16; ver `audit.md` §8); T056 sigue fuera de alcance.
+
+---
 
 ## Dependencies & Execution Order (Fase 31)
 
@@ -1102,4 +1138,79 @@ Task: "T160 alineación del encabezado en frontend-mobile/components/family/Invi
    paralelo.
 3. **Invitaciones** (T159–T161) en paralelo, sin dependencia del backend.
 4. **Cierre** (T162–T163): documentación y verificación completa.
+
+---
+
+## Phase 32: Reaparición en Home abierto y copy del tercer paso (Enmienda 2026-12-17)
+
+**Goal**: la tarjeta **Puesta en marcha** vuelve a mostrarse sin recargar en Home cuando la familia
+vuelve a 1 integrante activo tras una baja, aunque la tarjeta ya se hubiera autoocultado en esa
+sesión; el tercer paso completado muestra **Integrantes agregados** / **Members added** y el
+pendiente conserva **Agregar integrantes a tu familia** / **Add members to your family**, sin conteo.
+Per FR-068, FR-071, SC-026, `contracts/api-setup-card.md`, `quickstart.md` Escenario 13 y R23.
+
+**Independent Test**: `quickstart.md` Escenario 13: con Home abierto y la tarjeta ya autoocultada,
+dar de baja al último integrante adicional y volver a Home; la tarjeta reaparece sin recargar con el
+paso pendiente y al recompletar los tres pasos muestra **Integrantes agregados** una vez más.
+
+### Implementation for Phase 32 (US4)
+
+- [X] T164 [P] [US4] Actualizar el copy compartido en `shared/i18n/es.json` y `shared/i18n/en.json`:
+      `dashboard.checkInviteDone` pasa a **Integrantes agregados** / **Members added** (sin `{count}`);
+      `dashboard.checkInvite` permanece **Agregar integrantes a tu familia** / **Add members to your
+      family**; regenerar los mensajes de web/móvil con `node scripts/generate-shared.mjs`.
+- [X] T165 [US4] Web: en `frontend-web/app/(app)/page.tsx`, revalidar `GET /families/me` de forma
+      silenciosa (sin `loading` inicial ni errores transitorios) al volver a Home/enfocar, al
+      recuperar `visibilitychange` y al recibir `family.changed` mediante `useFamilyRealtime`;
+      reiniciar `checklistDismissed`, `checklistExiting`, timers/animación y `markedSeenFor` cuando
+      el estado revalidado tenga un paso incompleto (`member_count === 1` o
+      `puesta_en_marcha_vista === false`), de modo que la tarjeta reaparezca y pueda volver a marcarse
+      (FR-067, FR-068).
+- [X] T166 [P] [US4] Web: ampliar `frontend-web/__tests__/flows.test.tsx` con temporizadores falsos:
+      con la tarjeta ya autoocultada y `getFamily` revalidado a 1 integrante activo (por foco,
+      visibilidad o mensaje `family.changed` con socket simulado), la tarjeta reaparece sin recargar;
+      al recompletar los tres pasos se muestra una vez más y `markSetupCardSeen()` se llama de nuevo;
+      comprobar copy pendiente **Agregar integrantes a tu familia** y completo **Integrantes
+      agregados**; `jest-axe` sin violaciones.
+- [X] T167 [US4] Móvil: replicar T165 en `frontend-mobile/app/(app)/(tabs)/index.tsx` con
+      `useFamilyRealtime` (incluido `AppState` activo) y foco de la pestaña Home; reiniciar el estado
+      local de ocultado/anulación de `Animated` y el ref de marcado al volver a un paso incompleto,
+      respetando `useReducedMotion` y el copy actualizado (FR-068, FR-071).
+- [X] T168 [P] [US4] Móvil: ampliar `frontend-mobile/__tests__/flows.test.tsx` con el mismo escenario
+      de reaparición en Home abierto (foco/`AppState`/`family.changed`), re-marcado al recompletar y
+      verificación de ambos copys del tercer paso en español e inglés.
+- [X] T169 [P] [US4] Pruebas adicionales de i18n en `frontend-web/__tests__/i18n.test.ts` (o suite
+      compartida equivalente): confirmar que `dashboard.checkInviteDone` no contiene `{count}` y que
+      existen las cadenas en español e inglés; ejecutar `node scripts/check-shared.mjs`.
+- [X] T170 Verificar y registrar la enmienda: `pnpm run typecheck && pnpm run lint && pnpm test` en
+      `frontend-web` y `frontend-mobile`; `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`,
+      `node scripts/check-contrast.mjs` y `git diff --check`; comprobar que la documentación
+      (`spec.md`, `plan.md`, `research.md` R23, `data-model.md`, `quickstart.md` Escenario 13,
+      `copy-deck-b.md`, `ux-checklist.md` §16 y `contracts/api-setup-card.md`) es coherente con la
+      implementación.
+
+**Pruebas / verificación**: sin cambios de backend ni migraciones; la regresión se valida con las
+suites web y móvil y con las guardas de shared/UI/contraste.
+
+## Dependencies & Execution Order (Fase 32)
+
+- **Copy**: T164 no depende de nada; regenera los mensajes compartidos que consumen web y móvil.
+- **Home**: T165 (web) y T167 (móvil) requieren T164 para el copy final; son independientes entre sí.
+- **Pruebas**: T166 requiere T165 y T164; T168 requiere T167 y T164; T169 requiere T164.
+- **Cierre**: T170 requiere T164–T169.
+
+### Parallel Example: Fase 32
+
+```bash
+Task: "T164 actualizar dashboard.checkInviteDone en shared/i18n/{es,en}.json y regenerar mensajes"
+Task: "T165 revalidación silenciosa y reset local en frontend-web/app/(app)/page.tsx"
+Task: "T167 revalidación silenciosa y reset local en frontend-mobile/app/(app)/(tabs)/index.tsx"
+```
+
+## Implementation Strategy (Fase 32)
+
+1. **Copy** (T164) y regeneración de mensajes.
+2. **Home web y móvil** (T165, T167) en paralelo, reutilizando `useFamilyRealtime` y la revalidación
+   silenciosa existente de Familia.
+3. **Pruebas** (T166, T168, T169) y **cierre** (T170) con verificación completa.
 

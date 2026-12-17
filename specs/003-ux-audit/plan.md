@@ -39,6 +39,15 @@ foco/visibilidad/`AppState` se refresca una vez y se reconecta. Sin cambios de m
 migraciones, dependencias, tokens visuales ni copy. Ver `Phase 6 — Actualización híbrida WebSocket +
 REST` y `R19` en `research.md`.
 
+**Enmienda 2026-12-17 · reaparición en Home abierto y copy del tercer paso** (FR-068, FR-071):
+al rearmarse la tarjeta **Puesta en marcha** (la familia vuelve a 1 integrante activo), Home reinicia
+su ocultado local y la tarjeta reaparece sin recargar al revalidar la familia (volver a Home,
+recuperar foco/visibilidad o recibir `family.changed`). El tercer paso muestra **Integrantes
+agregados** / **Members added** cuando está completo y conserva **Agregar integrantes a tu familia**
+/ **Add members to your family** mientras está pendiente, sin conteo. Sin cambios de backend,
+migraciones ni dependencias. Ver `Phase 9 — Reaparición y copy de Puesta en marcha` y `R23` en
+`research.md`.
+
 ## Summary
 
 Quien invita declara el rol de la persona invitada (`padre`, `madre`, `hijo`, `hija`, `tío`,
@@ -600,6 +609,47 @@ insignia y X (con `jest-axe`).
 `frontend-{web,mobile}/components/family/InviteCode.tsx`, `frontend-{web,mobile}/lib/api.ts` y
 `shared/i18n/{es,en}.json`.
 
+## Phase 9 — Enmienda 2026-12-17: reaparición en Home abierto y copy del tercer paso
+
+**Objetivo**: que la tarjeta **Puesta en marcha** vuelva a verse en Home sin recargar cuando la
+familia se queda con 1 integrante activo tras una baja, aunque la tarjeta ya se hubiera autoocultado
+en esa sesión; y que el tercer paso completado use el copy **Integrantes agregados**.
+
+**Diseño**
+
+1. **Sin cambios de backend ni migraciones**: el rearme de `puesta_en_marcha_vista` a `false` y la
+   emisión de `family.changed` al expulsar, salir o eliminar cuenta ya existen (Phase 8).
+2. **Home web y móvil (FR-068)**:
+   - La revalidación de la familia (`GET /families/me`) se ejecuta al volver a Home/enfocar la
+     pantalla, al recuperar visibilidad/`AppState` activo y al recibir `family.changed` por el
+     WebSocket ya existente, sin mostrar carga inicial ni errores transitorios.
+   - Cuando `member_count` pasa a 1 (o el estado de familia revalidado indica un paso incompleto),
+     se reinicia el estado local de ocultado (`checklistDismissed` y el temporizador/animación de
+     salida) y se permite volver a marcar la tarjeta cuando los tres pasos se completen de nuevo
+     (reset del ref de marcado).
+   - Con un paso incompleto la tarjeta se muestra siempre, sin contador de 30 s; con los tres
+     completos vuelve a mostrarse una vez y se autooculta a los 30 s.
+3. **Copy (FR-071)**: en `shared/i18n/{es,en}.json`:
+   - `dashboard.checkInvite` se mantiene: **Agregar integrantes a tu familia** / **Add members to
+     your family**.
+   - `dashboard.checkInviteDone` pasa a **Integrantes agregados** / **Members added**, sin
+     `{count}`. Se regeneran los mensajes de web/móvil con el script compartido.
+   - La etiqueta de la invitación en Home (FR-033) y el resto de copy no cambian.
+
+**Pruebas**:
+
+- Web y móvil: con la tarjeta ya autoocultada en Home y el estado de familia revalidado a 1 integrante
+  activo (por foco/visibilidad o por `family.changed`), la tarjeta reaparece sin recargar; al volver a
+  completar los tres pasos se muestra una vez más y se marca de nuevo; con movimiento reducido la
+  salida sigue siendo inmediata.
+- Copy: tercer paso pendiente muestra **Agregar integrantes a tu familia** y completo muestra
+  **Integrantes agregados** (y sus equivalentes en inglés), sin conteo; `check-shared` sincronizado.
+
+**Archivos**: `frontend-web/app/(app)/page.tsx`,
+`frontend-mobile/app/(app)/(tabs)/index.tsx`, `shared/i18n/{es,en}.json`, mensajes generados de
+web/móvil, pruebas de flujo de Home web y móvil, `contracts/api-setup-card.md` y documentación de la
+spec.
+
 ## UX Gate (skill `kitho-ux`)
 
 Toda pantalla tocada cumple, antes de cerrar B2:
@@ -642,8 +692,11 @@ Toda pantalla tocada cumple, antes de cerrar B2:
     (FR-062...FR-065, SC-022/SC-023, UX-10).
 13. **Tarjeta Puesta en marcha y cabecera de Invitaciones**: la tarjeta se ve mientras falte un paso
     y se auto-oculta a los 30 s una sola vez con los tres completos, respetando el movimiento
-    reducido (FR-066...FR-069, SC-026); en el bloque de código de **Invitaciones**, título, insignia y
-    X quedan centrados en una sola línea (FR-070, SC-027).
+    reducido (FR-066...FR-069, SC-026); si la familia vuelve a 1 integrante activo, la tarjeta
+    reaparece sin recargar al revalidar Home (FR-068). En el bloque de código de **Invitaciones**,
+    título, insignia y X quedan centrados en una sola línea (FR-070, SC-027). El tercer paso dice
+    **Agregar integrantes a tu familia** mientras está pendiente e **Integrantes agregados** cuando
+    está completo, sin conteo (FR-071).
 
 ### Re-evaluación del Constitution Check
 
@@ -656,3 +709,8 @@ En la enmienda 2026-12-16 (tarjeta **Puesta en marcha** y alineación de **Invit
 columna y una migración en la membresía; el estado se valida y persiste en el backend (Principio V),
 no se introduce ninguna dependencia nueva ni valor visual fuera de tokens, y el auto-ocultado
 respeta el movimiento reducido y los tokens (Principios II y UX).
+
+En la enmienda 2026-12-17 (reaparición en Home abierto y copy del tercer paso) no hay cambios de
+backend, migraciones, dependencias ni tokens: el rearme ya lo persiste el backend (Principio V) y
+Home solo revalida el estado y reinicia su ocultado local; el copy se mantiene en español e inglés y
+sigue las reglas de un solo lenguaje y copys cálidos (FR-017, FR-033, FR-071).

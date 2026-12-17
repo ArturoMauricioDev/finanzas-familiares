@@ -108,6 +108,25 @@ jest.mock("expo-device", () => ({
   deviceName: "test-device",
 }));
 
+jest.mock("expo-audio", () => {
+  const players = [];
+  return {
+    setAudioModeAsync: jest.fn(async () => {}),
+    createAudioPlayer: jest.fn(() => {
+      const player = {
+        seekTo: jest.fn(async () => {}),
+        play: jest.fn(),
+        pause: jest.fn(),
+        release: jest.fn(),
+        remove: jest.fn(),
+      };
+      players.push(player);
+      return player;
+    }),
+    __players: players,
+  };
+});
+
 jest.mock("@react-native-async-storage/async-storage", () => {
   const store = new Map();
   return {

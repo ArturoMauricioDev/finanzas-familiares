@@ -1,0 +1,234 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { axe } from "jest-axe";
+
+import { MovementForm } from "../components/finance/MovementForm";
+import { api } from "../lib/api";
+import type { Movement } from "../lib/types";
+
+jest.mock("../lib/api", () => {
+  class MockApiError extends Error {
+    status: number;
+    messageKey: string | null;
+
+    constructor(first: number | string, second?: number | string | null) {
+      super(typeof first === "string" ? first : String(second ?? ""));
+      this.status = typeof first === "number" ? first : 0;
+      this.messageKey = typeof second === "string" ? second : null;
+    }
+  }
+
+  return {
+    ApiError: MockApiError,
+    api: {
+      listCategories: jest.fn(),
+      createMovement: jest.fn(),
+      createProduct: jest.fn(),
+      updateMovement: jest.fn(),
+    },
+  };
+});
+
+const mockedApi = api as unknown as {
+  listCategories: jest.Mock;
+  createMovement: jest.Mock;
+  createProduct: jest.Mock;
+  updateMovement: jest.Mock;
+};
+
+const categories = [
+  {
+    id: "cat-food",
+    tipo: "expense",
+    nombre: "Alimentación",
+    icono: "utensils",
+    color_rol: "primary",
+    orden: 0,
+    seed_key: "food",
+    archived_at: null,
+    product_count: 0,
+  },
+  {
+    id: "cat-salary",
+    tipo: "income",
+    nombre: "Salario",
+    icono: "briefcase",
+    color_rol: "success",
+    orden: 0,
+    seed_key: "salary",
+    archived_at: null,
+    product_count: 0,
+  },
+];
+
+const movement: Movement = {
+  id: "mov-1",
+  tipo: "expense",
+  monto: "2500.00",
+  category: { id: "cat-food", nombre: "Alimentación", icono: "utensils" },
+  product: null,
+  fecha: "2026-11-30",
+  nota: null,
+  author: { user_id: "user-1", nombre_visualizacion: "Ana" },
+  client_id: null,
+  created_at: "2026-11-30T10:00:00Z",
+  updated_at: "2026-11-30T10:00:00Z",
+  deleted_at: null,
+};
+
+function pickCategory(name = "Alimentación") {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+function typeDigits(value: string) {
+  for (const char of value) {
+    fireEvent.click(screen.getByRole("button", { name: char }));
+  }
+}
+
+async function reachAmountStep() {
+  await screen.findByRole("button", { name: /Alimentación/ });
+  pickCategory();
+  fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
+}
+
+describe("web movement wizard", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedApi.listCategories.mockResolvedValue({ items: categories });
+    mockedApi.createMovement.mockResolvedValue(movement);
+    mockedApi.createProduct.mockResolvedValue({ id: "prod-1", category_id: "cat-food", nombre: "Pan" });
+  });
+
+  it("advances from categories to details and then to the amount step", async () => {
+    const { container } = render(<MovementForm currency="MXN" />);
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    expect(screen.getByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Calculadora de monto" })).not.toBeInTheDocument();
+
+    const accessibility = await axe(container);
+    expect(accessibility.violations).toHaveLength(0);
+
+    pickCategory();
+
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Calculadora de monto" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Calculadora de monto" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Guardar movimiento" })).not.toBeInTheDocument();
+  });
+
+  it("does not advance or keep a category when switching tabs", async () => {
+    render(<MovementForm currency="MXN" />);
+    await screen.findByRole("button", { name: /Alimentación/ });
+
+    pickCategory();
+    fireEvent.click(await screen.findByRole("button", { name: "Volver" }));
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Ingresos" }));
+
+    expect(screen.getByText("Paso 1 de 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Salario/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Alimentación/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the typed values when going back from the details step", async () => {
+    render(<MovementForm currency="MXN" />);
+    await screen.findByRole("button", { name: /Alimentación/ });
+
+    pickCategory();
+    fireEvent.click(await screen.findByRole("button", { name: "Mostrar descripción" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Descripción (opcional)" }), {
+      target: { value: "Compra semanal" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mostrar descripción" }));
+
+    expect(screen.getByRole("textbox", { name: "Descripción (opcional)" })).toHaveValue(
+      "Compra semanal",
+    );
+  });
+
+  it("starts the description collapsed and preserves its text while collapsed", async () => {
+    render(<MovementForm currency="MXN" />);
+    await screen.findByRole("button", { name: /Alimentación/ });
+    pickCategory();
+
+    const expand = await screen.findByRole("button", { name: "Mostrar descripción" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("textbox", { name: "Descripción (opcional)" })).not.toBeInTheDocument();
+
+    fireEvent.click(expand);
+    fireEvent.change(screen.getByRole("textbox", { name: "Descripción (opcional)" }), {
+      target: { value: "Compra semanal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar descripción" }));
+
+    expect(screen.queryByRole("textbox", { name: "Descripción (opcional)" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    typeDigits("2500");
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar monto" }));
+
+    await waitFor(() =>
+      expect(mockedApi.createMovement).toHaveBeenCalledWith(
+        expect.objectContaining({ nota: "Compra semanal" }),
+      ),
+    );
+  });
+
+  it("resolves with = and saves with ✓ without a separate save button", async () => {
+    const onSaved = jest.fn();
+    render(<MovementForm currency="MXN" onSaved={onSaved} />);
+
+    await reachAmountStep();
+    typeDigits("2500");
+    fireEvent.click(screen.getByRole("button", { name: "+" }));
+    typeDigits("1300");
+    fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
+
+    expect(screen.queryByRole("button", { name: "Calcular" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
+
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+    expect(mockedApi.createMovement).toHaveBeenCalledWith(
+      expect.objectContaining({ monto: "3800.00", category_id: "cat-food", tipo: "expense" }),
+    );
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(movement));
+  });
+
+  it("explains an invalid amount instead of disabling all feedback", async () => {
+    render(<MovementForm currency="MXN" />);
+
+    await reachAmountStep();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
+
+    expect(await screen.findByText("El monto debe ser mayor que cero.")).toBeInTheDocument();
+    expect(mockedApi.createMovement).not.toHaveBeenCalled();
+  });
+
+  it("allows reviewing the three steps in read-only mode without saving", async () => {
+    render(<MovementForm currency="MXN" initial={movement} readOnly />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mostrar descripción" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
+
+    const confirm = screen.getByRole("button", { name: "Confirmar monto" });
+    expect(confirm).toBeDisabled();
+    expect(mockedApi.updateMovement).not.toHaveBeenCalled();
+  });
+});

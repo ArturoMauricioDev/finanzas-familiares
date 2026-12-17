@@ -4,6 +4,18 @@
 
 **Input**: Feature specification from `/specs/004-registro-gastos-ingresos/spec.md`
 
+**Enmienda 2026-12-17** (FR-053, FR-054): el alta y la edición dejan de ser un formulario de una sola
+pantalla y pasan a un **wizard de 3 pasos** compartido por web y móvil — (1) Categorías, (2) Fecha,
+producto y descripción, (3) Monto — con avance automático al tocar una categoría, **Continuar** en el
+paso 2, descripción multilínea plegada por defecto y guardado desde el propio teclado (`=` resuelve y
+`✓` guarda, sin botón de guardar aparte). En móvil, el botón `+` de Movimientos pasa a botón circular
+relleno con el color primario (≥ 44 de toque, etiqueta accesible **Registrar movimiento**) y el botón
+`+` y el guardado exitoso reproducen dos sonidos breves distintos, solo en primer plano y respetando el
+modo silencio. Sin cambios de backend, contrato, migraciones, tokens visuales ni entidades; la única
+dependencia nueva es `expo-audio` (reproducción corta, ya recomendada por el SDK 58). Ver la sección
+**Enmienda 2026-12-17 — Wizard de 3 pasos y feedback sonoro** y las decisiones R18–R23 en
+`research.md`.
+
 ## Summary
 
 Implementar el primer módulo financiero de Kitho: alta rápida de gastos e ingresos con calculadora,
@@ -27,6 +39,14 @@ La entrega se apoya en lo ya existente:
 No se implementan presupuesto, alerta de exceso/reajuste, recurrentes, predicción de gasto frecuente
 ni exportación.
 
+El registro se guía con un **wizard de 3 pasos** idéntico en web y móvil y con el mismo asistente para
+alta y edición: el paso 1 elige la categoría (las pestañas Gastos/Ingresos quedan arriba de la
+cuadrícula y tocar una categoría avanza solo), el paso 2 ordena fecha → producto → descripción (con la
+descripción plegada por defecto, incluso al editar), y el paso 3 resuelve y guarda con el propio
+teclado (`=`, `✓`), sin botón de guardar separado. El feedback del guardado en móvil incluye dos
+sonidos breves y distintos (`+` y guardado exitoso) reproducidos solo en primer plano y respetando el
+modo silencio del dispositivo, que nunca bloquean la navegación ni el guardado.
+
 ## Technical Context
 
 **Language/Version**: Python 3.11 (backend); TypeScript 5.x en web (Next.js 15.0.3) y TypeScript 6.x
@@ -41,7 +61,8 @@ en móvil (Expo SDK 58 / React Native 0.88.1).
   dependencias nuevas de UI.
 - Móvil: `expo-router 58`, `i18n-js 4.5.x`, `lucide-react-native 1.68.x`, `zustand 5.1.x`. Nuevas:
   `@react-native-async-storage/async-storage` (cola offline), `expo-network` (detección de red),
-  `expo-notifications` y `expo-device` (push).
+  `expo-notifications` y `expo-device` (push). Añadida en la enmienda 2026-12-17: `expo-audio`
+  (recomendada `~58.0.12`) solo para los dos sonidos breves de interfaz.
 - Pruebas: `pytest 8.3.3`; Jest 29 + Testing Library + `jest-axe` (web); Jest 30 + React Native
   Testing Library (móvil); Playwright existente para e2e web.
 
@@ -77,11 +98,20 @@ compartidos en `shared/` y `design-tokens/`.
 - Límites de período calculados en `APP_TIMEZONE` (nueva variable, por defecto `UTC`).
 - Cero valores visuales fuera de `design-tokens/tokens.json`; iconos solo del catálogo permitido.
 - i18n completo es/en; sin jerga de modelo en la UI.
+- Wizard (enmienda 2026-12-17): un solo asistente para alta y edición en web y móvil, en tres pasos;
+  el estado del paso es local al componente, no viaja a la API y no altera `contracts/`; la descripción
+  se pliega por defecto y su texto se conserva aunque no se despliegue; no existe botón de guardar
+  separado del teclado.
+- Sonido (enmienda 2026-12-17, solo móvil): efectos cortos con `expo-audio`, en primer plano y
+  respetando el modo silencio (`playsInSilentMode: false`); un fallo de audio nunca bloquea la
+  navegación ni el guardado.
 
-**Scale/Scope**: 7 historias de usuario, 52 requisitos funcionales, 10 criterios de éxito. 6 tablas
+**Scale/Scope**: 7 historias de usuario, 54 requisitos funcionales, 10 criterios de éxito. 6 tablas
 nuevas (+1 de push tokens), ~14 endpoints, 5 pantallas nuevas por plataforma y 1 entrada de
-navegación. Familias de hasta 10 integrantes; hasta 300 movimientos por mes como objetivo de
-rendimiento.
+navegación. Familias de hasta 5 integrantes activos y 2 administradores (Constitución v1.3.0); hasta
+300 movimientos por mes como objetivo de rendimiento. La enmienda 2026-12-17 añade 3 pasos de wizard
+reutilizables, un campo multilínea plegable, un módulo de sonido y 2 sonidos cortos en móvil, sin
+tablas ni endpoints nuevos.
 
 ## Constitution Check
 
@@ -92,7 +122,7 @@ rendimiento.
   requisito traza a `spec.md`.
 - [x] **II. Stack Tecnológico**: se mantienen Next.js/TypeScript, React Native/Expo/TypeScript,
   FastAPI, PostgreSQL, SQLAlchemy y Docker Compose. Las dependencias nuevas son mínimas y
-  justificadas (cola offline, red, push, scheduler).
+  justificadas (cola offline, red, push, scheduler y audio de interfaz).
 - [x] **III. Reglas de Dominio**: se respetan `DECIMAL(2)`, moneda única, autoridad del backend y la
   ventana de edición de la **Constitución v1.2.0** (mes corriente + 7 días, cierre manual del admin).
   No se implementa la alerta de exceso porque no hay presupuesto todavía.
@@ -106,6 +136,11 @@ rendimiento.
   como futuras, tal como exige la spec 003 (D1).
 
 **Gate result**: PASS — sin violaciones que justificar.
+
+La enmienda 2026-12-17 mantiene el gate en verde: añade **una** dependencia de cliente (`expo-audio`,
+ya recomendada por el SDK 58) para los dos sonidos breves, sin sustituir el stack del Principio II ni
+tocar los No-Objetivos; el wizard de movimiento es solo de interfaz y no duplica reglas de negocio, así
+que el backend sigue siendo la autoridad de ventana, permisos y totales (Principios III y V).
 
 ## Key Design Decisions
 
@@ -132,6 +167,11 @@ rendimiento.
 | i18n | Claves `finance.*` en `shared/i18n/es.json` y `en.json`; `node scripts/generate-shared.mjs` regenera ambos frontends | Proceso existente de la spec 002 |
 | Accesibilidad | Calculadora operable por teclado, `role="status"` en totales, live regions en guardado/error, estado de pestaña expuesto, touch ≥44 | Playbook §5–§6 y `jest-axe` |
 | Migración | `008_finance_catalog_movements.py`: tablas, índices, seed de familias existentes; `family_service.create_family` siembra familias nuevas | FR-030; una sola migración reversible |
+| Wizard de movimiento | `MovementForm` pasa a orquestador con `step` local (1 categorías · 2 fecha/producto/descripción · 3 monto); las categorías viven en un componente `MovementStepCategory`, los campos en `MovementStepDetails` y el teclado en `MovementStepAmount`. Alta y edición comparten asistente; en edición arranca en el paso 1 con la categoría actual preseleccionada y solo `✓` guarda | FR-053; un único asistente para alta y edición (paridad web/móvil), sin ruta por paso ni estado global |
+| Descripción plegable | El campo de descripción es multilínea y arranca plegado por defecto (también al editar con texto); se despliega con una flecha que expone su estado y su texto se conserva y se envía aunque siga plegado | FR-011; reduce ruido visual sin perder el dato ya escrito |
+| Guardado en el teclado | `=` resuelve la operación pendiente y `✓` guarda; se elimina el botón de guardar separado. El aviso de duplicado y el error local siguen anclados al paso 3 | FR-005/FR-013; una sola acción de guardado y menos toques (SC-001) |
+| Sonidos móviles | `frontend-mobile/lib/finance/sounds.ts` con `expo-audio` (`createAudioPlayer` singletons), assets `assets/sounds/{add,confirm}.wav`, `setAudioModeAsync({ playsInSilentMode: false, shouldPlayInBackground: false, interruptionMode: "mixWithOthers" })` y guarda `AppState.currentState === "active"` | FR-054; respeta el modo silencio en iOS y Android (silencioso/vibración) y no suena en segundo plano |
+| Botón `+` móvil | Variante `filled` en `IconButton` (fondo `primary`, icono `onPrimary`, `touchTarget.min` ≥ 44) con etiqueta accesible `finance.history.register` | FR-053; reutiliza el componente `ui` en lugar de duplicar un botón ad hoc |
 
 ## Project Structure
 
@@ -145,7 +185,8 @@ specs/004-registro-gastos-ingresos/
 ├── quickstart.md        # Phase 1 output
 ├── contracts/
 │   ├── openapi.yaml     # Endpoints, payloads y errores
-│   └── offline-sync.md  # Cola, idempotencia y conflictos
+│   ├── offline-sync.md  # Cola, idempotencia y conflictos
+│   └── movement-wizard.md  # Contrato de UI del wizard (pasos, guardado, sonidos)
 ├── checklists/
 │   └── requirements.md
 ├── ux-checklist.md
@@ -200,8 +241,8 @@ frontend-web/
 │   ├── page.tsx                         # Resumen real en Home
 │   ├── movements/
 │   │   ├── page.tsx                     # Historial + totales + filtros
-│   │   ├── new/page.tsx                 # Pestañas + calculadora
-│   │   ├── [id]/page.tsx                # Edición + papelera
+│   │   ├── new/page.tsx                 # Wizard de 3 pasos (alta)
+│   │   ├── [id]/page.tsx                # Wizard de 3 pasos (edición) + papelera
 │   │   └── categories/page.tsx          # Catálogo (admin)
 │   └── notifications/page.tsx
 ├── components/
@@ -209,11 +250,15 @@ frontend-web/
 │   │   ├── CategoryGrid.tsx
 │   │   ├── AmountKeypad.tsx
 │   │   ├── MovementList.tsx
-│   │   ├── MovementForm.tsx
+│   │   ├── MovementForm.tsx            # orquestador del wizard (step 1–3)
+│   │   ├── MovementStepCategory.tsx    # paso 1: pestañas + cuadrícula
+│   │   ├── MovementStepDetails.tsx     # paso 2: fecha, producto, descripción plegable
+│   │   ├── MovementStepAmount.tsx      # paso 3: teclado (resuelve/guarda)
 │   │   ├── MonthTotals.tsx
 │   │   ├── MonthCloseBanner.tsx
 │   │   ├── CategoryManager.tsx
 │   │   └── ProductField.tsx
+│   ├── ui/TextField.tsx                # + soporte multilínea (descripción)
 │   └── navigation/nav-items.ts          # + Movimientos
 ├── lib/
 │   ├── finance/
@@ -225,6 +270,7 @@ frontend-web/
 └── __tests__/
     ├── finance-flow.test.tsx
     ├── amount-keypad.test.tsx
+    ├── movement-wizard.test.tsx         # pasos, descripción plegable, guardado
     ├── movement-list.test.tsx
     └── offline-queue.test.ts
 
@@ -233,26 +279,37 @@ frontend-mobile/
 │   ├── (tabs)/
 │   │   ├── _layout.tsx                  # + pestaña Movimientos
 │   │   ├── index.tsx                    # Resumen real en Home
-│   │   └── movements.tsx                # Historial
+│   │   └── movements.tsx                # Historial + botón `+` circular relleno (FR-053)
 │   ├── movements/
-│   │   ├── new.tsx
-│   │   ├── [id].tsx
+│   │   ├── new.tsx                      # Wizard de 3 pasos (alta)
+│   │   ├── [id].tsx                     # Wizard de 3 pasos (edición)
 │   │   └── categories.tsx
 │   └── notifications.tsx
 ├── components/
-│   ├── finance/                         # Equivalentes móviles
-│   └── ui/                              # Reutilización existente
+│   ├── finance/
+│   │   ├── MovementForm.tsx             # orquestador del wizard (step 1–3)
+│   │   ├── MovementStepCategory.tsx     # paso 1: pestañas + cuadrícula
+│   │   ├── MovementStepDetails.tsx      # paso 2: fecha, producto, descripción plegable
+│   │   ├── MovementStepAmount.tsx       # paso 3: teclado (resuelve/guarda)
+│   │   └── …                            # equivalentes móviles del resto
+│   └── ui/
+│       ├── Field.tsx                    # + soporte multilínea (descripción)
+│       └── IconButton.tsx               # + tone "filled" (botón `+` móvil)
+├── assets/sounds/{add,confirm}.wav      # sonidos breves de interfaz (FR-054)
 ├── lib/
 │   ├── finance/
 │   │   ├── offline-queue.ts             # AsyncStorage + expo-network
 │   │   ├── categories.ts
 │   │   ├── money.ts
+│   │   ├── sounds.ts                    # expo-audio: `+` y guardado (FR-054)
 │   │   └── push.ts                      # expo-notifications/device
 │   ├── api.ts
 │   └── types.ts
 └── __tests__/
     ├── finance-flow.test.tsx
     ├── amount-keypad.test.tsx
+    ├── movement-wizard.test.tsx         # pasos, descripción plegable, guardado
+    ├── sounds.test.ts                   # modo silencio, primer plano, fallo tolerado
     └── offline-queue.test.ts
 
 shared/
@@ -270,7 +327,9 @@ docker-compose.yml                       # + servicio scheduler
 `finance` dentro de las carpetas existentes (`models`, `schemas`, `services`, `api/v1`) y un proceso
 `scheduler` separado en Compose. Web y móvil replican la misma estructura de pantallas y componentes
 con nombres equivalentes, y comparten catálogo de iconos, i18n y contratos. No se crean paquetes
-nuevos ni se mueven rutas existentes.
+nuevos ni se mueven rutas existentes. La enmienda 2026-12-17 no añade rutas ni paquetes: reparte el
+formulario existente en tres pasos dentro de `components/finance/` en ambas apps, amplía dos componentes
+`ui` (multilínea y variante rellena) y añade un módulo de sonido más dos assets cortos solo en móvil.
 
 ## Phase 0 / Phase 1 Outputs
 
@@ -282,6 +341,8 @@ nuevos ni se mueven rutas existentes.
 - `contracts/openapi.yaml`: endpoints, payloads, respuestas y códigos de error.
 - `contracts/offline-sync.md`: formato de la cola, idempotencia, orden de envío y resolución de
   conflictos.
+- `contracts/movement-wizard.md`: contrato de UI del wizard de alta/edición (pasos, navegación,
+  validación por paso, guardado con `=`, `✓` y matriz de sonidos).
 - `quickstart.md`: setup, migración y escenarios de validación end-to-end.
 
 ## Implementation Strategy
@@ -348,6 +409,156 @@ nuevos ni se mueven rutas existentes.
 2. Verificar cierre manual y automático, silenciado de banner/push y solo lectura.
 3. `pytest`, `lint`, `typecheck`, `test` y e2e; escenarios de `quickstart.md`.
 
+### Fase G — Enmienda 2026-12-17 (wizard y sonidos)
+
+1. Ampliar `TextField` (web) y `Field` (móvil) con multilínea; añadir el tono `filled` a `IconButton`
+   móvil.
+2. Repartir `MovementForm` en `MovementStepCategory`, `MovementStepDetails` y `MovementStepAmount` en
+   ambas apps, con `step` local, `Stepper`, foco por paso y **Continuar/Atrás**.
+3. Retirar el botón de guardar separado y dejar el guardado en `✓` (con `=` para resolver), conservando
+   duplicado, cola offline y solo lectura.
+4. Añadir las claves i18n y regenerar mensajes (`node scripts/generate-shared.mjs`).
+5. `lib/finance/sounds.ts`, assets y `expo-audio`; mock en `jest.setup.js`; conectar el sonido al `+` y
+   al guardado correcto.
+6. Actualizar e2e de alta y pruebas de web/móvil; `lint`, `typecheck`, `test` y `check-shared`.
+
+## Enmienda 2026-12-17 — Wizard de 3 pasos y feedback sonoro
+
+**Alcance**: FR-053 y FR-054. Sin cambios de backend, `contracts/openapi.yaml`, `data-model.md`,
+migraciones, tokens visuales, entidades ni i18n de backend. Afecta a `MovementForm` de web y móvil, al
+botón `+` de Movimientos móvil y a dos componentes `ui` (multilínea y variante rellena). Se apoya en
+piezas ya existentes: `Stepper`, `Tabs`, `CategoryGrid`, `AmountKeypad`, `ProductField`, el aviso de
+duplicado, la cola offline y el `client_id` idempotente.
+
+### Technical Context (delta)
+
+- **Dependencias**: `expo-audio` (recomendada `~58.0.12`), solo en móvil, para dos sonidos cortos. Sin
+  dependencias nuevas en web ni backend.
+- **Contrato**: sin cambios. El wizard es estado de cliente; el backend sigue decidiendo permisos,
+  ventana, duplicados y totales. `contracts/openapi.yaml` y `contracts/offline-sync.md` no cambian.
+- **UI**: se amplían dos componentes `ui` — multilínea en `TextField` (web) / `Field` (móvil) y una
+  variante `filled` en `IconButton` (móvil) — en lugar de crear botones o inputs ad hoc.
+
+### Diseño
+
+1. **Orquestador**: `MovementForm` conserva su API pública (`currency`, `initial`, `draft`, `readOnly`,
+   `onSaved`, `onDone`, `onCancel`) y añade un estado local `step: 1 | 2 | 3`. No hay ruta por paso ni
+   estado global: el borrador persistido de la spec 003 no se reutiliza aquí porque el registro no
+   necesita sobrevivir a una recarga. Alta y edición usan el mismo asistente; en edición arranca en el
+   paso 1 con la categoría actual preseleccionada y **Continuar** habilitado, de modo que revisar o
+   cambiar el monto no obliga a re-elegir categoría.
+2. **Paso 1 — Categorías** (`MovementStepCategory`): pestañas **Gastos**/**Ingresos** arriba de la
+   cuadrícula; tocar una categoría la selecciona y avanza al paso 2 automáticamente. Cambiar de pestaña
+   limpia la categoría y no avanza. Sin acción primaria de botón: la acción es la propia categoría.
+3. **Paso 2 — Fecha, producto y descripción** (`MovementStepDetails`): orden Fecha → Producto (solo
+   gastos) → Descripción. La acción primaria es **Continuar**; **Atrás** vuelve al paso 1 sin perder
+   nada. La descripción es un área de texto multilínea **plegada por defecto** (también al editar con
+   texto existente); un control con flecha la despliega/pliega, expone su estado (`aria-expanded` /
+   `accessibilityState.expanded`) y mantiene el texto, que se envía aunque siga plegada.
+4. **Paso 3 — Monto** (`MovementStepAmount`): el teclado ya alterna `=`/`✓`; `=` resuelve la operación
+   pendiente y `✓` guarda. Se elimina el botón de guardar separado en web y móvil. El aviso de
+   duplicado y los errores locales quedan anclados al paso 3, junto al teclado; el éxito sigue siendo
+   local y navega como hoy. Con `readOnly` (mes cerrado u offline en edición) el asistente se recorre
+   con **Continuar/Atrás** para revisar, todos los controles están deshabilitados y no hay acción de
+   guardado.
+5. **Progreso y foco**: se reutiliza `Stepper` con tres títulos y el progreso "Paso {n} de 3"
+   anunciado en live region; al cambiar de paso el foco se mueve al encabezado del paso (web) y se
+   anuncia el paso (móvil). `aria-current="step"`/estado seleccionado marcan el paso activo.
+6. **Botón `+` móvil** (FR-053): en `app/(app)/(tabs)/movements.tsx` el control pasa a la variante
+   `filled` de `IconButton` (círculo con `shape.full`, fondo `colors.primary`, icono `Plus` en
+   `colors.onPrimary`, `touchTarget.min` = 48 ≥ 44) con etiqueta accesible
+   `finance.history.register` = **Registrar movimiento** / **Record movement**. Conserva su posición en
+   el encabezado del historial. Web no cambia.
+7. **Sonidos móviles** (FR-054): `lib/finance/sounds.ts` expone `playAddSound()` y
+   `playConfirmSound()`, con dos assets cortos y distintos (`assets/sounds/add.wav`,
+   `assets/sounds/confirm.wav`) cargados por `createAudioPlayer` reutilizable y `seekTo(0) + play()` para
+   repetir. Configuración única con
+   `setAudioModeAsync({ playsInSilentMode: false, shouldPlayInBackground: false, interruptionMode: "mixWithOthers" })`,
+   que en iOS y Android suprime el audio en modo silencio/vibración. Ambas funciones son no-op fuera de
+   móvil, si `AppState.currentState !== "active"` o si `expo-audio` falla (se traga el error): nunca
+   bloquean la navegación ni el guardado.
+8. **Cuándo suena**:
+   - `playAddSound()` al pulsar `+`, antes de navegar, sin esperar la reproducción.
+   - `playConfirmSound()` **solo** tras un guardado correcto (creación/edición en línea `201`/`200` o
+     alta encolada sin conexión); nunca ante error de validación, error de red no encolado ni al
+     mostrar el aviso de duplicado (suena cuando el usuario confirma **Guardar igual** y la operación se
+     completa).
+9. **Copy nuevo** (`shared/i18n/{es,en}.json`, regenerado con `node scripts/generate-shared.mjs`):
+   `finance.new.steps.{category,details,amount}`, `finance.new.progress` ("Paso {current} de {total}"),
+   `finance.new.continue`, `finance.new.description.{expand,collapse}` y
+   `finance.history.register`. **Atrás** reutiliza `common.back`; no se duplica copy de acciones ya
+   existentes ni se introduce jerga de modelo.
+
+### Archivos
+
+```text
+frontend-web/
+├── components/finance/MovementForm.tsx            # orquestador del wizard
+├── components/finance/MovementStepCategory.tsx    # nuevo
+├── components/finance/MovementStepDetails.tsx     # nuevo
+├── components/finance/MovementStepAmount.tsx      # nuevo
+├── components/ui/TextField.tsx                    # + multilínea
+└── __tests__/{movement-wizard,finance-flow}.test.tsx
+
+frontend-mobile/
+├── components/finance/MovementForm.tsx            # orquestador del wizard
+├── components/finance/MovementStepCategory.tsx    # nuevo
+├── components/finance/MovementStepDetails.tsx     # nuevo
+├── components/finance/MovementStepAmount.tsx      # nuevo
+├── components/ui/Field.tsx                        # + multilínea
+├── components/ui/IconButton.tsx                   # + tone "filled"
+├── app/(app)/(tabs)/movements.tsx                 # `+` relleno + sonido de agregar
+├── lib/finance/sounds.ts                          # nuevo
+├── assets/sounds/{add,confirm}.wav                # nuevos
+├── jest.setup.js                                  # mock de expo-audio
+└── __tests__/{movement-wizard,sounds}.test.tsx
+
+shared/i18n/{es,en}.json                           # claves nuevas; regenerar mensajes
+specs/004-registro-gastos-ingresos/                # plan, research, data-model, ux-checklist,
+                                                   # quickstart y contracts/movement-wizard.md
+```
+
+### Matriz de estados (wizard y sonido)
+
+| Estado | Wizard de movimiento | Sonido móvil |
+| --- | --- | --- |
+| Carga inicial | categorías del paso 1 con indicador accesible; migas `Stepper` estables | n/a |
+| Carga de acción | `✓` con progreso local y deshabilitado mientras guarda | n/a |
+| Vacío | paso 1 con mensaje de catálogo vacío (ya existente) | n/a |
+| Error de carga | error en el paso 1 con reintento; el resto del asistente no se pierde | n/a |
+| Error de acción local | mensaje junto al teclado (paso 3); se permanece en el paso | sin sonido de confirmación |
+| Sin permiso | miembro: sin acceso al catálogo de categorías; el wizard de movimiento sigue igual | n/a |
+| Éxito local | confirmación local y navegación al historial | suena una vez, tras el guardado correcto |
+| Offline / timeout | alta: `✓` encola localmente; edición: bloqueada con explicación | suena al encolar como guardado local |
+| Aviso de duplicado | banner no bloqueante en el paso 3 | no suena hasta confirmar y guardar |
+| Movimiento reducido (FR-024) | pasos sin animaciones obligatorias | n/a |
+| App en segundo plano | n/a | no suena |
+
+### Pruebas
+
+- **Web (Jest)**: el paso 1 avanza al tocar una categoría; **Continuar** lleva al paso 3 y **Atrás**
+  conserva los valores; no existe botón de guardar separado y `✓` guarda; `=` resuelve la operación;
+  la descripción arranca plegada al editar con texto y su contenido se envía sin desplegarla;
+  `readOnly` permite revisar los tres pasos sin guardar; `jest-axe` sin violaciones y el paso activo
+  expuesto.
+- **Móvil (Jest)**: los mismos escenarios con RNTL; el `+` se renderiza como botón relleno con la
+  etiqueta **Registrar movimiento**; `sounds.ts` reproduce en `+` y tras guardar, es no-op en segundo
+  plano, no suena en error/duplicado y tolera el fallo de `expo-audio` (mock en `jest.setup.js`).
+- **e2e web (Playwright)**: actualizar `finance.spec.ts` al flujo de tres pasos (categoría → Continuar →
+  monto → `✓`) y mantener los recorridos de accesibilidad (`a11y-axe`, `a11y-keyboard`) y responsive
+  de `/movements/new`.
+- **Manual**: `quickstart.md` escenarios 2, 5 y 10 (pasos, `=`/`✓`, descripción plegada y sonidos con
+  modo silencio y app en segundo plano).
+
+### Constitution Check (enmienda)
+
+Sin violaciones. El wizard es una decisión de interfaz: no duplica reglas de negocio ni introduce
+validaciones autoritativas en cliente (Principios III y V); el backend sigue siendo la autoridad de
+permisos, ventana y totales. `expo-audio` es una dependencia de cliente ya recomendada por el SDK 58,
+justificada por FR-054 y sin sustituir ninguna pieza del Principio II. No se introducen valores
+visuales fuera de tokens: el botón `+` y el campo plegable usan roles existentes (`primary`,
+`onPrimary`, `shape.full`, `touchTarget.min`) y el movimiento reducido se respeta.
+
 ## Requirements Coverage
 
 | Requirements | Dónde se resuelve |
@@ -359,6 +570,7 @@ nuevos ni se mueven rutas existentes.
 | FR-037–FR-042 | `offline-queue.ts` (web/móvil), `client_id`, `contracts/offline-sync.md` |
 | FR-043–FR-048 | Home web/móvil, `nav-items`, `notifications`, copy de entrada |
 | FR-049–FR-052 | `Constitution Check`, i18n, `ux-checklist.md`, pruebas de accesibilidad |
+| FR-053–FR-054 | wizard `MovementForm`/`MovementStep*` (web y móvil), `IconButton` `filled`, `app/(app)/(tabs)/movements.tsx`, `lib/finance/sounds.ts`, `contracts/movement-wizard.md` |
 | SC-001–SC-010 | Testing and Quality Gates + `quickstart.md` |
 
 ## Testing and Quality Gates
@@ -372,9 +584,15 @@ nuevos ni se mueven rutas existentes.
   - totales y desglose por rol;
   - categoría archivada, producto duplicado y producto en ingresos.
 - **Web**: `pnpm run lint && pnpm run typecheck && pnpm test`; `jest-axe` en alta, historial y
-  catálogo; e2e de alta, filtro, cierre y offline con `page.route`.
+  catálogo; e2e de alta, filtro, cierre y offline con `page.route`. El e2e de alta recorre los tres
+  pasos del wizard y guarda con `✓`.
 - **Móvil**: `pnpm run lint && pnpm run typecheck && pnpm test`; pruebas de teclado, cola, permisos y
-  push (token simulado).
+  push (token simulado). Añadido: pasos del wizard, descripción plegable, botón `+` relleno con su
+  etiqueta accesible y `lib/finance/sounds.ts` (primer plano, modo silencio y fallo tolerado) con
+  `expo-audio` mockeado en `jest.setup.js`.
+- **Wizard (paridad)**: las pruebas de web y móvil cubren la misma secuencia (categoría → paso 2 →
+  **Continuar** → paso 3 → `=`/`✓`), la ausencia de botón de guardar separado, el retroceso sin pérdida,
+  la edición con datos precargados y el modo de solo lectura.
 - **Tokens/UI**: `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs` sin deriva ni
   literales visuales nuevos.
 - **i18n**: paridad `es`/`en` y ausencia de claves sin traducir; `node scripts/generate-shared.mjs`
@@ -396,6 +614,11 @@ nuevos ni se mueven rutas existentes.
 | Iconos/colores libres rompen el sistema visual | Medio | Catálogo cerrado validado en backend y frontend; sin tokens nuevos |
 | `expo-notifications` requiere build nativo | Bajo | La app ya usa `expo-dev-client`; validar con `expo-doctor`; la bandeja in-app funciona sin push |
 | El scheduler duplica avisos con varios workers | Medio | Job idempotente por `(family_id, user_id, type, period)` y ejecución separada del API |
+| El wizard pierde lo escrito al retroceder o cambiar de paso | Medio | Un solo estado de formulario en el orquestador; **Atrás** solo cambia `step` y las pruebas cubren ida y vuelta con valores intactos |
+| La edición queda rota por el nuevo flujo (alta y edición comparten asistente) | Alto | Pruebas específicas de edición con datos precargados, descripción plegada y `✓`; el paso 1 arranca con la categoría actual para no forzar cambios |
+| El sonido molesta o falla en dispositivos | Bajo | Dos efectos muy cortos, solo en primer plano y con el modo silencio respetado; `expo-audio` envuelto en `try/catch` y mockeado en pruebas: nunca bloquea navegación ni guardado |
+| El sonido suena en errores o duplicados | Medio | El sonido de confirmación se dispara únicamente en la rama de guardado exitoso (red o cola); pruebas negativas para validación, red y duplicado |
+| `expo-audio` exige build nativo nuevo | Bajo | La app ya usa `expo-dev-client`; validar con `expo-doctor` y confirmar que el fallo de audio no afecta al flujo |
 
 ## Post-Design Constitution Check
 
@@ -413,6 +636,12 @@ nuevos ni se mueven rutas existentes.
 - [x] **Marca**: Kitho se mantiene y el copy deja de prometer finanzas futuras.
 
 **Post-design gate result**: PASS.
+
+En la enmienda 2026-12-17 (wizard de 3 pasos y sonidos) se mantiene el veredicto: el asistente es
+solo de interfaz y no duplica reglas (I, III y V); `expo-audio` es una dependencia de cliente acotada
+a dos efectos y no altera el stack ni la contenedorización (II); no hay integraciones prohibidas (IV);
+cada paso traza a FR-053/FR-054 y al contrato de UI, sin código sombra (VI); el botón `+` y el campo
+plegable usan roles de token existentes y respetan el movimiento reducido (UX).
 
 ## Complexity Tracking
 

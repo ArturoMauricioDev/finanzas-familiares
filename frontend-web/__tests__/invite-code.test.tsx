@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { axe } from "jest-axe";
 
 import { InviteCode } from "@/components/family/InviteCode";
 
@@ -93,5 +94,33 @@ describe("InviteCode", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Cancelar invitación" })).not.toBeInTheDocument();
+  });
+
+  it("centers the title, status badge and cancel action on one line and truncates the title", async () => {
+    const { container } = await renderWithProviders(
+      <InviteCode
+        code="ABCD1234"
+        expiresAt={expiresAt}
+        daysRemaining={7}
+        onCopy={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    const title = screen.getByText("Código de invitación");
+    const header = title.parentElement;
+    const badge = screen.getByText("Activa");
+    const cancel = screen.getByRole("button", { name: "Cancelar invitación" });
+    const actions = badge.parentElement;
+
+    expect(header).toHaveClass("flex", "items-center", "justify-between");
+    expect(header).not.toHaveClass("flex-wrap");
+    expect(title).toHaveClass("min-w-0", "flex-1", "truncate");
+    expect(actions).toHaveClass("flex", "items-center", "shrink-0");
+    expect(header).toContainElement(badge);
+    expect(header).toContainElement(cancel);
+    expect(actions).toContainElement(cancel);
+    const accessibility = await axe(container);
+    expect(accessibility.violations).toHaveLength(0);
   });
 });

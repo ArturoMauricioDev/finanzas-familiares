@@ -7,8 +7,12 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 
 - [x] Objetivo del usuario en una frase: registrar un gasto o ingreso en segundos y ver cómo va el mes.
 - [x] Se cumple en <10 s desde que abre la pantalla: sí (alta con calculadora y resumen en Home).
-- [x] Acción primaria (una sola): guardar el movimiento (alta); `+` (historial); abrir Movimientos (Home).
-- [x] Acciones secundarias: cambiar tipo (Gastos/Ingresos), cambiar fecha, añadir producto, filtrar, buscar.
+- [x] Acción primaria (una sola): tocar la categoría (paso 1); **Continuar** (paso 2); `=`/`✓` (paso 3);
+  `+` (historial); abrir Movimientos (Home).
+- [x] Acciones secundarias: cambiar tipo (Gastos/Ingresos), atrás, cambiar fecha, añadir producto,
+  desplegar la descripción, filtrar, buscar. Visualmente distintas de la primaria.
+- [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**; archivar
+  **esta categoría**; **Cierre de mes** de la familia (confirmación explícita e irreversible).
 - [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**; archivar
   **esta categoría**; **Cierre de mes** de la familia (confirmación explícita e irreversible).
 
@@ -17,13 +21,13 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 | Estado | Cubierto | Nota |
 | --- | --- | --- |
 | Carga inicial | ☑ | Lista y resumen con indicador accesible; sin saltos de layout. |
-| Carga de acción (control, no pantalla) | ☑ | Guardar, archivar, cerrar mes muestran progreso local y se deshabilitan. |
-| Vacío (con CTA) | ☑ | Mes sin movimientos: título, explicación y acción de registrar. |
-| Error de carga + reintentar | ☑ | Conserva lo último bueno; botón de reintento. |
-| Error de acción local | ☑ | Mensaje junto al control que lo originó (guardar, sincronizar). |
+| Carga de acción (control, no pantalla) | ☑ | `✓` del teclado, archivar, cerrar mes muestran progreso local y se deshabilitan. |
+| Vacío (con CTA) | ☑ | Mes sin movimientos: título, explicación y acción de registrar; catálogo vacío en el paso 1. |
+| Error de carga + reintentar | ☑ | Conserva lo último bueno; botón de reintento (paso 1 y lista). |
+| Error de acción local | ☑ | Mensaje junto al teclado o al control que lo originó (paso 2 fecha, sincronizar). |
 | Sin permiso (explicado) | ☑ | Miembro ante catálogo o movimientos ajenos: explica quién puede. |
-| Éxito local | ☑ | Confirmación junto al control, no un banner lejano. |
-| Offline / timeout | ☑ | Distinto de "error del servidor"; cola local y pendientes de sincronizar. |
+| Éxito local | ☑ | Confirmación junto al teclado, no un banner lejano; en móvil, sonido de confirmación tras el guardado correcto. |
+| Offline / timeout | ☑ | Distinto de "error del servidor"; cola local y pendientes de sincronizar; en edición se bloquea con explicación. |
 
 ## 3. Copy e i18n
 
@@ -38,17 +42,24 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 - [x] Foco visible en todos los interactivos.
 - [x] Recorrido completo por teclado (incluida la calculadora); `Esc` cierra el calendario y los diálogos.
 - [x] Etiqueta accesible en controles sin texto visible (botón `=`/`✓`, iconos de categoría decorativos con
-  nombre accesible).
-- [x] Live region en carga/éxito/error.
-- [x] Estado seleccionado expuesto (pestañas Gastos/Ingresos, filtros), no solo por color.
+  nombre accesible, botón `+` móvil como **Registrar movimiento**).
+- [x] Live region en carga/éxito/error y en el progreso del wizard ("Paso {n} de 3"); el paso activo se
+  expone (`aria-current`/estado) y el foco va al encabezado del paso.
+- [x] Estado seleccionado expuesto (pasos, pestañas Gastos/Ingresos, filtros), no solo por color.
+- [x] La descripción plegable expone su estado (`aria-expanded`/`accessibilityState.expanded`), tiene
+  nombre accesible y conserva el texto al plegarse.
+- [x] El sonido es refuerzo, no información: todo lo que comunica (guardado, error, duplicado) también
+  se anuncia en texto con live regions; el silencio del dispositivo no oculta nada.
 - [x] Contraste 4.5:1 texto / 3:1 UI y foco, usando pares `on*`/`*Container`.
-- [x] Touch ≥ 44 y targets no solapados.
-- [x] Reduced motion respetado.
+- [x] Touch ≥ 44 y targets no solapados (el `+` móvil usa `touchTarget.min`).
+- [x] Reduced motion respetado: el cambio de paso no depende de animación.
 
 ## 5. Sistema visual
 
-- [x] Cero colores, spacing o tipografía fuera de tokens.
-- [x] Componentes reutilizados de `components/ui` (sin duplicados).
+- [x] Cero colores, spacing o tipografía fuera de tokens. El `+` móvil usa `shape.full`, `primary`,
+  `onPrimary`, `iconSize` y `touchTarget`; el campo multilínea reutiliza `TextField`/`Field`.
+- [x] Componentes reutilizados de `components/ui` (sin duplicados); el wizard reutiliza `Stepper`,
+  `Tabs`, `CategoryGrid`, `AmountKeypad` y `ProductField`.
 - [x] Sin temas, paletas ni fuentes paralelas; iconos de un conjunto fijo.
 - [x] Responsive verificado: 375 / 768 / 1024 / 1440 (web) e iOS/Android (móvil).
 - [x] Sin cards dentro de cards ni más de 2 líneas por fila en listas.
@@ -63,5 +74,7 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 ## 7. Veredicto
 
 - [x] Aprobado para implementar; la enmienda constitucional v1.2.0 se aprobó el 2026-11-30.
-- [ ] Aprobado con observaciones (listar)
+- [x] Aprobado con observaciones (listar): el **wizard de 3 pasos** (FR-053) y los **sonidos móviles**
+  (FR-054) son un cambio de interfaz sin reglas nuevas de negocio; el sonido es refuerzo (no la única
+  señal de éxito) y todo su comportamiento queda cubierto por pruebas de web, móvil y e2e.
 - [ ] Rechazado: falta ___ (no pasar a `tasks`)

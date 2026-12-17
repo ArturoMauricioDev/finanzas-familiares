@@ -266,8 +266,9 @@ completos se muestra una sola vez y se auto-oculta a los 30 s con animación (re
 reducido). La marca `puesta_en_marcha_vista` vive en la membresía (persona + familia) y se rearma si
 la familia vuelve a 1 integrante activo.
 
-- Contrato: `specs/003-ux-audit/contracts/api-setup-card.md`. Validación manual:
-  `specs/003-ux-audit/quickstart.md` (Escenarios 13 y 14).
+- Contrato: [`specs/003-ux-audit/contracts/api-setup-card.md`](specs/003-ux-audit/contracts/api-setup-card.md).
+  Validación manual: [`specs/003-ux-audit/quickstart.md`](specs/003-ux-audit/quickstart.md)
+  (Escenarios 13 y 14).
 
 ## Seguridad
 

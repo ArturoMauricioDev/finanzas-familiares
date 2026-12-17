@@ -49,6 +49,7 @@ export interface FamilyDetail {
   family: Family;
   members: Member[];
   member_count: number;
+  puesta_en_marcha_vista: boolean;
 }
 
 export interface Tokens {

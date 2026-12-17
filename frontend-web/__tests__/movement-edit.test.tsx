@@ -54,7 +54,7 @@ const movement = {
   monto: "250.00",
   category: { id: "cat-food", nombre: "Alimentación", icono: "utensils" },
   product: null,
-  fecha: `${currentPeriod()}-20`,
+  fecha: `${currentPeriod()}-01`,
   nota: "Compra semanal",
   author: { user_id: "user-1", nombre_visualizacion: "Ana" },
   client_id: null,
@@ -73,6 +73,7 @@ const family = {
   },
   members: [],
   member_count: 1,
+  puesta_en_marcha_vista: false,
 };
 
 const categories = {
@@ -136,14 +137,31 @@ describe("web movement edit", () => {
   it("edits and deletes with an undo, naming the movement in the confirmation", async () => {
     mockedApi.deleteMovement.mockResolvedValue(undefined);
     mockedApi.restoreMovement.mockResolvedValue(movement);
+    mockedApi.updateMovement.mockResolvedValue(movement);
 
     const { container } = render(<MovementDetailPage />);
 
-    await screen.findByRole("button", { name: "Guardar movimiento" });
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mostrar descripción" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
     expect(screen.getByText("250.00")).toBeInTheDocument();
 
     const accessibility = await axe(container);
     expect(accessibility.violations).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
+
+    await waitFor(() =>
+      expect(mockedApi.updateMovement).toHaveBeenCalledWith(
+        "mov-1",
+        expect.objectContaining({ monto: "250.00", nota: "Compra semanal" }),
+      ),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Eliminar movimiento" }));
     expect(screen.getByText(/Eliminar movimiento: Alimentación/)).toBeInTheDocument();
@@ -168,6 +186,14 @@ describe("web movement edit", () => {
     await screen.findByText("Este mes está cerrado");
     expect(screen.getByText("Solo puedes consultar los movimientos de este mes.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eliminar movimiento" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: "Confirmar monto" })).toBeDisabled();
+    expect(mockedApi.updateMovement).not.toHaveBeenCalled();
   });
 });
 

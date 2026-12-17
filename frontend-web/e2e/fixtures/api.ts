@@ -88,11 +88,13 @@ export interface FamilyDetailBody {
   family: FamilyRecord;
   members: Array<{
     user_id: string;
+    nombre_visualizacion?: string | null;
     role?: string;
     rol_permiso?: string;
     rol_familiar?: string | null;
   }>;
   member_count: number;
+  puesta_en_marcha_vista: boolean;
 }
 
 export async function fetchFamilyViaApi(

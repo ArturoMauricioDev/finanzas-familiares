@@ -455,3 +455,34 @@ fila con `items-center`.
   (título + insignia apilados), con riesgo de regresión sin ganancia.
 - *Permitir que la insignia/X salten de línea*: reproduce el desajuste que se quiere eliminar ("unos
   más arriba y otros más abajo").
+
+## R23 · Reaparición de la tarjeta en Home abierto y copy del tercer paso (2026-12-17)
+
+**Decisión**: Home (web y móvil) revalida la familia al volver a Home/enfocar, al recuperar
+foco/visibilidad/`AppState` activo y al recibir `family.changed` por el WebSocket ya existente. Si
+`member_count` vuelve a 1 (o el estado revalidado deja un paso incompleto), se reinicia el estado
+local de ocultado de la tarjeta (`checklistDismissed`, temporizador/animación y ref de marcado) y la
+tarjeta vuelve a mostrarse sin recargar; al recompletar los tres pasos se muestra una vez más durante
+30 s y se vuelve a marcar. El tercer paso usa **Agregar integrantes a tu familia** / **Add members to
+your family** mientras está pendiente e **Integrantes agregados** / **Members added** cuando está
+completo, sin conteo.
+
+**Rationale**: el backend ya rearma `puesta_en_marcha_vista` cuando la familia queda con 1 integrante
+activo, pero el componente de Home podía conservar el ocultado local tras el autoocultado de 30 s y
+no volver a mostrar la tarjeta aunque el servidor ya la considerara pendiente (especialmente en
+móvil, donde la pestaña Home permanece montada). Reiniciar solo estado local evita recargas y cambios
+de contrato. El copy de completado se alinea con los otros dos pasos en pasado ("Perfil completo",
+"Familia creada", "Integrantes agregados") y la insignia **Pendiente**/**Completado** comunica el
+estado sin mostrar un conteo que cambia con cada miembro.
+
+**Alternativas consideradas**:
+
+- *Requerir recargar o volver a montar Home*: contradice "si falta un paso se vuelve a mostrar" en una
+  app móvil con pestaña persistente.
+- *Usar "Integrantes agregados" también como etiqueta pendiente*: mostraría como cumplido un paso que
+  falta y confundiría a la persona.
+- *Mantener "Ya son {count} en la familia"*: el cambio de copy solicitado pide una etiqueta tipo
+  "integrantes agregados" y el conteo puede quedar desactualizado si se retiran integrantes.
+
+**Límite**: el rearme sigue dependiendo de que la API REST responda; si Home está offline, conserva
+el último estado conocido y reintenta en la siguiente revalidación o al recuperar conexión.

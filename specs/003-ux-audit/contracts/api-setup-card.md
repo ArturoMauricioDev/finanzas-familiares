@@ -51,13 +51,23 @@ Pasos: **perfil** (nombre visible no vacío), **familia** (siempre completo en H
 (`member_count > 1`). El contador de 30 s es de interfaz y se cancela al desmontar la vista; con
 movimiento reducido la salida es inmediata, sin animación.
 
+Copy del tercer paso: **Agregar integrantes a tu familia** / **Add members to your family** mientras
+está pendiente y **Integrantes agregados** / **Members added** cuando está completo, sin conteo
+(FR-071).
+
+Si Home sigue abierto con la tarjeta ya autoocultada y `member_count` vuelve a 1, el estado local de
+ocultado se reinicia al revalidar la familia (volver a Home, recuperar foco/visibilidad o recibir
+`family.changed`) y la tarjeta vuelve a mostrarse sin recargar (FR-068).
+
 ---
 
 ## 4. Rearme (backend)
 
 Al quedar la familia con **1 integrante activo** por una baja, salida o eliminación de cuenta, el
 servicio reinicia `puesta_en_marcha_vista` de los integrantes activos restantes (FR-068). Un cambio de
-familia no requiere lógica extra: la membresía nueva parte de `false` (FR-069).
+familia no requiere lógica extra: la membresía nueva parte de `false` (FR-069). El rearme se refleja
+en Home abierto al revalidar sin recargar: se reinicia el ocultado local y la tarjeta reaparece
+(FR-068).
 
 ---
 

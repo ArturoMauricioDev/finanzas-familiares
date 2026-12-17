@@ -39,10 +39,12 @@ test.describe("Movimientos (e2e)", () => {
     const page = await openAs("admin", { path: "/movements/new" });
 
     await page.getByRole("button", { name: "Alimentación" }).click();
+    await page.getByRole("button", { name: "Mostrar descripción" }).click();
+    await page.getByPlaceholder("Ej. Compra semanal").fill(note);
+    await page.getByRole("button", { name: "Continuar" }).click();
     for (const digit of "2500") {
       await page.getByRole("button", { name: digit, exact: true }).click();
     }
-    await page.getByPlaceholder("Ej. Compra semanal").fill(note);
     await page.getByRole("button", { name: "Confirmar monto" }).click();
 
     await expect(page).toHaveURL(/\/movements$/);
@@ -68,10 +70,12 @@ test.describe("Movimientos (e2e)", () => {
 
     await page.route("**/api/v1/movements", (route) => route.abort());
     await page.getByRole("button", { name: "Alimentación" }).click();
+    await page.getByRole("button", { name: "Mostrar descripción" }).click();
+    await page.getByPlaceholder("Ej. Compra semanal").fill(note);
+    await page.getByRole("button", { name: "Continuar" }).click();
     for (const digit of "1500") {
       await page.getByRole("button", { name: digit, exact: true }).click();
     }
-    await page.getByPlaceholder("Ej. Compra semanal").fill(note);
     await page.getByRole("button", { name: "Confirmar monto" }).click();
 
     await expect(page.getByText("Guardado en el dispositivo.")).toBeVisible();

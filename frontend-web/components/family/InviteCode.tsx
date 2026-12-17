@@ -54,9 +54,11 @@ export function InviteCode({
 
   return (
     <div className="space-y-3 rounded-sm bg-surface-container-high p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-label-large font-semibold text-on-surface">{t("family.invitationCode")}</p>
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 flex-1 truncate text-label-large font-semibold text-on-surface">
+          {t("family.invitationCode")}
+        </p>
+        <div className="flex shrink-0 items-center gap-2">
           <Badge tone={statusTone}>{statusLabel}</Badge>
           {active && onCancel ? (
             <IconButton

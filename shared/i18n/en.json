@@ -339,7 +339,7 @@
     "checkProfile": "Profile complete",
     "checkFamily": "Family created",
     "checkInvite": "Add members to your family",
-    "checkInviteDone": "You are already {count} in the family",
+    "checkInviteDone": "Members added",
     "inviteCta": "Invite someone",
     "inviteAdminHint": "Only administrators can generate invitation codes.",
     "statusDone": "Completed",
@@ -444,6 +444,17 @@
       "title": "New movement",
       "subtitle": "Record an expense or income in seconds.",
       "chooseCategory": "Choose a category",
+      "steps": {
+        "category": "Categories",
+        "details": "Date and details",
+        "amount": "Amount"
+      },
+      "progress": "Step {current} of {total}",
+      "continue": "Continue",
+      "description": {
+        "expand": "Show description",
+        "collapse": "Hide description"
+      },
       "amount": "Amount",
       "date": "Date",
       "today": "Today",
@@ -494,6 +505,7 @@
       "emptyTitle": "No movements this month yet",
       "emptyBody": "Record your first expense or income to see it here.",
       "emptyAction": "Record movement",
+      "register": "Record movement",
       "dayTotal": "Day subtotal",
       "pending": "Pending sync",
       "loadMore": "Load more"

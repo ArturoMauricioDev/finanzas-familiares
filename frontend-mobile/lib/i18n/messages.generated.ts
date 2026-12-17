@@ -342,7 +342,7 @@ export const messages = {
     "checkProfile": "Perfil completo",
     "checkFamily": "Familia creada",
     "checkInvite": "Agregar integrantes a tu familia",
-    "checkInviteDone": "Ya son {count} en la familia",
+    "checkInviteDone": "Integrantes agregados",
     "inviteCta": "Invitar a alguien",
     "inviteAdminHint": "Solo quien administra puede generar códigos de invitación.",
     "statusDone": "Completado",
@@ -447,6 +447,17 @@ export const messages = {
       "title": "Nuevo movimiento",
       "subtitle": "Registra un gasto o un ingreso en segundos.",
       "chooseCategory": "Elige una categoría",
+      "steps": {
+        "category": "Categorías",
+        "details": "Fecha y detalles",
+        "amount": "Monto"
+      },
+      "progress": "Paso {current} de {total}",
+      "continue": "Continuar",
+      "description": {
+        "expand": "Mostrar descripción",
+        "collapse": "Ocultar descripción"
+      },
       "amount": "Monto",
       "date": "Fecha",
       "today": "Hoy",
@@ -497,6 +508,7 @@ export const messages = {
       "emptyTitle": "Aún no hay movimientos este mes",
       "emptyBody": "Registra tu primer gasto o ingreso para verlo aquí.",
       "emptyAction": "Registrar movimiento",
+      "register": "Registrar movimiento",
       "dayTotal": "Subtotal del día",
       "pending": "Pendiente de sincronizar",
       "loadMore": "Cargar más"
@@ -950,7 +962,7 @@ export const messages = {
     "checkProfile": "Profile complete",
     "checkFamily": "Family created",
     "checkInvite": "Add members to your family",
-    "checkInviteDone": "You are already {count} in the family",
+    "checkInviteDone": "Members added",
     "inviteCta": "Invite someone",
     "inviteAdminHint": "Only administrators can generate invitation codes.",
     "statusDone": "Completed",
@@ -1055,6 +1067,17 @@ export const messages = {
       "title": "New movement",
       "subtitle": "Record an expense or income in seconds.",
       "chooseCategory": "Choose a category",
+      "steps": {
+        "category": "Categories",
+        "details": "Date and details",
+        "amount": "Amount"
+      },
+      "progress": "Step {current} of {total}",
+      "continue": "Continue",
+      "description": {
+        "expand": "Show description",
+        "collapse": "Hide description"
+      },
       "amount": "Amount",
       "date": "Date",
       "today": "Today",
@@ -1105,6 +1128,7 @@ export const messages = {
       "emptyTitle": "No movements this month yet",
       "emptyBody": "Record your first expense or income to see it here.",
       "emptyAction": "Record movement",
+      "register": "Record movement",
       "dayTotal": "Day subtotal",
       "pending": "Pending sync",
       "loadMore": "Load more"

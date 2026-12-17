@@ -165,7 +165,33 @@ def get_family_detail(db: Session, user_id):
         ),
         members=members,
         member_count=len(members),
+        puesta_en_marcha_vista=bool(membership.puesta_en_marcha_vista),
     )
+
+
+def mark_setup_card_seen(db: Session, user_id):
+    membership = _active_membership(db, user_id)
+    if not membership:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User does not belong to a family",
+        )
+
+    family = (
+        db.query(Family)
+        .filter(Family.id == membership.family_id, Family.estado == FamilyStatusEnum.activo)
+        .first()
+    )
+    if not family:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Family not found",
+        )
+
+    if not membership.puesta_en_marcha_vista:
+        membership.puesta_en_marcha_vista = True
+        db.commit()
+    return None
 
 
 def _require_admin(db: Session, user_id):
@@ -356,6 +382,7 @@ def remove_member(db: Session, admin_id, user_id):
         )
 
     target.estado = StatusEnum.inactivo
+    _rearm_setup_card_if_needed(db, family_id)
     db.commit()
     publish_family_changed(family_id, close_user_id=user_id)
     return {"success": True}
@@ -371,6 +398,15 @@ def _active_members_ordered(db: Session, family_id):
         .order_by(Membership.fecha_union.asc(), Membership.id.asc())
         .all()
     )
+
+
+def _rearm_setup_card_if_needed(db: Session, family_id) -> None:
+    """Reinicia la tarjeta de puesta en marcha si solo queda una persona activa (FR-068)."""
+    db.flush()
+    active = _active_members_ordered(db, family_id)
+    if len(active) == 1:
+        active[0].puesta_en_marcha_vista = False
+        db.flush()
 
 
 def _reassign_admin_if_needed(db: Session, family_id) -> None:
@@ -443,6 +479,7 @@ def leave_family(db: Session, user_id):
     family_id = family.id
     locked.estado = StatusEnum.inactivo
     _reassign_admin_if_needed(db, family.id)
+    _rearm_setup_card_if_needed(db, family.id)
     db.commit()
     publish_family_changed(family_id, close_user_id=user_id)
 

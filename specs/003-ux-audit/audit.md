@@ -501,21 +501,64 @@ Cubre, sin sustituir la revisión móvil ni la visual:
 - **T029 (web)**: breakpoints 320/375/599/600/768/839/840/1024/1440 sin scroll horizontal y con
   sidebar/rail/tabs según ancho.
 
+### Verificación web de T032/T033/T049 y Escenarios 13/14 (2026-12-16)
+
+Chromium 159 (Playwright 1.65.1) sobre el stack E2E aislado (`docker-compose.e2e.yml`, API `:8001`,
+web `:3100`), seed determinista y stub de Google. Comando dirigido:
+
+```bash
+cd frontend-web
+pnpm test:e2e --grep "T032|T049|T033|Escenario 13|Escenario 14"
+# 22 passed
+```
+
+- **T032 (web)**: `responsive.spec.ts` añade 375/768/1024/1440 en Home, Miembros, Ajustes, Elegir y
+  Crear sin scroll horizontal, sin cards dentro de cards y con filas de hasta dos líneas; texto al
+  200 % a 375 px; zoom equivalente al 200 % en los cuatro anchos; movimiento reducido con
+  `transition-duration` efectiva ≤0,01 ms. El zoom real del navegador y iOS/Android siguen manuales.
+- **T049 (web)**: los tres pasos del wizard caben a 375/768/1024/1440 sin scroll horizontal ni cards
+  anidadas. iOS/Android y el zoom real siguen manuales.
+- **T033 (web)**: `phase31-scenarios.spec.ts` ejecuta 2b, 2c y 7 en español e inglés. 2b: Tío y
+  Abuelo se eligen en el segundo nivel del selector, no hay campo de texto libre, ambos entran como
+  `member` y la lista los muestra como Tío/Abuelo/Uncle/Grandfather. 2c: **Otro** exige **Vínculo
+  familiar**, el error es local y con foco, la invitación muestra "Invitación para: Otro" y al
+  cambiar a Hijo el campo desaparece y el POST solo envía `rol_familiar`. 7: "Crear mi familia" en
+  la elección, "Crear familia" en el wizard y "Agregar integrantes a tu familia" en Home, en es/en,
+  sin "Crear grupo" ni "Invita a tu familia". El consentimiento real de Google no se automatiza.
+- **Escenario 13 (web)**: con un paso pendiente la tarjeta permanece a los 35 s; con los tres
+  completos se ve a los 29 s, se oculta a los 31 s, persiste `puesta_en_marcha_vista`, no reaparece
+  al volver y se rearma al expulsar al segundo integrante. La marca es independiente por persona y,
+  si el POST `seen` se aborta, la tarjeta reaparece al recuperar la red.
+- **Escenario 14 (web)**: título, insignia **Activa** y X comparten línea y centro vertical a
+  320/375/768/1024/1440, con `white-space: nowrap`, `overflow: hidden` y `text-overflow: ellipsis`;
+  los demás `Badge` de Home siguen visibles.
+
+**Diferencias observadas frente a la redacción de `quickstart.md`** (el contrato vigente manda):
+2b no devuelve `422` por `parentesco` junto a Tío/Abuelo, sino `201` e ignora el campo histórico; el
+**Vínculo familiar** es el segundo nivel del selector (no un texto libre) y Tío/Abuelo se eligen ahí;
+2c no pide escribir "Cuñada", sino elegir un vínculo del catálogo. Se registran aquí para que la
+próxima revisión del quickstart no las lea como fallos.
+
+**Pasada completa de la suite E2E**: **128 passed, 2 skipped, 5 fallos previos ajenos a este corte**
+(`finance.spec` offline de movimientos; `responsive.spec` nav móvil que aún espera 3 pestañas cuando
+ya hay 4 con Movimientos y 2 px de desborde en Movimientos a 320 px; y dos estados de invitación en
+`states.spec` que describen la UI anterior). No se tocaron en esta verificación para no mezclar el
+alcance.
+
 **Sigue siendo manual** (no bloquea el código): móvil iOS/Android con Maestro, VoiceOver/TalkBack y
-Accessibility Scanner, zoom real al 200 % y la comparación visual del botón oficial de Google
-(escenario 15) y de la paridad web/móvil (escenario 12).
+Accessibility Scanner, zoom real al 200 %, consentimiento real de Google y la comparación visual del
+botón oficial (escenario 15) y de la paridad web/móvil (escenario 12).
 
 ### Pendiente de verificación manual
 
-Ninguno de estos puntos bloquea el código; todos requieren navegador, dispositivo/emulador o
-cuentas Google reales.
+Ninguno de estos puntos bloquea el código; todos requieren dispositivo/emulador o cuentas Google
+reales. La parte web de T032/T033/T049 y de los escenarios 13/14 ya está automatizada arriba.
 
-- **T029 (responsive y zoom)**: 375, 768, 1024 y 1440 px en web, iOS y Android en móvil, zoom 200%,
-  texto grande y movimiento reducido; confirmar que no hay cards dentro de cards ni más de dos
-  líneas por fila en la lista de integrantes (FR-024, FR-028). Registrado como abierto en
-  `ux-checklist.md` §4–§5.
-- **T030 (recorrido manual)**: ejecutar los escenarios 1–6 de `quickstart.md` en español e inglés
-  con cuentas reales y anotar el resultado aquí.
+- **T032 (móvil)**: iOS/Android a 375/768/1024/1440, zoom/texto grande reales y movimiento reducido;
+  confirmar cards no anidadas y filas de hasta dos líneas (FR-024, FR-028).
+- **T033 (Google real y móvil)**: repetir 2b, 2c y 7 con consentimiento real de Google y en la app
+  móvil; la web con stub ya está cubierta.
+- **T049 (móvil)**: wizard a 375/768/1024/1440 en iOS/Android y zoom real al 200 %.
 - Confirmar visualmente en tema claro y oscuro el orden de bloques y el contraste de las insignias.
 - Medir T1 (llegar a Home), T3 (invitar) y T5 (recuperarse de un error) con la ronda 1 de
   `usability-test.md`.
@@ -683,3 +726,24 @@ completa 223 passed con 1 fallo previo y ajeno (`movement-edit.test.tsx`, fecha 
 - **Sin migraciones ni dependencias**: solo regla de servicio, UI, tests, copy de error y docs.
 
 Verificación: ver `tasks.md` Fase 30 y `quickstart.md` Escenario 12.
+
+### Enmienda 2026-12-16 · tarjeta "Puesta en marcha" y alineación de Invitaciones
+
+- **Tarjeta "Puesta en marcha" (FR-066...FR-069, SC-026)**: la tarjeta se muestra siempre que falte
+  un paso; con los tres completos se muestra una sola vez, se marca `puesta_en_marcha_vista` en la
+  membresía al primer render y se auto-oculta a los 30 s con animación (salida inmediata con
+  movimiento reducido). El backend expone el campo en `GET /families/me`, añade
+  `POST /families/me/puesta-en-marcha/seen` (`204` idempotente, solo la propia membresía) y rearma
+  la marca cuando una baja, salida o eliminación de cuenta deja la familia con 1 integrante activo.
+  Migración `011_membership_setup_seen`.
+- **Invitaciones (FR-070, SC-027)**: en `InviteCode` (web y móvil) el título **Código de invitación**,
+  la insignia de estado y la X comparten una fila centrada verticalmente; el título se trunca antes
+  de romper la línea. En móvil se neutraliza `alignSelf: "flex-start"` del `Badge` solo en la
+  cabecera mediante un envoltorio; el `Badge` global no cambia.
+- **Pruebas**: backend (valor por defecto, `seen` idempotente, permisos y rearme), web y móvil
+  (auto-ocultado con temporizadores falsos, llamada única, no reaparición y encabezado alineado).
+  `jest-axe` cubre web; móvil no tiene esa dependencia y valida props/estilos y regresión del
+  `Badge`. **E2E web (2026-12-16)**: `phase31-scenarios.spec.ts` recorre los escenarios 13 y 14 con
+  reloj de Playwright, rearme, marca por persona, fallo de red y alineación a cinco anchos.
+
+Verificación: ver `tasks.md` Fase 31 y `quickstart.md` Escenarios 13 y 14.

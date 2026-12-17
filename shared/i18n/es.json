@@ -339,7 +339,7 @@
     "checkProfile": "Perfil completo",
     "checkFamily": "Familia creada",
     "checkInvite": "Agregar integrantes a tu familia",
-    "checkInviteDone": "Ya son {count} en la familia",
+    "checkInviteDone": "Integrantes agregados",
     "inviteCta": "Invitar a alguien",
     "inviteAdminHint": "Solo quien administra puede generar códigos de invitación.",
     "statusDone": "Completado",
@@ -444,6 +444,17 @@
       "title": "Nuevo movimiento",
       "subtitle": "Registra un gasto o un ingreso en segundos.",
       "chooseCategory": "Elige una categoría",
+      "steps": {
+        "category": "Categorías",
+        "details": "Fecha y detalles",
+        "amount": "Monto"
+      },
+      "progress": "Paso {current} de {total}",
+      "continue": "Continuar",
+      "description": {
+        "expand": "Mostrar descripción",
+        "collapse": "Ocultar descripción"
+      },
       "amount": "Monto",
       "date": "Fecha",
       "today": "Hoy",
@@ -494,6 +505,7 @@
       "emptyTitle": "Aún no hay movimientos este mes",
       "emptyBody": "Registra tu primer gasto o ingreso para verlo aquí.",
       "emptyAction": "Registrar movimiento",
+      "register": "Registrar movimiento",
       "dayTotal": "Subtotal del día",
       "pending": "Pendiente de sincronizar",
       "loadMore": "Cargar más"

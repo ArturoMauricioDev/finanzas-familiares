@@ -1,7 +1,7 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { CheckCircle2, Circle } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../../../components/providers/LocaleProvider";
 import { useTheme } from "../../../components/providers/ThemeProvider";
@@ -12,9 +12,14 @@ import { errorDescriptorText, toErrorDescriptor, type ErrorDescriptor } from "..
 import { clearSession } from "../../../lib/session";
 import type { FamilyDetail, MovementSummaryResponse } from "../../../lib/types";
 import { useAuthGuard } from "../../../hooks/useAuthGuard";
+import { useFamilyRealtime } from "../../../hooks/useFamilyRealtime";
 import { useNotificationUnread } from "../../../hooks/useNotificationUnread";
-import { shape, spacing } from "../../../lib/generated/tokens";
+import type { FamilyRealtimeScope } from "../../../lib/realtime";
+import { motion, shape, spacing } from "../../../lib/generated/tokens";
 import { typeStyle } from "../../../lib/ui-styles";
+import { useReducedMotion } from "../../../lib/use-reduced-motion";
+
+const SETUP_CARD_AUTO_HIDE_MS = 30_000;
 
 interface ChecklistStep {
   id: "profile" | "family" | "invite";
@@ -34,6 +39,7 @@ export default function HomeScreen() {
   const [summaryError, setSummaryError] = useState<ErrorDescriptor | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const notificationUnread = useNotificationUnread();
+  const familyLoadedRef = useRef(false);
 
   const handleError = useCallback(
     async (err: unknown) => {
@@ -68,6 +74,7 @@ export default function HomeScreen() {
     } catch (err) {
       await handleError(err);
     } finally {
+      familyLoadedRef.current = true;
       setLoading(false);
     }
   }, [handleError]);
@@ -120,9 +127,7 @@ export default function HomeScreen() {
       { id: "family", label: t("dashboard.checkFamily"), done: true },
       {
         id: "invite",
-        label: hasInvited
-          ? t("dashboard.checkInviteDone", { count: memberCount })
-          : t("dashboard.checkInvite"),
+        label: hasInvited ? t("dashboard.checkInviteDone") : t("dashboard.checkInvite"),
         done: hasInvited,
       },
     ];
@@ -131,6 +136,95 @@ export default function HomeScreen() {
   const completedSteps = steps.filter((step) => step.done).length;
   const invitePending = family ? memberCount <= 1 : false;
   const progress = steps.length ? Math.round((completedSteps / steps.length) * 100) : 0;
+  const allStepsComplete = steps.length > 0 && completedSteps === steps.length;
+  const checklistSeen = Boolean(family?.puesta_en_marcha_vista);
+  const reducedMotion = useReducedMotion();
+  const [checklistDismissed, setChecklistDismissed] = useState(false);
+  const [checklistOpacity] = useState(() => new Animated.Value(1));
+  const markedSeenFor = useRef<string | null>(null);
+
+  const resetChecklistLocalState = useCallback(() => {
+    setChecklistDismissed(false);
+    checklistOpacity.stopAnimation();
+    checklistOpacity.setValue(1);
+    markedSeenFor.current = null;
+  }, [checklistOpacity]);
+
+  const revalidateFamily = useCallback(async () => {
+    try {
+      const data = await api.getFamily();
+      setFamily(data);
+      setError(null);
+      const nextMemberCount = data.member_count || data.members.length;
+      if (nextMemberCount <= 1 || !data.puesta_en_marcha_vista) {
+        resetChecklistLocalState();
+      }
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        await handleError(err);
+      }
+    }
+  }, [handleError, resetChecklistLocalState]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!ready || !session || !familyLoadedRef.current) return;
+      void revalidateFamily();
+    }, [ready, session, revalidateFamily]),
+  );
+
+  const handleRealtimeInvalidate = useCallback(
+    (scope: FamilyRealtimeScope) => {
+      if (scope === "family") void revalidateFamily();
+    },
+    [revalidateFamily],
+  );
+
+  useFamilyRealtime({
+    enabled: ready && Boolean(session),
+    onInvalidate: handleRealtimeInvalidate,
+    onResume: revalidateFamily,
+    onForbidden: revalidateFamily,
+  });
+
+  const showChecklist =
+    Boolean(family) && !checklistDismissed && (!allStepsComplete || !checklistSeen);
+
+  useEffect(() => {
+    if (!family || !allStepsComplete || checklistSeen) return;
+    if (markedSeenFor.current === family.family.id) return;
+    markedSeenFor.current = family.family.id;
+    void api.markSetupCardSeen().catch(() => {
+      // Best-effort: si falla o no hay red, la marca se reintenta en la siguiente visita.
+    });
+  }, [family, allStepsComplete, checklistSeen]);
+
+  useEffect(() => {
+    if (!family || !allStepsComplete || checklistSeen || checklistDismissed) return;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
+    let animation: Animated.CompositeAnimation | null = null;
+    const hideTimer = setTimeout(() => {
+      if (reducedMotion) {
+        setChecklistDismissed(true);
+        return;
+      }
+      animation = Animated.timing(checklistOpacity, {
+        toValue: 0,
+        duration: motion.durationMedium,
+        useNativeDriver: true,
+      });
+      animation.start();
+      exitTimer = setTimeout(() => {
+        setChecklistDismissed(true);
+        checklistOpacity.setValue(1);
+      }, motion.durationMedium);
+    }, SETUP_CARD_AUTO_HIDE_MS);
+    return () => {
+      clearTimeout(hideTimer);
+      if (exitTimer) clearTimeout(exitTimer);
+      animation?.stop();
+    };
+  }, [family, allStepsComplete, checklistSeen, checklistDismissed, reducedMotion, checklistOpacity]);
 
   if (!ready || !session) return <Loading />;
 
@@ -166,65 +260,69 @@ export default function HomeScreen() {
         </Card>
       ) : null}
 
-      {family ? (
-        <Card>
-          <View style={styles.rowBetween}>
-            <Text style={[typeStyle("titleLarge"), { color: colors.onSurface }]}>
-              {t("dashboard.checklistHeading")}
-            </Text>
-            <Text style={[typeStyle("labelLarge"), { color: colors.onSurfaceVariant }]}>
-              {t("dashboard.checklistProgress", {
+      {family && showChecklist ? (
+        <Animated.View style={{ opacity: checklistOpacity }}>
+          <Card>
+            <View style={styles.rowBetween}>
+              <Text style={[typeStyle("titleLarge"), { color: colors.onSurface }]}>
+                {t("dashboard.checklistHeading")}
+              </Text>
+              <Text style={[typeStyle("labelLarge"), { color: colors.onSurfaceVariant }]}>
+                {t("dashboard.checklistProgress", {
+                  done: completedSteps,
+                  total: steps.length,
+                })}
+              </Text>
+            </View>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityLabel={t("dashboard.checklistProgress", {
                 done: completedSteps,
                 total: steps.length,
               })}
-            </Text>
-          </View>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel={t("dashboard.checklistProgress", {
-              done: completedSteps,
-              total: steps.length,
-            })}
-            accessibilityValue={{ min: 0, max: steps.length, now: completedSteps }}
-            style={[styles.progressTrack, { backgroundColor: colors.surfaceContainerHigh }]}
-          >
-            <View
-              style={[
-                styles.progressFill,
-                { backgroundColor: colors.primary, width: `${progress}%` as `${number}%` },
-              ]}
-            />
-          </View>
-          <View style={styles.steps}>
-            {steps.map((step) => (
-              <View key={step.id} style={styles.step}>
-                {step.done ? (
-                  <CheckCircle2 color={colors.success} size={20} />
-                ) : (
-                  <Circle color={colors.onSurfaceVariant} size={20} />
-                )}
-                <Text style={[typeStyle("bodyMedium"), styles.stepLabel, { color: colors.onSurface }]}>
-                  {step.label}
-                </Text>
-                <Badge
-                  label={t(step.done ? "dashboard.statusDone" : "dashboard.statusPending")}
-                  tone={step.done ? "success" : "neutral"}
-                />
-              </View>
-            ))}
-          </View>
-          {invitePending && isAdmin ? (
-            <Button
-              title={t("dashboard.inviteCta")}
-              onPress={() => router.push("/family/members")}
-            />
-          ) : null}
-          {invitePending && !isAdmin ? (
-            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-              {t("dashboard.inviteAdminHint")}
-            </Text>
-          ) : null}
-        </Card>
+              accessibilityValue={{ min: 0, max: steps.length, now: completedSteps }}
+              style={[styles.progressTrack, { backgroundColor: colors.surfaceContainerHigh }]}
+            >
+              <View
+                style={[
+                  styles.progressFill,
+                  { backgroundColor: colors.primary, width: `${progress}%` as `${number}%` },
+                ]}
+              />
+            </View>
+            <View style={styles.steps}>
+              {steps.map((step) => (
+                <View key={step.id} style={styles.step}>
+                  {step.done ? (
+                    <CheckCircle2 color={colors.success} size={20} />
+                  ) : (
+                    <Circle color={colors.onSurfaceVariant} size={20} />
+                  )}
+                  <Text
+                    style={[typeStyle("bodyMedium"), styles.stepLabel, { color: colors.onSurface }]}
+                  >
+                    {step.label}
+                  </Text>
+                  <Badge
+                    label={t(step.done ? "dashboard.statusDone" : "dashboard.statusPending")}
+                    tone={step.done ? "success" : "neutral"}
+                  />
+                </View>
+              ))}
+            </View>
+            {invitePending && isAdmin ? (
+              <Button
+                title={t("dashboard.inviteCta")}
+                onPress={() => router.push("/family/members")}
+              />
+            ) : null}
+            {invitePending && !isAdmin ? (
+              <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                {t("dashboard.inviteAdminHint")}
+              </Text>
+            ) : null}
+          </Card>
+        </Animated.View>
       ) : null}
 
       {family ? (

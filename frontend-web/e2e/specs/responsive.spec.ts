@@ -1,4 +1,11 @@
-import { expect, expectNoHorizontalScroll, primaryNavs, test } from "../fixtures/test";
+import {
+  expect,
+  expectNoHorizontalScroll,
+  expectNoNestedCards,
+  expectRowsAtMostTwoLines,
+  primaryNavs,
+  test,
+} from "../fixtures/test";
 
 const WIDTHS = [320, 375, 599, 600, 768, 839, 840, 1024, 1440];
 
@@ -121,6 +128,178 @@ test.describe("Fila única de integrantes en web", () => {
       expect(overlap, "identidad y acciones deben compartir la misma línea").toBeGreaterThan(0);
 
       await expectNoHorizontalScroll(page);
+    });
+  }
+});
+
+const TYPE_SCALE_TOKENS = [
+  "display-large",
+  "display-medium",
+  "display-small",
+  "headline-large",
+  "headline-medium",
+  "headline-small",
+  "title-large",
+  "title-medium",
+  "title-small",
+  "body-large",
+  "body-medium",
+  "body-small",
+  "label-large",
+  "label-medium",
+  "label-small",
+];
+
+async function doubleTextScale(page: import("@playwright/test").Page) {
+  await page.evaluate((scales) => {
+    const root = document.documentElement;
+    for (const scale of scales) {
+      for (const suffix of ["size", "line-height"]) {
+        const prop = `--md-sys-typescale-${scale}-${suffix}`;
+        const value = getComputedStyle(root).getPropertyValue(prop).trim();
+        const match = /^(\d+(?:\.\d+)?)px$/.exec(value);
+        if (match) root.style.setProperty(prop, `${Number(match[1]) * 2}px`);
+      }
+    }
+  }, TYPE_SCALE_TOKENS);
+}
+
+/**
+ * 003 · T032 (web): los anchos objetivo no anidan cards ni desbordan;
+ * las filas de lista no superan dos líneas.
+ */
+test.describe("T032 · Reflow, cards y filas", () => {
+  for (const width of [375, 768, 1024, 1440]) {
+    test(`a ${width}px sin cards anidadas, sin desborde y filas de hasta dos líneas`, async ({
+      openAs,
+    }) => {
+      const routes: Array<{ identity: "admin" | "familyless"; path: string; ready: string }> = [
+        { identity: "admin", path: "/", ready: "Inicio" },
+        { identity: "admin", path: "/family/members", ready: "Familia E2E" },
+        { identity: "admin", path: "/settings", ready: "Ajustes" },
+        { identity: "familyless", path: "/family/select", ready: "Empecemos por tu familia" },
+        { identity: "familyless", path: "/family/create", ready: "Crear familia" },
+      ];
+
+      for (const route of routes) {
+        const page = await openAs(route.identity, {
+          path: route.path,
+          context: { viewport: { width, height: 900 } },
+        });
+        await expect(page.getByRole("heading", { level: 1, name: route.ready })).toBeVisible();
+        await expectNoHorizontalScroll(page);
+        await expectNoNestedCards(page);
+        await expectRowsAtMostTwoLines(page);
+      }
+    });
+  }
+
+  test("texto al 200% a 375px no desborda ni anida cards", async ({ openAs }) => {
+    const page = await openAs("admin", {
+      path: "/family/members",
+      context: { viewport: { width: 375, height: 900 } },
+    });
+    await expect(page.getByRole("heading", { level: 1, name: "Familia E2E" })).toBeVisible();
+
+    await doubleTextScale(page);
+    await expectNoHorizontalScroll(page);
+    await expectNoNestedCards(page);
+
+    const home = await openAs("solo", {
+      path: "/",
+      context: { viewport: { width: 375, height: 900 } },
+    });
+    await expect(home.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
+    await doubleTextScale(home);
+    await expectNoHorizontalScroll(home);
+    await expectNoNestedCards(home);
+
+    const create = await openAs("familyless", {
+      path: "/family/create",
+      context: { viewport: { width: 375, height: 900 } },
+    });
+    await expect(create.getByRole("heading", { level: 1, name: "Crear familia" })).toBeVisible();
+    await doubleTextScale(create);
+    await expectNoHorizontalScroll(create);
+    await expectNoNestedCards(create);
+  });
+
+  test("con movimiento reducido a 375px no desborda ni anida cards", async ({ openAs }) => {
+    const page = await openAs("solo", {
+      path: "/",
+      context: { viewport: { width: 375, height: 900 }, reducedMotion: "reduce" },
+    });
+    await expect(page.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoNestedCards(page);
+    await expectRowsAtMostTwoLines(page);
+
+    const motionDisabledMs = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.transitionDuration = "var(--md-sys-motion-duration-medium)";
+      document.body.appendChild(probe);
+      const duration = getComputedStyle(probe).transitionDuration;
+      probe.remove();
+      const value = Number.parseFloat(duration);
+      return duration.endsWith("ms") ? value : value * 1000;
+    });
+    expect(motionDisabledMs).toBeLessThanOrEqual(0.01);
+  });
+
+  for (const width of [375, 768, 1024, 1440]) {
+    test(`zoom 200% (${width}px → ${Math.max(320, Math.round(width / 2))} CSS px) sin desborde`, async ({
+      openAs,
+    }) => {
+      const effectiveWidth = Math.max(320, Math.round(width / 2));
+      for (const route of [
+        { path: "/", ready: "Inicio" },
+        { path: "/family/members", ready: "Familia E2E" },
+        { path: "/family/create", ready: "Crear familia" },
+      ]) {
+        const identity = route.path === "/family/create" ? "familyless" : "admin";
+        const page = await openAs(identity, {
+          path: route.path,
+          context: { viewport: { width: effectiveWidth, height: 700 } },
+        });
+        await expect(page.getByRole("heading", { level: 1, name: route.ready })).toBeVisible();
+        await expectNoHorizontalScroll(page);
+        await expectNoNestedCards(page);
+      }
+    });
+  }
+});
+
+/**
+ * 003 · T049 (web): el wizard de 3 pasos cabe en 375/768/1024/1440.
+ */
+test.describe("T049 · Wizard responsive", () => {
+  for (const width of [375, 768, 1024, 1440]) {
+    test(`los tres pasos caben a ${width}px`, async ({ openAs }) => {
+      const page = await openAs("familyless", {
+        path: "/family/create",
+        context: { viewport: { width, height: 900 } },
+      });
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Crear familia" }),
+      ).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await expectNoNestedCards(page);
+
+      await page.getByLabel("Nombre de la familia").fill(`Familia ${width}`);
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Elige la moneda de la familia" }),
+      ).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await expectNoNestedCards(page);
+
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(page.getByRole("heading", { name: "Tu rol en la familia" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Crear familia" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Atrás" })).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await expectNoNestedCards(page);
     });
   }
 });

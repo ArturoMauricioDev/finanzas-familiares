@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "../providers/ThemeProvider";
 import { touchTarget } from "../../lib/generated/tokens";
 
-export type IconButtonTone = "default" | "primary" | "danger";
+export type IconButtonTone = "default" | "primary" | "danger" | "filled";
 
 export function IconButton({
   label,
@@ -28,6 +28,7 @@ export function IconButton({
     default: colors.onSurfaceVariant,
     primary: colors.primary,
     danger: colors.error,
+    filled: colors.onPrimary,
   }[tone];
 
   return (
@@ -41,7 +42,10 @@ export function IconButton({
       hitSlop={4}
       style={({ pressed }) => [
         styles.base,
-        { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+        {
+          backgroundColor: tone === "filled" ? colors.primary : "transparent",
+          opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+        },
       ]}
     >
       {loading ? <ActivityIndicator color={tint} size="small" /> : children}

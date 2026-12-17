@@ -8,6 +8,7 @@ export function Field({
   label,
   hint,
   error,
+  multiline,
   ...props
 }: TextInputProps & { label: string; hint?: string; error?: string }) {
   const { colors } = useTheme();
@@ -16,10 +17,12 @@ export function Field({
       <Text style={[typeStyle("labelLarge"), { color: colors.onSurface }]}>{label}</Text>
       <TextInput
         {...props}
+        multiline={multiline}
         accessibilityLabel={props.accessibilityLabel ?? label}
         placeholderTextColor={colors.onSurfaceVariant}
         style={[
           styles.input,
+          multiline ? styles.multiline : null,
           typeStyle("bodyLarge"),
           {
             color: colors.onSurface,
@@ -52,5 +55,9 @@ const styles = StyleSheet.create({
     borderRadius: shape.sm,
     paddingHorizontal: spacing[3],
     paddingVertical: spacing[2],
+  },
+  multiline: {
+    minHeight: spacing[16],
+    textAlignVertical: "top",
   },
 });

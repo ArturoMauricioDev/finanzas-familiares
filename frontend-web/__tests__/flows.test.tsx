@@ -69,6 +69,7 @@ jest.mock("@/lib/api", () => {
       deleteAccount: jest.fn(),
       createFamily: jest.fn(),
       getFamily: jest.fn(),
+      markSetupCardSeen: jest.fn(),
       createInvitation: jest.fn(),
       listInvitations: jest.fn(),
       cancelInvitation: jest.fn(),
@@ -126,6 +127,7 @@ const family = {
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
   readyState = 0;
+  sent: unknown[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
@@ -135,7 +137,18 @@ class FakeWebSocket {
     FakeWebSocket.instances.push(this);
   }
 
-  send() {}
+  send(raw: string) {
+    this.sent.push(JSON.parse(raw));
+  }
+
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+
+  receive(message: unknown) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
 
   close() {
     this.readyState = 3;
@@ -147,6 +160,7 @@ beforeEach(() => {
   FakeWebSocket.instances = [];
   (globalThis as { WebSocket?: unknown }).WebSocket = FakeWebSocket;
   mockApi.listInvitations.mockResolvedValue([]);
+  mockApi.markSetupCardSeen.mockResolvedValue(undefined);
   mockSearchParams.delete("token");
   mockSession.getPendingInviteCode.mockReturnValue(null);
   mockSession.getPendingInviteCode.mockReturnValue(null);
@@ -528,13 +542,19 @@ describe("web onboarding flows", () => {
       },
     ];
     mockApi.getFamily
-      .mockResolvedValueOnce({ family, members: baseMembers, member_count: 3 })
+      .mockResolvedValueOnce({
+        family,
+        members: baseMembers,
+        member_count: 3,
+        puesta_en_marcha_vista: false,
+      })
       .mockResolvedValue({
         family,
         members: baseMembers.map((member) =>
           member.user_id === "user-2" ? { ...member, role: "admin" } : member,
         ),
         member_count: 3,
+        puesta_en_marcha_vista: false,
       });
     mockApi.createInvitation.mockResolvedValue({
       invitation_id: "invitation-1",
@@ -601,6 +621,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 2,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -643,6 +664,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 3,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -677,6 +699,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 2,
+      puesta_en_marcha_vista: false,
     });
     mockApi.revokeAdmin.mockResolvedValue({ success: true });
 
@@ -718,6 +741,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 2,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -740,6 +764,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -766,6 +791,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.listInvitations.mockResolvedValue([]);
 
@@ -790,6 +816,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.listInvitations.mockResolvedValue([
       {
@@ -833,6 +860,7 @@ describe("web onboarding flows", () => {
             },
           ],
           member_count: 1,
+          puesta_en_marcha_vista: false,
         })
         .mockResolvedValue({
           family,
@@ -855,6 +883,7 @@ describe("web onboarding flows", () => {
             },
           ],
           member_count: 2,
+          puesta_en_marcha_vista: false,
         });
       mockApi.listInvitations
         .mockResolvedValueOnce([
@@ -901,6 +930,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.listInvitations.mockRejectedValueOnce(
       new ApiError(500, "errors.details.serverError"),
@@ -931,6 +961,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.listInvitations.mockResolvedValue([
       {
@@ -984,6 +1015,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 2,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -1016,6 +1048,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.createInvitation.mockResolvedValue({
       invitation_id: "invitation-1",
@@ -1077,6 +1110,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.createInvitation.mockResolvedValue({
       invitation_id: "invitation-1",
@@ -1117,6 +1151,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -1143,6 +1178,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 5,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -1186,6 +1222,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
 
     const { container } = render(<FamilyMembersPage />);
@@ -1225,6 +1262,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 2,
+      puesta_en_marcha_vista: false,
     });
 
     render(<FamilyMembersPage />);
@@ -1253,6 +1291,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 1,
+      puesta_en_marcha_vista: false,
     });
     mockApi.deleteFamily.mockResolvedValue({
       success: true,
@@ -1307,6 +1346,7 @@ describe("web onboarding flows", () => {
         },
       ],
       member_count: 2,
+      puesta_en_marcha_vista: false,
     });
     mockApi.leaveFamily.mockResolvedValue({
       success: true,
@@ -1371,6 +1411,23 @@ describe("web home", () => {
       },
     ],
     member_count: 1,
+    puesta_en_marcha_vista: false,
+  };
+  const completeDetail = {
+    family,
+    members: [
+      ...detail.members,
+      {
+        user_id: "user-2",
+        nombre_visualizacion: "Luis",
+        foto_avatar: null,
+        role: "member",
+        parentesco: "hijo",
+        estado: "activo",
+      },
+    ],
+    member_count: 2,
+    puesta_en_marcha_vista: false,
   };
 
   it("shows the family summary and the setup checklist instead of redirecting", async () => {
@@ -1382,7 +1439,9 @@ describe("web home", () => {
     expect(await screen.findByText("Familia Pérez")).toBeInTheDocument();
     expect(screen.getByText("Hola, Ana.")).toBeInTheDocument();
     expect(screen.getByText("2 de 3 pasos completados")).toBeInTheDocument();
+    expect(screen.getByText("Agregar integrantes a tu familia")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Invitar a alguien" })).toBeInTheDocument();
+    expect(mockApi.markSetupCardSeen).not.toHaveBeenCalled();
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
@@ -1399,6 +1458,150 @@ describe("web home", () => {
 
     expect(await screen.findByText("Familia Pérez")).toBeInTheDocument();
     expect(mockApi.getFamily).toHaveBeenCalledTimes(2);
+  });
+
+  it("auto-hides the setup card after 30 seconds and marks it seen once", async () => {
+    jest.useFakeTimers();
+    try {
+      useSession(buildSession());
+      mockApi.getFamily.mockResolvedValue(completeDetail);
+      mockApi.markSetupCardSeen.mockResolvedValue(undefined);
+
+      render(<HomePage />);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Puesta en marcha")).toBeInTheDocument();
+      expect(mockApi.markSetupCardSeen).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(29_999);
+      });
+      expect(screen.getByText("Puesta en marcha")).toBeInTheDocument();
+
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+
+      expect(screen.queryByText("Puesta en marcha")).not.toBeInTheDocument();
+      expect(mockApi.markSetupCardSeen).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("uses the completed invite copy without a member count", async () => {
+    useSession(buildSession());
+    mockApi.getFamily.mockResolvedValue(completeDetail);
+
+    render(<HomePage />);
+
+    expect(await screen.findByText("Integrantes agregados")).toBeInTheDocument();
+    expect(screen.queryByText(/Ya son/)).not.toBeInTheDocument();
+  });
+
+  it("reappears in the open home after the family drops to one member and allows marking again", async () => {
+    jest.useFakeTimers();
+    try {
+      useSession(buildSession());
+      mockApi.getFamily.mockResolvedValue(completeDetail);
+      mockApi.markSetupCardSeen.mockResolvedValue(undefined);
+
+      render(<HomePage />);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Puesta en marcha")).toBeInTheDocument();
+      expect(screen.getByText("Integrantes agregados")).toBeInTheDocument();
+      expect(mockApi.markSetupCardSeen).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(30_250);
+      });
+      expect(screen.queryByText("Puesta en marcha")).not.toBeInTheDocument();
+
+      const socket = FakeWebSocket.instances[0];
+      expect(socket).toBeDefined();
+      await act(async () => {
+        socket.open();
+        socket.receive({ type: "ready", protocol: 1, family_id: "family-1" });
+      });
+
+      mockApi.getFamily.mockResolvedValue({ ...detail, puesta_en_marcha_vista: false });
+      await act(async () => {
+        socket.receive({ type: "family.changed", family_id: "family-1" });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Puesta en marcha")).toBeInTheDocument();
+      expect(screen.getByText("Agregar integrantes a tu familia")).toBeInTheDocument();
+      expect(screen.getByText("2 de 3 pasos completados")).toBeInTheDocument();
+      expect(mockApi.markSetupCardSeen).toHaveBeenCalledTimes(1);
+
+      mockApi.getFamily.mockResolvedValue(completeDetail);
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Integrantes agregados")).toBeInTheDocument();
+      expect(mockApi.markSetupCardSeen).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        jest.advanceTimersByTime(30_250);
+      });
+      expect(screen.queryByText("Puesta en marcha")).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("hides the setup card when it was already seen", async () => {
+    jest.useFakeTimers();
+    try {
+      useSession(buildSession());
+      mockApi.getFamily.mockResolvedValue({
+        ...completeDetail,
+        puesta_en_marcha_vista: true,
+      });
+
+      render(<HomePage />);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Familia Pérez")).toBeInTheDocument();
+      expect(screen.queryByText("Puesta en marcha")).not.toBeInTheDocument();
+      expect(mockApi.markSetupCardSeen).not.toHaveBeenCalled();
+
+      await act(async () => {
+        jest.advanceTimersByTime(30_250);
+      });
+      expect(screen.queryByText("Puesta en marcha")).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("has no accessibility violations on the home setup card", async () => {
+    useSession(buildSession());
+    mockApi.getFamily.mockResolvedValue(completeDetail);
+
+    const { container } = render(<HomePage />);
+    await screen.findByText("Familia Pérez");
+
+    const accessibility = await axe(container);
+    expect(accessibility.violations).toHaveLength(0);
   });
 });
 

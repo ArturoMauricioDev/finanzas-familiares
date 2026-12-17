@@ -86,6 +86,7 @@ const family: FamilyDetail = {
   },
   members: [],
   member_count: 1,
+  puesta_en_marcha_vista: false,
 };
 
 function monthStatus(editable: boolean): MonthStatus {
@@ -124,7 +125,13 @@ describe("mobile movement edit (US3)", () => {
     await waitFor(() => expect(screen.getByText("Editar movimiento")).toBeTruthy());
     await waitFor(() => expect(mockedApi.getMovement).toHaveBeenCalledWith("mov-1"));
 
-    await fireEvent.press(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Paso 1 de 3")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
 
     await waitFor(() => expect(mockedApi.updateMovement).toHaveBeenCalledTimes(1));
     expect(mockedApi.updateMovement).toHaveBeenCalledWith(
@@ -146,6 +153,16 @@ describe("mobile movement edit (US3)", () => {
 
     await waitFor(() => expect(screen.getByText(/Este mes está cerrado/)).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeTruthy();
+
+    const confirm = screen.getByRole("button", { name: "Confirmar monto" });
+    expect(confirm.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(confirm);
+    expect(mockedApi.updateMovement).not.toHaveBeenCalled();
   });
 
   it("deletes after a confirmation that names the movement and offers undo", async () => {

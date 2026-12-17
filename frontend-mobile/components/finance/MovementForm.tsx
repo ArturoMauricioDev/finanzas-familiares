@@ -1,20 +1,8 @@
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 
 import { useI18n } from "../providers/LocaleProvider";
-import { useTheme } from "../providers/ThemeProvider";
-import {
-  Button,
-  Card,
-  Dialog,
-  ErrorMessage,
-  Field,
-  IconButton,
-  Loading,
-  SuccessMessage,
-  Tabs,
-} from "../ui";
+import { Button, Stepper } from "../ui";
 import { ApiError, api } from "../../lib/api";
 import { track } from "../../lib/analytics";
 import {
@@ -25,29 +13,20 @@ import {
 import { isOnline } from "../../lib/finance/connectivity";
 import { readCategoriesCache, writeCategoriesCache } from "../../lib/finance/cache";
 import { enqueue, type QueuePayload } from "../../lib/finance/offline-queue";
-import {
-  buildMonthMatrix,
-  formatFullDate,
-  formatShortDate,
-  isFutureDate,
-  parseISODate,
-  todayISO,
-  weekdayLabels,
-  type CalendarCell,
-} from "../../lib/finance/dates";
+import { playConfirmSound } from "../../lib/finance/sounds";
 import {
   evaluateExpression,
   hasPendingOperation,
   isAmountValid,
   toApiAmount,
 } from "../../lib/finance/money";
-import { iconSize, shape, spacing, touchTarget } from "../../lib/generated/tokens";
+import { todayISO } from "../../lib/finance/dates";
+import { spacing } from "../../lib/generated/tokens";
 import { getSession } from "../../lib/session";
-import type { Category, Movement, MovementInput, MovementType } from "../../lib/types";
-import { typeStyle } from "../../lib/ui-styles";
-import { AmountKeypad } from "./AmountKeypad";
-import { CategoryGrid } from "./CategoryGrid";
-import { ProductField } from "./ProductField";
+import type { Category, Movement, MovementInput, MovementType, Product } from "../../lib/types";
+import { MovementStepAmount } from "./MovementStepAmount";
+import { MovementStepCategory } from "./MovementStepCategory";
+import { MovementStepDetails } from "./MovementStepDetails";
 
 export interface MovementDraft {
   tipo: MovementType;
@@ -74,148 +53,7 @@ export interface MovementFormProps {
   onCancel?: () => void;
 }
 
-function DatePickerDialog({
-  open,
-  fecha,
-  locale,
-  onSelect,
-  onClose,
-}: {
-  open: boolean;
-  fecha: string;
-  locale: string;
-  onSelect: (fecha: string) => void;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  const { colors } = useTheme();
-  const today = todayISO();
-  const todayDate = parseISODate(today);
-  const [cursor, setCursor] = useState(() => {
-    const date = parseISODate(fecha);
-    return { year: date.getFullYear(), month: date.getMonth() };
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    const date = parseISODate(fecha);
-    setCursor({ year: date.getFullYear(), month: date.getMonth() });
-  }, [open, fecha]);
-
-  const weeks = useMemo(() => {
-    const cells = buildMonthMatrix(cursor.year, cursor.month);
-    const rows: CalendarCell[][] = [];
-    for (let index = 0; index < cells.length; index += 7) {
-      const row = cells.slice(index, index + 7);
-      while (row.length < 7) row.push({ iso: null, day: null });
-      rows.push(row);
-    }
-    return rows;
-  }, [cursor.month, cursor.year]);
-
-  const headers = useMemo(() => weekdayLabels(locale), [locale]);
-  const monthLabel = useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
-        new Date(cursor.year, cursor.month, 1),
-      ),
-    [cursor.month, cursor.year, locale],
-  );
-
-  const currentIndex = todayDate.getFullYear() * 12 + todayDate.getMonth();
-  const cursorIndex = cursor.year * 12 + cursor.month;
-  const canGoNext = cursorIndex < currentIndex;
-
-  const shiftMonth = (delta: number) => {
-    setCursor((prev) => {
-      const index = prev.year * 12 + prev.month + delta;
-      return { year: Math.floor(index / 12), month: index % 12 };
-    });
-  };
-
-  return (
-    <Dialog
-      open={open}
-      title={t("finance.new.date")}
-      onClose={onClose}
-      closeLabel={t("common.cancel")}
-    >
-      <View style={styles.calendarHeader}>
-        <IconButton
-          label={t("finance.new.previousMonth")}
-          onPress={() => shiftMonth(-1)}
-          tone="primary"
-        >
-          <ChevronLeft color={colors.primary} size={iconSize.md} />
-        </IconButton>
-        <Text style={[typeStyle("titleMedium"), styles.monthLabel, { color: colors.onSurface }]}>
-          {monthLabel}
-        </Text>
-        <IconButton
-          label={t("finance.new.nextMonth")}
-          onPress={() => shiftMonth(1)}
-          disabled={!canGoNext}
-          tone="primary"
-        >
-          <ChevronRight color={colors.primary} size={iconSize.md} />
-        </IconButton>
-      </View>
-
-      <View style={styles.weekRow} accessible={false}>
-        {headers.map((header, index) => (
-          <Text
-            key={`${header}-${index}`}
-            style={[typeStyle("labelSmall"), styles.weekday, { color: colors.onSurfaceVariant }]}
-          >
-            {header}
-          </Text>
-        ))}
-      </View>
-
-      {weeks.map((week, weekIndex) => (
-        <View key={`week-${weekIndex}`} style={styles.weekRow}>
-          {week.map((cell, cellIndex) => {
-            if (!cell.iso) {
-              return <View key={`blank-${weekIndex}-${cellIndex}`} style={styles.dayCell} />;
-            }
-            const disabled = cell.iso > today;
-            const selected = cell.iso === fecha;
-            return (
-              <Pressable
-                key={cell.iso}
-                accessibilityRole="button"
-                accessibilityLabel={formatFullDate(cell.iso, locale)}
-                accessibilityState={{ selected, disabled }}
-                disabled={disabled}
-                onPress={() => {
-                  onSelect(cell.iso as string);
-                  onClose();
-                }}
-                style={[
-                  styles.dayCell,
-                  {
-                    backgroundColor: selected ? colors.primaryContainer : "transparent",
-                    borderColor: selected ? colors.primary : "transparent",
-                    opacity: disabled ? 0.35 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    typeStyle("bodyMedium"),
-                    { color: selected ? colors.onPrimaryContainer : colors.onSurface },
-                  ]}
-                >
-                  {cell.day}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ))}
-    </Dialog>
-  );
-}
+type WizardStep = 1 | 2 | 3;
 
 export function MovementForm({
   currency,
@@ -228,9 +66,9 @@ export function MovementForm({
   onCancel,
 }: MovementFormProps) {
   const { t, formatLocale } = useI18n();
-  const { colors } = useTheme();
   const resolvedLocale = locale ?? formatLocale;
 
+  const [step, setStep] = useState<WizardStep>(1);
   const [tipo, setTipo] = useState<MovementType>(initial?.tipo ?? draft?.tipo ?? "expense");
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
@@ -240,14 +78,12 @@ export function MovementForm({
   );
   const [expression, setExpression] = useState(initial?.monto ?? draft?.monto ?? "");
   const [fecha, setFecha] = useState(initial?.fecha ?? draft?.fecha ?? todayISO());
-  const [dateOpen, setDateOpen] = useState(false);
-  const [product, setProduct] = useState(
-    initial?.product?.nombre ?? draft?.productName ?? "",
-  );
+  const [product, setProduct] = useState(initial?.product?.nombre ?? draft?.productName ?? "");
   const [pickedProduct, setPickedProduct] = useState<PickedProduct | null>(initial?.product ?? null);
   const [note, setNote] = useState(initial?.nota ?? draft?.nota ?? "");
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<ErrorDescriptor | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
@@ -255,6 +91,7 @@ export function MovementForm({
   const trackedSave = useRef(false);
   const hasAmount = useRef(false);
   const initialTipo = useRef(tipo);
+  const announced = useRef(false);
 
   useEffect(() => {
     hasAmount.current = expression.length > 0;
@@ -306,21 +143,24 @@ export function MovementForm({
     void loadCategories(tipo);
   }, [loadCategories, tipo]);
 
-  const selectedCategory = categories.find((category) => category.id === selectedCategoryId);
   const amountValue = evaluateExpression(expression);
   const amountValid = isAmountValid(amountValue);
   const pendingOperation = hasPendingOperation(expression);
-  const isToday = fecha === todayISO();
-  const dateLabel = isToday
-    ? t("finance.new.today")
-    : formatShortDate(fecha, resolvedLocale);
 
-  const validate = (): string | null => {
-    if (!selectedCategoryId) return t("finance.new.validation.category");
-    if (isFutureDate(fecha)) return t("finance.new.validation.future");
-    if (!amountValid) return t("finance.new.validation.positive");
-    return null;
-  };
+  const stepTitles = [
+    t("finance.new.steps.category"),
+    t("finance.new.steps.details"),
+    t("finance.new.steps.amount"),
+  ];
+  const progressLabel = t("finance.new.progress", { current: step, total: 3 });
+
+  useEffect(() => {
+    if (!announced.current) {
+      announced.current = true;
+      return;
+    }
+    AccessibilityInfo.announceForAccessibility(progressLabel);
+  }, [progressLabel]);
 
   useEffect(() => {
     setPickedProduct((current) =>
@@ -341,25 +181,30 @@ export function MovementForm({
     });
     setDuplicateOpen(false);
     setSavedMessage(t("finance.offline.savedLocally"));
+    playConfirmSound();
     return true;
   };
 
   const save = async (allowDuplicate: boolean) => {
     if (readOnly) return;
-    const validation = validate();
-    if (validation) {
-      setFieldError(validation);
+    if (!amountValid) {
+      setAmountError(t("finance.new.validation.positive"));
+      return;
+    }
+    if (!selectedCategoryId) {
+      setDetailsError(t("finance.new.validation.category"));
+      setStep(1);
       return;
     }
 
-    setFieldError(null);
+    setAmountError(null);
     setSaveError(null);
     setSavedMessage(null);
 
     const base = {
       tipo,
       monto: toApiAmount(amountValue),
-      category_id: selectedCategoryId as string,
+      category_id: selectedCategoryId,
       fecha,
       nota: note.trim() || null,
       allow_duplicate: allowDuplicate || undefined,
@@ -369,7 +214,7 @@ export function MovementForm({
     const queuePayload: QueuePayload = {
       ...base,
       product_id: productId,
-      category_nombre: selectedCategory?.nombre ?? null,
+      category_nombre: categories.find((category) => category.id === selectedCategoryId)?.nombre ?? null,
       product_nombre: tipo === "expense" ? trimmedProduct || null : null,
     };
 
@@ -401,6 +246,7 @@ export function MovementForm({
       });
       setDuplicateOpen(false);
       setSavedMessage(t("finance.new.saved"));
+      playConfirmSound();
       onSaved?.(movement);
     } catch (err) {
       const networkFailure = err instanceof ApiError && err.status === 0;
@@ -415,7 +261,7 @@ export function MovementForm({
       if (duplicate) {
         setDuplicateOpen(true);
       } else {
-        setSaveError(errorDescriptorText(toErrorDescriptor(err), t, t("errors.status.0")));
+        setSaveError(toErrorDescriptor(err));
       }
     } finally {
       setSaving(false);
@@ -425,249 +271,127 @@ export function MovementForm({
   const handleConfirmAmount = () => {
     if (pendingOperation) return;
     if (!amountValid) {
-      setFieldError(t("finance.new.validation.positive"));
+      setAmountError(t("finance.new.validation.positive"));
       return;
     }
-    setFieldError(null);
+    setAmountError(null);
     void save(false);
   };
 
-  const changeTipo = (next: string) => {
+  const handleTipoChange = (next: string) => {
     if (readOnly) return;
     const nextTipo = next as MovementType;
     if (nextTipo === tipo) return;
     setTipo(nextTipo);
     setSelectedCategoryId(null);
     setExpression("");
-    setFieldError(null);
+    setDetailsError(null);
+    setAmountError(null);
     setSaveError(null);
     setSavedMessage(null);
     if (nextTipo === "income") setProduct("");
   };
 
+  const handleCategorySelect = (categoryId: string) => {
+    setSelectedCategoryId(categoryId);
+    setDetailsError(null);
+    setSavedMessage(null);
+    setStep(2);
+  };
+
+  const handleDetailsContinue = () => {
+    if (fecha > todayISO()) {
+      setDetailsError(t("finance.new.validation.future"));
+      return;
+    }
+    if (!selectedCategoryId) {
+      setDetailsError(t("finance.new.validation.category"));
+      return;
+    }
+    setDetailsError(null);
+    setStep(3);
+  };
+
   return (
-    <View style={styles.root}>
-      <Tabs
-        items={[
-          { id: "expense", label: t("finance.tabs.expense") },
-          { id: "income", label: t("finance.tabs.income") },
-        ]}
-        value={tipo}
-        onChange={changeTipo}
-      >
-        <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
-          {t("finance.tabs.label")}
-        </Text>
-      </Tabs>
-
-      <View style={styles.section}>
-        <Text style={[typeStyle("titleMedium"), { color: colors.onSurface }]}>
-          {t("finance.new.chooseCategory")}
-        </Text>
-
-        {loadingCategories ? <Loading message={t("app.loading")} /> : null}
-
-        {categoriesError ? (
-          <ErrorMessage
-            message={errorDescriptorText(categoriesError, t, t("errors.status.0"))}
-            action={
-              <Button
-                title={t("common.retry")}
-                variant="text"
-                onPress={() => void loadCategories(tipo)}
-              />
-            }
-          />
-        ) : null}
-
-        {!loadingCategories && !categoriesError ? (
-          <CategoryGrid
-            categories={categories}
-            selectedId={selectedCategoryId}
-            onSelect={(id) => {
-              if (readOnly) return;
-              setSelectedCategoryId(id);
-            }}
-            label={t("finance.new.chooseCategory")}
-            emptyLabel={t("finance.categories.empty")}
-          />
-        ) : null}
-      </View>
-
-      {selectedCategory ? (
-        <Card>
-          <View style={styles.amountHeader}>
-            <Text style={[typeStyle("titleMedium"), { color: colors.onSurface }]}>
-              {t("finance.new.amount")}
-            </Text>
-            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-              {selectedCategory.nombre}
-            </Text>
-          </View>
-
-          <AmountKeypad
-            expression={expression}
-            onChange={(next) => {
-              if (readOnly) return;
-              setExpression(next);
-              setFieldError(null);
-              setSavedMessage(null);
-            }}
-            onConfirm={handleConfirmAmount}
-            currency={currency}
-            locale={resolvedLocale}
-            label={t("finance.new.calculator.label")}
-            equalsLabel={t("finance.new.calculator.equals")}
-            confirmLabel={t("finance.new.calculator.confirm")}
-            clearLabel={t("finance.new.calculator.clear")}
-            disabled={saving || readOnly}
-            confirmDisabled={!amountValid}
-          />
-
-          {fieldError ? <ErrorMessage message={fieldError} /> : null}
-
-          <Button
-            title={`${t("finance.new.date")}: ${dateLabel}`}
-            variant="secondary"
-            disabled={readOnly}
-            onPress={() => setDateOpen(true)}
-            accessibilityLabel={`${t("finance.new.date")}: ${dateLabel}`}
-          />
-
-          <View style={styles.dateHint}>
-            <Calendar color={colors.onSurfaceVariant} size={iconSize.sm} />
-            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-              {t("finance.new.chooseDate")}
-            </Text>
-          </View>
-
-          {tipo === "expense" ? (
-            <ProductField
-              categoryId={selectedCategoryId}
-              value={product}
-              disabled={saving || readOnly}
-              onChange={(next) => {
-                setProduct(next);
-                setPickedProduct((current) =>
-                  current && next.trim() === current.nombre ? current : null,
-                );
-              }}
-              onPick={setPickedProduct}
-            />
-          ) : null}
-
-          <Field
-            label={t("finance.new.note")}
-            placeholder={t("finance.new.notePlaceholder")}
-            value={note}
-            maxLength={280}
-            editable={!readOnly}
-            onChangeText={setNote}
-          />
-
-          {saveError ? <ErrorMessage message={saveError} /> : null}
-          {savedMessage ? <SuccessMessage message={savedMessage} /> : null}
-
-          {!readOnly ? (
-            <Button
-              title={initial ? t("common.save") : t("finance.new.save")}
-              loading={saving}
-              disabled={saving}
-              onPress={() => void save(false)}
-            />
-          ) : null}
-
-          {savedMessage && onDone ? (
-            <Button
-              title={t("finance.home.seeAll")}
-              variant="secondary"
-              onPress={onDone}
-            />
-          ) : null}
-
-          {onCancel && !readOnly ? (
-            <Button
-              title={t("common.cancel")}
-              variant="text"
-              disabled={saving}
-              onPress={onCancel}
-            />
-          ) : null}
-        </Card>
-      ) : null}
-
-      <DatePickerDialog
-        open={dateOpen}
-        fecha={fecha}
-        locale={resolvedLocale}
-        onSelect={setFecha}
-        onClose={() => setDateOpen(false)}
+    <View style={{ gap: spacing[4] }}>
+      <Stepper
+        current={step}
+        total={3}
+        titles={stepTitles}
+        progressLabel={progressLabel}
+        announce={`${progressLabel}: ${stepTitles[step - 1]}`}
       />
 
-      <Dialog
-        open={duplicateOpen}
-        title={t("finance.new.duplicate.title")}
-        onClose={() => setDuplicateOpen(false)}
-        closeLabel={t("finance.new.duplicate.cancel")}
-      >
-        <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
-          {t("finance.new.duplicate.body")}
-        </Text>
-        <Button
-          title={t("finance.new.duplicate.continue")}
-          loading={saving}
-          disabled={saving}
-          onPress={() => void save(true)}
+      {step === 1 ? (
+        <MovementStepCategory
+          tipo={tipo}
+          categories={categories}
+          loading={loadingCategories}
+          error={categoriesError}
+          selectedId={selectedCategoryId}
+          readOnly={readOnly}
+          showContinue={readOnly || Boolean(initial)}
+          onTipoChange={handleTipoChange}
+          onSelect={handleCategorySelect}
+          onRetry={() => void loadCategories(tipo)}
+          onContinue={() => setStep(2)}
+          onCancel={onCancel}
         />
-      </Dialog>
+      ) : null}
+
+      {step === 2 ? (
+        <MovementStepDetails
+          tipo={tipo}
+          categoryId={selectedCategoryId}
+          fecha={fecha}
+          productName={product}
+          nota={note}
+          locale={resolvedLocale}
+          readOnly={readOnly}
+          error={detailsError}
+          onFechaChange={(value) => {
+            setFecha(value);
+            setDetailsError(null);
+          }}
+          onProductChange={(value) => {
+            setProduct(value);
+            setPickedProduct((current) =>
+              current && value.trim() === current.nombre ? current : null,
+            );
+          }}
+          onPickProduct={(next: Product | null) => setPickedProduct(next)}
+          onNotaChange={setNote}
+          onBack={() => setStep(1)}
+          onContinue={handleDetailsContinue}
+        />
+      ) : null}
+
+      {step === 3 ? (
+        <MovementStepAmount
+          expression={expression}
+          currency={currency}
+          locale={resolvedLocale}
+          amountError={amountError}
+          saveError={saveError ? errorDescriptorText(saveError, t, t("errors.status.0")) : null}
+          success={savedMessage}
+          duplicate={duplicateOpen}
+          saving={saving}
+          readOnly={readOnly}
+          onChange={(next) => {
+            setExpression(next);
+            setAmountError(null);
+            setSavedMessage(null);
+          }}
+          onConfirm={handleConfirmAmount}
+          onBack={() => setStep(2)}
+          onDuplicateCancel={() => setDuplicateOpen(false)}
+          onDuplicateContinue={() => void save(true)}
+        />
+      ) : null}
+
+      {savedMessage && onDone && step === 3 ? (
+        <Button title={t("finance.home.seeAll")} variant="secondary" onPress={onDone} />
+      ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    gap: spacing[4],
-  },
-  section: {
-    gap: spacing[3],
-  },
-  amountHeader: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing[2],
-  },
-  dateHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing[1],
-  },
-  calendarHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing[2],
-  },
-  monthLabel: {
-    flex: 1,
-    textAlign: "center",
-    textTransform: "capitalize",
-  },
-  weekRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  weekday: {
-    flex: 1,
-    textAlign: "center",
-  },
-  dayCell: {
-    flex: 1,
-    minHeight: touchTarget.min,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: shape.full,
-    borderWidth: 1,
-  },
-});

@@ -61,8 +61,10 @@ cd frontend-web && pnpm run test:e2e --grep "Accesibilidad|Movimientos responsiv
 ```
 
 Resultado esperado: todas las suites en verde, sin deriva de tokens ni claves i18n faltantes; el e2e
-de Movimientos cubre alta, historial, cierre y sincronización offline, y el barrido de accesibilidad
-y responsive cubre `/movements`, `/movements/new`, `/movements/categories` y `/notifications`.
+de Movimientos recorre el wizard de tres pasos (alta, historial, cierre y sincronización offline), las
+pruebas de web y móvil cubren los pasos, la descripción plegable y el guardado con `✓`, y las pruebas
+móviles de sonido cubren primer plano, modo silencio y fallo tolerado. El barrido de accesibilidad y
+responsive cubre `/movements`, `/movements/new`, `/movements/categories` y `/notifications`.
 
 ## Escenarios de validación manual
 
@@ -73,16 +75,21 @@ y responsive cubre `/movements`, `/movements/new`, `/movements/categories` y `/n
 - **Familia nueva**: crear una familia con una cuenta nueva; el catálogo aparece poblado de inmediato.
 - **Seeder idempotente**: repetir la migración no duplica categorías (`seed_key` único).
 
-### 2. Alta rápida con calculadora (US1, SC-001)
+### 2. Alta rápida con wizard (US1, SC-001, FR-053)
 
-1. Abrir **Movimientos** → **+**.
-2. Verificar las pestañas **Gastos** e **Ingresos** con catálogos separados.
-3. En **Gastos**, tocar una categoría: se habilita el teclado con dígitos, `+`, `-` y botón `=`/`✓`.
-4. Encadenar `2500 + 1300 + 800` y confirmar (`✓`): el monto guardado es `4600.00` (46.00 en moneda).
-5. Confirmar que el botón muestra `=` mientras hay operación y `✓` cuando no.
-6. Probar monto `0` o resultado negativo: no permite guardar y explica.
-7. Abrir el botón **Hoy**: el calendario bloquea días futuros y permite cualquier pasado.
-8. Verificar que el campo **producto** solo aparece en Gastos (en Ingresos no existe).
+1. Abrir **Movimientos** → **+** (en móvil, botón circular relleno con etiqueta accesible
+   **Registrar movimiento**).
+2. Paso 1: verificar las pestañas **Gastos** e **Ingresos** arriba de la cuadrícula y que tocar una
+   categoría avanza automáticamente al paso 2.
+3. Paso 2: comprobar el orden **Fecha → Producto → Descripción**. La fecha permite cualquier pasado y
+   bloquea el futuro; el producto solo existe en Gastos; la descripción arranca **plegada** y la flecha
+   la despliega y la pliega.
+4. Pulsar **Continuar**: se habilita el paso 3 con el teclado (dígitos, `+`, `-`, `=`, `✓`).
+5. Encadenar `2500 + 1300 + 800`: el botón muestra `=`; pulsarlo resuelve; al quedar sin operación
+   muestra `✓`; pulsarlo guarda `4600.00`.
+6. Confirmar que **no hay un botón de guardar separado** del teclado.
+7. Probar monto `0` o resultado negativo: `✓` no guarda y explica el motivo.
+8. Pulsar **Atrás** y volver a avanzar: los valores siguen intactos.
 9. Guardar con todos los campos válidos: confirmación local, aparece en el historial y en los totales.
 
 Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrupado en su día.
@@ -105,12 +112,15 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 ### 5. Ventana de gracia y cierre (US3, SC-003, SC-008)
 
 - Editar/eliminar un movimiento del mes corriente: se actualiza historial y totales.
+- Abrir la edición: el mismo wizard de 3 pasos arranca en el paso 1 con la categoría actual; la
+  descripción aparece **plegada** aunque tenga texto y se guarda sin desplegarla; guardar con `✓`.
 - Eliminar: papelera con **deshacer** durante unos segundos.
 - Miembro edita movimiento ajeno: acción no disponible y se explica.
 - Con la fecha simulada en los primeros 7 días del mes, editar/agregar movimientos del mes anterior:
   permitido.
 - Con la fecha simulada en el día 8, lo anterior se rechaza (backend incluido) y el mes queda en solo
-  lectura.
+  lectura. Al abrir un movimiento de ese mes, el wizard permite revisar los tres pasos con
+  **Continuar/Atrás**, sin controles editables ni `✓`.
 - **Admin** pulsa **Cierre de mes**: el mes se bloquea para todos y desaparecen banner y push.
 - Segundo intento de cierre: idempotente, sin error visible.
 
@@ -148,6 +158,19 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 - La bandeja muestra avisos de cierre y pendientes con contador de no leídas; tocar un huérfano abre su
   edición.
 - Tras el Cierre de mes, desaparecen banner y push para toda la familia.
+
+### 10. Botón `+` y sonidos en móvil (FR-053, FR-054)
+
+- En Movimientos, el `+` es un botón circular relleno con el color primario, icono sobre el primario,
+  toque ≥ 44 y nombre accesible **Registrar movimiento**; conserva su posición en el encabezado.
+- Al pulsarlo suena un efecto breve de agregar y se abre el wizard en el paso 1.
+- Con el dispositivo en **modo silencio/vibración**, el `+` no suena pero el wizard se abre igual; con
+  la app en segundo plano, no suena.
+- Al guardar con `✓` suena un efecto de confirmación **distinto** (también al encolar un alta sin
+  conexión); no suena ante error de validación, error de red no encolado ni al mostrar el aviso de
+  duplicado. Al confirmar **Guardar igual**, suena cuando el guardado se completa.
+- Simular un fallo de audio (o denegar/romper el módulo): la navegación y el guardado continúan sin
+  error visible.
 
 ## Criterios de salida
 

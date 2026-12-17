@@ -23,9 +23,9 @@ export function evaluateExpression(expression: string): number {
   return round2(total);
 }
 
-/** True when the expression ends in an operator, so `=` is the next natural step. */
+/** True when the expression still holds an unevaluated operation, so `=` is the next step. */
 export function hasPendingOperation(expression: string): boolean {
-  return /[+-]\s*$/.test(expression);
+  return /[+-]/.test(expression);
 }
 
 /** A valid amount is strictly positive and has at most two decimals. */

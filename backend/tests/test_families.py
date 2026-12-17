@@ -589,3 +589,164 @@ def test_leave_family_does_not_promote_when_another_admin_remains(client, db):
     )
     assert remaining_admin.role == RoleEnum.admin
     assert remaining_member.role == RoleEnum.member
+
+
+def test_new_membership_setup_card_is_unseen_by_default(client, db):
+    admin = create_user(db, email="setup-default@example.com")
+    response = _create_family(client, admin)
+    assert response.status_code == 201
+    family_id = uuid.UUID(response.json()["family"]["id"])
+
+    db.expire_all()
+    membership = (
+        db.query(Membership)
+        .filter(Membership.user_id == admin.id, Membership.family_id == family_id)
+        .one()
+    )
+    assert membership.puesta_en_marcha_vista is False
+
+    detail = client.get("/api/v1/families/me", headers=auth_headers(admin))
+    assert detail.status_code == 200
+    assert detail.json()["puesta_en_marcha_vista"] is False
+
+
+def test_mark_setup_card_seen_is_idempotent_and_only_marks_own_membership(client, db):
+    admin = create_user(db, email="setup-admin@example.com")
+    response = _create_family(client, admin)
+    family_id = uuid.UUID(response.json()["family"]["id"])
+    member = _add_member(db, family_id, "setup-member@example.com")
+
+    first = client.post(
+        "/api/v1/families/me/puesta-en-marcha/seen",
+        headers=auth_headers(admin),
+    )
+    second = client.post(
+        "/api/v1/families/me/puesta-en-marcha/seen",
+        headers=auth_headers(admin),
+    )
+    assert first.status_code == 204
+    assert first.content == b""
+    assert second.status_code == 204
+
+    db.expire_all()
+    admin_membership = (
+        db.query(Membership)
+        .filter(Membership.user_id == admin.id, Membership.family_id == family_id)
+        .one()
+    )
+    member_membership = (
+        db.query(Membership)
+        .filter(Membership.user_id == member.id, Membership.family_id == family_id)
+        .one()
+    )
+    assert admin_membership.puesta_en_marcha_vista is True
+    assert member_membership.puesta_en_marcha_vista is False
+
+    admin_detail = client.get("/api/v1/families/me", headers=auth_headers(admin))
+    member_detail = client.get("/api/v1/families/me", headers=auth_headers(member))
+    assert admin_detail.json()["puesta_en_marcha_vista"] is True
+    assert member_detail.json()["puesta_en_marcha_vista"] is False
+
+
+def test_mark_setup_card_seen_requires_auth_and_membership(client, db):
+    assert client.post("/api/v1/families/me/puesta-en-marcha/seen").status_code == 401
+
+    user = create_user(db, email="setup-no-family@example.com")
+    response = client.post(
+        "/api/v1/families/me/puesta-en-marcha/seen",
+        headers=auth_headers(user),
+    )
+    assert response.status_code == 403
+
+
+def test_mark_setup_card_seen_returns_404_for_inactive_family(client, db):
+    admin = create_user(db, email="setup-inactive@example.com")
+    response = _create_family(client, admin)
+    family_id = uuid.UUID(response.json()["family"]["id"])
+
+    family = db.query(Family).filter(Family.id == family_id).one()
+    family.estado = FamilyStatusEnum.eliminado
+    db.commit()
+
+    seen = client.post(
+        "/api/v1/families/me/puesta-en-marcha/seen",
+        headers=auth_headers(admin),
+    )
+    assert seen.status_code == 404
+
+
+def _set_setup_seen(db, family_id, *user_ids):
+    for user_id in user_ids:
+        membership = (
+            db.query(Membership)
+            .filter(Membership.user_id == user_id, Membership.family_id == family_id)
+            .one()
+        )
+        membership.puesta_en_marcha_vista = True
+    db.commit()
+
+
+def _setup_seen(db, family_id, user_id):
+    db.expire_all()
+    membership = (
+        db.query(Membership)
+        .filter(Membership.user_id == user_id, Membership.family_id == family_id)
+        .one()
+    )
+    return membership.puesta_en_marcha_vista
+
+
+def test_removing_member_rearms_setup_card_when_one_member_remains(client, db):
+    admin = create_user(db, email="rearm-remove-admin@example.com")
+    response = _create_family(client, admin)
+    family_id = uuid.UUID(response.json()["family"]["id"])
+    member = _add_member(db, family_id, "rearm-remove-member@example.com")
+    _set_setup_seen(db, family_id, admin.id, member.id)
+
+    remove = client.delete(
+        f"/api/v1/families/me/members/{member.id}",
+        headers=auth_headers(admin),
+    )
+    assert remove.status_code == 200
+    assert _setup_seen(db, family_id, admin.id) is False
+
+
+def test_leaving_family_rearms_setup_card_when_one_member_remains(client, db):
+    admin = create_user(db, email="rearm-leave-admin@example.com")
+    response = _create_family(client, admin)
+    family_id = uuid.UUID(response.json()["family"]["id"])
+    member = _add_member(db, family_id, "rearm-leave-member@example.com")
+    _set_setup_seen(db, family_id, admin.id, member.id)
+
+    leave = client.post("/api/v1/families/me/leave", headers=auth_headers(admin))
+    assert leave.status_code == 200
+    assert _setup_seen(db, family_id, member.id) is False
+
+
+def test_delete_account_rearms_setup_card_when_one_member_remains(client, db):
+    admin = create_user(db, email="rearm-account-admin@example.com")
+    response = _create_family(client, admin)
+    family_id = uuid.UUID(response.json()["family"]["id"])
+    member = _add_member(db, family_id, "rearm-account-member@example.com")
+    _set_setup_seen(db, family_id, admin.id, member.id)
+
+    deleted = client.delete("/api/v1/users/me", headers=auth_headers(member))
+    assert deleted.status_code == 204
+    assert _setup_seen(db, family_id, admin.id) is False
+
+
+def test_removing_member_does_not_rearm_setup_card_from_three_to_two(client, db):
+    admin = create_user(db, email="no-rearm-admin@example.com")
+    response = _create_family(client, admin)
+    family_id = uuid.UUID(response.json()["family"]["id"])
+    first = _add_member(db, family_id, "no-rearm-first@example.com")
+    second = _add_member(db, family_id, "no-rearm-second@example.com")
+    _set_setup_seen(db, family_id, admin.id, first.id, second.id)
+
+    remove = client.delete(
+        f"/api/v1/families/me/members/{second.id}",
+        headers=auth_headers(admin),
+    )
+    assert remove.status_code == 200
+    assert _setup_seen(db, family_id, admin.id) is True
+    assert _setup_seen(db, family_id, first.id) is True

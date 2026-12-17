@@ -245,18 +245,25 @@ corresponde.
 ## Escenario 13 — Tarjeta "Puesta en marcha": mostrar, auto-ocultar y rearme
 
 1. Con una familia de **1 integrante activo**, abrir Home: la tarjeta **Puesta en marcha** se ve con el
-   paso "invitar" pendiente y **sin** contador (permanece).
-2. Invitar y unir a una segunda persona (los tres pasos completos): la tarjeta se ve **una sola vez** y,
-   pasados 30 s, desaparece con una animación de salida.
+   paso "invitar" pendiente (**Agregar integrantes a tu familia**), sin conteo y **sin** contador
+   (permanece).
+2. Invitar y unir a una segunda persona (los tres pasos completos): la tarjeta se ve **una sola vez**
+   con el tercer paso completado como **Integrantes agregados** y, pasados 30 s, desaparece con una
+   animación de salida.
 3. Volver a Home: la tarjeta **no** aparece (la marca quedó persistida por persona y familia).
-4. Dar de baja a la segunda persona (queda 1 integrante activo): la tarjeta **reaparece**; al volver a
-   invitar y unir, se muestra una vez más y vuelve a ocultarse.
+4. Dar de baja a la segunda persona (queda 1 integrante activo): la tarjeta **reaparece** con el paso
+   pendiente **Agregar integrantes a tu familia**; al volver a invitar y unir, se muestra una vez más
+   con **Integrantes agregados** y vuelve a ocultarse.
 5. Con **otra cuenta** de la misma familia, comprobar que su propia marca es independiente.
 6. Con conexión desactivada, completar los tres pasos: la tarjeta se comporta como no vista (no se
    persiste la marca) y se vuelve a mostrar al recuperar la red.
+7. Con Home abierto (especialmente pestaña Home de móvil) y la tarjeta ya autoocultada, dar de baja al
+   último integrante adicional desde Familia y volver a Home: la tarjeta reaparece sin recargar.
 
 **Esperado**: la tarjeta se ve mientras falte un paso; con los tres completos se muestra una sola vez y
-se auto-oculta a los 30 s; no reaparece salvo que un paso vuelva a quedar incompleto (SC-026).
+se auto-oculta a los 30 s; no reaparece salvo que un paso vuelva a quedar incompleto, y en ese caso
+vuelve a mostrarse sin recargar al revalidar Home (SC-026). El tercer paso alterna entre **Agregar
+integrantes a tu familia** (pendiente) e **Integrantes agregados** (completo), sin conteo (FR-071).
 
 ## Escenario 14 — Alineación del bloque de código de Invitaciones
 
@@ -278,6 +285,9 @@ docker compose exec backend pytest -q
 
 # Web
 cd frontend-web && pnpm run typecheck && pnpm run lint && pnpm test
+
+# Web E2E (stack aislado, seed y stub de Google)
+cd frontend-web && pnpm test:e2e --grep "T032|T049|T033|Escenario 13|Escenario 14"
 
 # Móvil
 cd frontend-mobile && pnpm run typecheck && pnpm run lint && pnpm test
