@@ -21,6 +21,8 @@ import {
   toErrorDescriptor,
   type ErrorDescriptor,
 } from "../../lib/errors";
+import { invalidateCategories } from "../../lib/finance/context";
+import { getSession } from "../../lib/session";
 import {
   categoryIcons,
   colorRoleTokens,
@@ -215,6 +217,8 @@ export function CategoryManager() {
         icono: newIcon,
         color_rol: newColor,
       });
+      const userId = (await getSession())?.user.id ?? null;
+      await invalidateCategories(userId);
       setCategories((current) => [...current, created]);
       setCreateOpen(false);
       resetCreate();
@@ -232,6 +236,8 @@ export function CategoryManager() {
     setError(null);
     try {
       const updated = await api.updateCategory(renameTarget.id, { nombre: renameValue.trim() });
+      const userId = (await getSession())?.user.id ?? null;
+      await invalidateCategories(userId);
       setCategories((current) =>
         current.map((item) => (item.id === renameTarget.id ? { ...item, ...updated } : item)),
       );
@@ -250,6 +256,8 @@ export function CategoryManager() {
     setError(null);
     try {
       const updated = await api.archiveCategory(archiveTarget.id);
+      const userId = (await getSession())?.user.id ?? null;
+      await invalidateCategories(userId);
       setCategories((current) =>
         current.map((item) => (item.id === archiveTarget.id ? { ...item, ...updated } : item)),
       );

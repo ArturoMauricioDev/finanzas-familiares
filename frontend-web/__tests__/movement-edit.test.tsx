@@ -5,9 +5,11 @@ import MovementDetailPage from "../app/(app)/movements/[id]/page";
 import { MonthCloseBanner } from "../components/finance/MonthCloseBanner";
 import { api } from "../lib/api";
 
+const mockPush = jest.fn();
+
 jest.mock("next/navigation", () => ({
   useParams: () => ({ id: "mov-1" }),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: mockPush, replace: jest.fn() }),
 }));
 
 jest.mock("../hooks/useAuthGuard", () => ({
@@ -125,6 +127,7 @@ function periodLabel(period: string): string {
 describe("web movement edit", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockPush.mockReset();
     mockedApi.getMovement.mockResolvedValue(movement);
     mockedApi.getFamily.mockResolvedValue(family);
     mockedApi.listCategories.mockResolvedValue(categories);
@@ -153,6 +156,11 @@ describe("web movement edit", () => {
 
     const accessibility = await axe(container);
     expect(accessibility.violations).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Atrás" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
 
@@ -193,6 +201,18 @@ describe("web movement edit", () => {
     expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: "Confirmar monto" })).toBeDisabled();
+    expect(mockedApi.updateMovement).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("Cancelar"));
+    expect(mockPush).toHaveBeenCalledWith("/movements");
+  });
+
+  it("cancels an editable movement from the header X without saving", async () => {
+    render(<MovementDetailPage />);
+
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Cancelar"));
+    expect(mockPush).toHaveBeenCalledWith("/movements");
     expect(mockedApi.updateMovement).not.toHaveBeenCalled();
   });
 });

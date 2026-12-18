@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { MovementForm } from "../components/finance/MovementForm";
 import { ApiError, api } from "../lib/api";
 import { writeCategoriesCache } from "../lib/finance/cache";
+import { resetFinanceContextForTests } from "../lib/finance/context";
 import { clearSession, saveSession } from "../lib/session";
 import type { Category, Movement } from "../lib/types";
 
@@ -84,6 +85,7 @@ async function confirmAmount() {
 
 describe("mobile finance flow (US1)", () => {
   beforeEach(() => {
+    resetFinanceContextForTests();
     mockedApi.listCategories.mockReset();
     mockedApi.createMovement.mockReset();
     mockedApi.createProduct.mockReset();
@@ -186,13 +188,34 @@ describe("mobile finance flow (US1)", () => {
 
     await fireEvent.press(screen.getByRole("tab", { name: "Ingresos" }));
 
-    await waitFor(() => expect(mockedApi.listCategories).toHaveBeenCalledWith({ tipo: "income" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Salario" })).toBeTruthy(),
     );
+    expect(mockedApi.listCategories).toHaveBeenCalledTimes(1);
+    expect(mockedApi.listCategories).toHaveBeenCalledWith();
     await fireEvent.press(screen.getByRole("button", { name: "Salario" }));
 
     expect(screen.queryByText("Producto (opcional)")).toBeNull();
+  });
+
+  it("goes back with Atrás and cancels from the header X", async () => {
+    const onCancel = jest.fn();
+    await renderWithProviders(
+      <MovementForm currency="MXN" locale="es-MX" onCancel={onCancel} />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Alimentación" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Atrás" }));
+    expect(await screen.findByText("Paso 1 de 3")).toBeTruthy();
+
+    expect(screen.queryByText("Cancelar")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to cached categories when the catalog cannot be loaded", async () => {
@@ -211,6 +234,32 @@ describe("mobile finance flow (US1)", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
     );
+    await clearSession();
+  });
+
+  it("shows cached categories before the catalog request resolves", async () => {
+    await saveSession({
+      access_token: "token",
+      refresh_token: "refresh",
+      user: { id: "user-cache-pending" } as never,
+      needs_profile_setup: false,
+      needs_family_setup: false,
+    });
+    await writeCategoriesCache("user-cache-pending", [expenseCategory]);
+    let resolveCatalog!: (value: { items: Category[] }) => void;
+    mockedApi.listCategories.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCatalog = resolve;
+      }),
+    );
+
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    resolveCatalog({ items: [expenseCategory] });
+    await waitFor(() => expect(mockedApi.listCategories).toHaveBeenCalledTimes(1));
     await clearSession();
   });
 });

@@ -9,8 +9,9 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 - [x] Se cumple en <10 s desde que abre la pantalla: sí (alta con calculadora y resumen en Home).
 - [x] Acción primaria (una sola): tocar la categoría (paso 1); **Continuar** (paso 2); `=`/`✓` (paso 3);
   `+` (historial); abrir Movimientos (Home).
-- [x] Acciones secundarias: cambiar tipo (Gastos/Ingresos), atrás, cambiar fecha, añadir producto,
-  desplegar la descripción, filtrar, buscar. Visualmente distintas de la primaria.
+- [x] Acciones secundarias: cambiar tipo (Gastos/Ingresos), **Atrás**, **X** de cancelar en la parte
+  superior derecha (visible en los tres pasos y única acción de cancelar), cambiar fecha, añadir
+  producto, desplegar la descripción, filtrar, buscar. Visualmente distintas de la primaria.
 - [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**; archivar
   **esta categoría**; **Cierre de mes** de la familia (confirmación explícita e irreversible).
 - [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**; archivar
@@ -20,7 +21,7 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 
 | Estado | Cubierto | Nota |
 | --- | --- | --- |
-| Carga inicial | ☑ | Lista y resumen con indicador accesible; sin saltos de layout. |
+| Carga inicial | ☑ | Lista y resumen con indicador accesible; sin saltos de layout. En el wizard, si familia y catálogo están cacheados, el paso 1 se renderiza de inmediato y revalida en segundo plano (FR-055). |
 | Carga de acción (control, no pantalla) | ☑ | `✓` del teclado, archivar, cerrar mes muestran progreso local y se deshabilitan. |
 | Vacío (con CTA) | ☑ | Mes sin movimientos: título, explicación y acción de registrar; catálogo vacío en el paso 1. |
 | Error de carga + reintentar | ☑ | Conserva lo último bueno; botón de reintento (paso 1 y lista). |
@@ -42,7 +43,7 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 - [x] Foco visible en todos los interactivos.
 - [x] Recorrido completo por teclado (incluida la calculadora); `Esc` cierra el calendario y los diálogos.
 - [x] Etiqueta accesible en controles sin texto visible (botón `=`/`✓`, iconos de categoría decorativos con
-  nombre accesible, botón `+` móvil como **Registrar movimiento**).
+  nombre accesible, botón `+` móvil como **Registrar movimiento**, **X** del wizard como **Cancelar**).
 - [x] Live region en carga/éxito/error y en el progreso del wizard ("Paso {n} de 3"); el paso activo se
   expone (`aria-current`/estado) y el foco va al encabezado del paso.
 - [x] Estado seleccionado expuesto (pasos, pestañas Gastos/Ingresos, filtros), no solo por color.
@@ -76,5 +77,10 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 - [x] Aprobado para implementar; la enmienda constitucional v1.2.0 se aprobó el 2026-11-30.
 - [x] Aprobado con observaciones (listar): el **wizard de 3 pasos** (FR-053) y los **sonidos móviles**
   (FR-054) son un cambio de interfaz sin reglas nuevas de negocio; el sonido es refuerzo (no la única
-  señal de éxito) y todo su comportamiento queda cubierto por pruebas de web, móvil y e2e.
+  señal de éxito) y todo su comportamiento queda cubierto por pruebas de web, móvil y e2e. La carga
+  rápida (FR-055) es una optimización de cliente sin cambios visuales ni de copy; mantiene los 8
+  estados y se cubre con pruebas de render cacheado y petición única de catálogo. El copy **Atrás**
+  acotado al wizard y la **X** de cancelar (FR-056, FR-057) son cambios de interfaz sin reglas nuevas
+  de negocio; la X es la única acción de cancelar, con touch ≥ 44 y nombre accesible, y el descarte
+  inmediato del borrador local fue aprobado en la clarificación 2026-12-18.
 - [ ] Rechazado: falta ___ (no pasar a `tasks`)

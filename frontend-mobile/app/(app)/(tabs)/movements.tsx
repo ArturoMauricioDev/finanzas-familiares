@@ -27,6 +27,7 @@ import {
   toErrorDescriptor,
   type ErrorDescriptor,
 } from "../../../lib/errors";
+import { refreshCategories, refreshFamily } from "../../../lib/finance/context";
 import { currentPeriod, formatPeriodLabel } from "../../../lib/finance/dates";
 import { playAddSound } from "../../../lib/finance/sounds";
 import { clearSession } from "../../../lib/session";
@@ -84,11 +85,12 @@ export default function MovementsScreen() {
     [router],
   );
 
+  const userId = session?.user.id ?? null;
   const loadFamily = useCallback(async () => {
     setFamilyLoading(true);
     setFamilyError(null);
     try {
-      setFamily(await api.getFamily());
+      setFamily(await refreshFamily(userId));
     } catch (err) {
       if (!(await handleAuthError(err))) {
         setFamilyError(toErrorDescriptor(err));
@@ -96,17 +98,16 @@ export default function MovementsScreen() {
     } finally {
       setFamilyLoading(false);
     }
-  }, [handleAuthError]);
+  }, [handleAuthError, userId]);
 
   const loadCategories = useCallback(async () => {
     try {
-      const response = await api.listCategories();
-      setCategories(response.items);
+      setCategories(await refreshCategories(userId));
     } catch {
       // El filtro es opcional: si falla, el historial sigue siendo usable.
       setCategories([]);
     }
-  }, []);
+  }, [userId]);
 
   const loadMovements = useCallback(async () => {
     setListLoading(true);

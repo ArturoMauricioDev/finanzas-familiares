@@ -4,6 +4,7 @@ import { axe } from "jest-axe";
 import { MovementForm } from "../components/finance/MovementForm";
 import { api, ApiError } from "../lib/api";
 import { writeCategoriesCache } from "../lib/finance/cache";
+import { resetFinanceContextForTests } from "../lib/finance/context";
 import { clearSession, saveSession } from "../lib/session";
 
 jest.mock("../lib/api", () => {
@@ -94,6 +95,7 @@ function typeDigits(value: string) {
 describe("web finance flow", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetFinanceContextForTests();
     mockedApi.listCategories.mockResolvedValue({ items: categories });
     mockedApi.createMovement.mockResolvedValue(movement);
     mockedApi.createProduct.mockResolvedValue({ id: "prod-1", category_id: "cat-food", nombre: "Pan" });
@@ -160,6 +162,22 @@ describe("web finance flow", () => {
     );
   });
 
+  it("goes back with Atrás and cancels from the header X", async () => {
+    const onCancel = jest.fn();
+    render(<MovementForm currency="MXN" onCancel={onCancel} />);
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Atrás" }));
+    expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
+
+    expect(screen.queryByText("Cancelar")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to cached categories when the catalog cannot be loaded", async () => {
     saveSession({
       access_token: "token",
@@ -175,6 +193,30 @@ describe("web finance flow", () => {
 
     await screen.findByRole("button", { name: /Alimentación/ });
     expect(screen.getByRole("button", { name: /Alimentación/ })).toBeInTheDocument();
+    clearSession();
+  });
+
+  it("renders cached categories before the catalog request resolves", async () => {
+    saveSession({
+      access_token: "token",
+      refresh_token: "refresh",
+      user: { id: "user-1" } as never,
+      needs_profile_setup: false,
+      needs_family_setup: false,
+    });
+    writeCategoriesCache("user-1", categories as never);
+    let resolveCatalog!: (value: { items: typeof categories }) => void;
+    mockedApi.listCategories.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCatalog = resolve;
+      }),
+    );
+
+    render(<MovementForm currency="MXN" />);
+
+    expect(screen.getByRole("button", { name: /Alimentación/ })).toBeInTheDocument();
+    resolveCatalog({ items: categories });
+    await waitFor(() => expect(mockedApi.listCategories).toHaveBeenCalledTimes(1));
     clearSession();
   });
 });

@@ -88,6 +88,9 @@ compartidos en `shared/` y `design-tokens/`.
 - Historial de un mes con hasta 300 movimientos: primera carga `<1.5 s`; filtros y búsqueda `<800 ms`.
 - Sincronización de una cola de hasta 20 altas: `<5 s` tras recuperar red.
 - Home con resumen del mes: `<1 s`.
+- Apertura del wizard de movimiento con contexto cacheado: paso 1 visible sin indicador bloqueante,
+  con familia y catálogo resueltos en paralelo (≤ 2 peticiones compartidas por apertura) y sin nueva
+  petición de categorías al alternar Gastos/Ingresos.
 
 **Constraints**:
 
@@ -422,6 +425,32 @@ formulario existente en tres pasos dentro de `components/finance/` en ambas apps
    al guardado correcto.
 6. Actualizar e2e de alta y pruebas de web/móvil; `lint`, `typecheck`, `test` y `check-shared`.
 
+### Fase H — Enmienda 2026-12-18 (carga rápida del wizard)
+
+1. Contexto compartido de finanzas por usuario en `lib/finance/context.ts` (web y móvil): lectura de
+   memoria/caché local, revalidación con deduplicación de peticiones en vuelo e invalidación versionada
+   de categorías.
+2. `MovementForm` y `app/(app)/movements/new` cache-first y con arranque paralelo de familia y catálogo
+   en ambas apps; una única petición de categorías completas por apertura.
+3. Precalentamiento desde Movimientos: `router.prefetch("/movements/new")` y contexto compartido en web;
+   contexto compartido en móvil.
+4. Invalidación de categorías tras crear/renombrar/archivar en `CategoryManager` de web y móvil.
+5. Pruebas de render con caché y petición única de categorías; `lint`, `typecheck`, `test` y build.
+6. Medición de rendimiento en web (Playwright) y móvil (Maestro/`performance.mark`) pendiente de un
+   entorno con navegador y dispositivo/emulador operativos.
+
+### Fase I — Enmienda 2026-12-18 (copy Atrás y cancelar con X)
+
+1. Añadir la clave `finance.new.back` («Atrás» / «Back») y usarla solo en el wizard; no tocar
+   `common.back` del resto de la app.
+2. Añadir al encabezado del wizard (web y móvil) un botón icono **X** en la parte superior derecha,
+   visible en los tres pasos, con etiqueta accesible `common.cancel`, touch ≥ 44 y foco visible.
+3. Conectar la X a `onCancel` para descartar de inmediato el borrador y volver al historial, sin
+   confirmación; retirar el botón **Cancelar** inferior del paso 1.
+4. Actualizar pruebas de flujo/wizard/e2e de web y móvil: copy **Atrás**, X visible en pasos 1–3,
+   cancelación inmediata y ausencia de Cancelar inferior.
+5. `node scripts/generate-shared.mjs`, `check-shared`, `check-ui`, `lint`, `typecheck` y tests.
+
 ## Enmienda 2026-12-17 — Wizard de 3 pasos y feedback sonoro
 
 **Alcance**: FR-053 y FR-054. Sin cambios de backend, `contracts/openapi.yaml`, `data-model.md`,
@@ -559,6 +588,184 @@ justificada por FR-054 y sin sustituir ninguna pieza del Principio II. No se int
 visuales fuera de tokens: el botón `+` y el campo plegable usan roles existentes (`primary`,
 `onPrimary`, `shape.full`, `touchTarget.min`) y el movimiento reducido se respeta.
 
+## Enmienda 2026-12-18 — Carga rápida del wizard
+
+**Alcance**: FR-055 (y SC-011). Sin cambios de backend, `contracts/openapi.yaml`, `data-model.md`,
+migraciones, tokens visuales, entidades ni copy i18n nuevo. Afecta a `lib/finance/context.ts` y
+`lib/finance/cache.ts` de web y móvil, a `MovementForm` y a las pantallas de alta y de historial de
+Movimientos de ambas apps, y a `CategoryManager` para invalidar el catálogo.
+
+### Technical Context (delta)
+
+- **Dependencias**: ninguna nueva. Se reutiliza `localStorage` en web y `AsyncStorage` en móvil a
+  través de `lib/finance/cache.ts`.
+- **Contrato**: sin cambios. Siguen siendo los mismos `GET /family`, `GET /categories` y mutaciones de
+  categorías; el cambio es de orquestación y caché en cliente.
+- **Datos**: sin cambios; las claves de caché existentes se amplían con `clearCategoriesCache` y el
+  contexto en memoria queda aislado por `user.id`.
+
+### Diseño
+
+1. **Contexto compartido** (`lib/finance/context.ts` en web y móvil): `peekFamily`/`peekCategories`
+   leen memoria y, si no hay, la caché local (síncrona en web, asíncrona en móvil). `refreshFamily` y
+   `refreshCategories` revalidan contra la API, guardan en memoria y caché, deduplican peticiones en
+   vuelo por usuario y `refreshCategories` ignora respuestas obsoletas si hubo invalidación durante la
+   petición. `resetFinanceContextForTests` limpia el estado en memoria entre pruebas.
+2. **Arranque cache-first**: `MovementForm` inicializa las categorías desde la caché y solo muestra el
+   estado de carga si no hay datos; la pantalla de alta hidrata la moneda desde la familia cacheada y
+   lanza `refreshCategories` y `refreshFamily` en paralelo, sin esperar la una a la otra. Ante fallo
+   de red se conserva la caché; un `401`/`403` no se enmascara con caché y sigue el flujo de sesión.
+3. **Precalentamiento**: la lista de Movimientos web usa `refreshFamily`/`refreshCategories` y llama a
+   `router.prefetch("/movements/new")`; la pestaña Movimientos móvil usa el mismo contexto. Así el
+   wizard reutiliza la petición en vuelo o el contexto ya resuelto.
+4. **Catálogo completo una vez**: `MovementForm` móvil pide `GET /categories` sin `tipo`, filtra por
+   pestaña en cliente y no vuelve a pedir al cambiar Gastos/Ingresos. Web ya pedía el catálogo completo.
+5. **Invalidación**: `CategoryManager` (web y móvil) llama a `invalidateCategories` tras crear,
+   renombrar o archivar; incrementa la versión, borra memoria y ejecuta `clearCategoriesCache` para
+   que la siguiente apertura revalide. La caché de familia no se toca.
+6. **Estados y accesibilidad**: sin cambios en la matriz de estados; con caché no aparece un spinner
+   bloqueante sobre contenido ya disponible, y sin caché se mantienen carga accesible, error con
+   reintento y vacío. No hay cambios de foco, teclado, live regions ni tokens.
+
+### Archivos
+
+```text
+frontend-web/
+├── lib/finance/{context,cache}.ts
+├── components/finance/{MovementForm,CategoryManager}.tsx
+├── app/(app)/movements/{page,new/page}.tsx
+└── __tests__/finance-flow.test.tsx
+
+frontend-mobile/
+├── lib/finance/{context,cache}.ts
+├── components/finance/{MovementForm,CategoryManager}.tsx
+├── app/(app)/movements/new.tsx
+├── app/(app)/(tabs)/movements.tsx
+└── __tests__/finance-flow.test.tsx
+
+specs/004-registro-gastos-ingresos/
+├── spec.md, plan.md, research.md, tasks.md, quickstart.md, ux-checklist.md
+└── contracts/movement-wizard.md
+```
+
+### Pruebas
+
+- **Web (Jest)**: las categorías cacheadas renderizan el paso 1 antes de que resuelva `listCategories`;
+  la petición se revalida una sola vez y el contexto se reinicia entre pruebas.
+- **Móvil (Jest)**: mismos escenarios de render inmediato con caché; cambiar Gastos/Ingresos mantiene
+  una sola llamada `listCategories()` sin `tipo`.
+- **Medición**: pendiente de ejecutar Playwright con Chromium operativo y Maestro/`adb` con
+  dispositivo o emulador; registrar tiempos y peticiones en `quickstart.md`/T170.
+
+### Constitution Check (enmienda)
+
+Sin violaciones. El cambio es de rendimiento y orquestación en cliente: no añade reglas de negocio ni
+validaciones autoritativas (III y V), no cambia el stack ni añade dependencias (II), no introduce
+integraciones (IV) y cada comportamiento traza a FR-055/SC-011 y a `contracts/movement-wizard.md` (VI).
+Las cachés usan las claves por usuario ya existentes y se invalidan tras mutaciones; no se añaden
+valores visuales ni claves i18n.
+
+## Enmienda 2026-12-18 — Copy Atrás y cancelar con X
+
+**Alcance**: FR-056 y FR-057. Sin cambios de backend, `contracts/openapi.yaml`, `data-model.md`,
+migraciones, entidades ni tokens visuales. Afecta al encabezado del wizard (`MovementForm`), a los
+pasos 1–3 (`MovementStep*`), a las pantallas que montan el wizard (alta y edición) y a una clave i18n
+nueva del wizard. La cancelación ya existe como callback `onCancel` en web y móvil; no se añade lógica
+de negocio nueva.
+
+### Technical Context (delta)
+
+- **Dependencias**: ninguna nueva. Se reutiliza el icono `X` de Lucide y el botón icono existente de
+  `components/ui` (`IconButton` en móvil; `Button`/control icono en web) con los tokens de tamaño,
+  color y foco ya disponibles.
+- **Contrato**: sin cambios de API. `contracts/movement-wizard.md` documenta el nuevo control de
+  cancelar y el copy del botón Atrás.
+- **Datos**: sin cambios. El borrador del wizard es estado local; al pulsar X se descarta igual que
+  con el actual `onCancel`.
+
+### Diseño
+
+1. **Copy Atrás**: se añade `finance.new.back` a `shared/i18n/es.json` (`"Atrás"`) y
+   `shared/i18n/en.json` (`"Back"`), se regeneran los mensajes con `node scripts/generate-shared.mjs`
+   y se usa en los botones de retroceso del paso 2 y del paso 3. `common.back` permanece «Volver» en
+   el resto de la app.
+2. **X superior derecha**: el wizard muestra una fila superior con el `Stepper` y, a la derecha, un
+   botón icono `X` visible en los tres pasos. En web es un `<button type="button">` con
+   `aria-label={t("common.cancel")}` (o el equivalente del componente `ui`), foco visible y área
+   táctil ≥ 44; en móvil se usa `IconButton` con `accessibilityLabel={t("common.cancel")}` y
+   `touchTarget.min` ≥ 44. El icono es decorativo (`aria-hidden` / no anunciado) y el nombre accesible
+   es **Cancelar** / **Cancel**.
+3. **Cancelar en cualquier paso**: la X invoca directamente `onCancel` (sin diálogo) en los pasos 1,
+   2 y 3, de modo que en alta y edición vuelve al historial y descarta el borrador local. Queda
+   deshabilitada solo mientras se está guardando (`saving`) para no abandonar una petición en curso.
+4. **Sin duplicidad**: se retira el botón **Cancelar** inferior del paso 1 en web y móvil; la X es la
+   única acción de cancelar del wizard. **Atrás** sigue siendo la acción secundaria para retroceder de
+   paso (no cancela) y **Continuar** / `=`/`✓` conservan la acción primaria.
+5. **Estados y accesibilidad**: la matriz de 8 estados no cambia; la X está presente en carga, error,
+   vacío, sin permiso y offline (en edición offline el wizard está en solo lectura y X permite salir).
+   No se introduce copy de confirmación ni se toca el sonido de `+`/guardado. En edición con `readOnly`
+   la X sigue disponible; en móvil se mantiene el gesto de volver del header de `Page` como navegación
+   del contenedor, sin quitar la X del wizard.
+
+### Archivos
+
+```text
+frontend-web/
+├── components/finance/MovementForm.tsx            # fila Stepper + X, onCancel
+├── components/finance/MovementStepCategory.tsx    # retirar botón Cancelar inferior
+├── components/finance/MovementStepDetails.tsx     # copy Atrás (finance.new.back)
+├── components/finance/MovementStepAmount.tsx      # copy Atrás (finance.new.back)
+└── __tests__/{movement-wizard,finance-flow,movement-edit}.test.tsx
+
+frontend-mobile/
+├── components/finance/MovementForm.tsx            # fila Stepper + IconButton X, onCancel
+├── components/finance/MovementStepCategory.tsx    # retirar botón Cancelar inferior
+├── components/finance/MovementStepDetails.tsx     # copy Atrás (finance.new.back)
+├── components/finance/MovementStepAmount.tsx      # copy Atrás (finance.new.back)
+└── __tests__/{movement-wizard,finance-flow,movement-edit}.test.tsx
+
+shared/i18n/{es,en}.json                           # clave finance.new.back; regenerar mensajes
+specs/004-registro-gastos-ingresos/
+├── spec.md, plan.md, research.md, quickstart.md, ux-checklist.md
+└── contracts/movement-wizard.md
+```
+
+### Matriz de estados (X y copy)
+
+| Estado | Comportamiento |
+| --- | --- |
+| Carga inicial | X visible y operativa en el encabezado del wizard; no bloquea el paso 1 |
+| Carga de acción | X deshabilitada mientras `saving` para no abandonar el guardado |
+| Vacío | X visible en el paso 1 (catálogo vacío) y permite cancelar |
+| Error de carga | X visible junto al error con reintento; cancelar sigue disponible |
+| Error de acción local | X disponible; no descarta el error hasta que el usuario decide |
+| Sin permiso | X visible; el wizard de solo lectura puede cerrarse |
+| Éxito local | Tras guardar, el flujo sigue saliendo por `onSaved`/`onDone`; X no interfiere |
+| Offline / timeout | X visible; en alta encola con `✓` o cancela con X sin encolar; en edición bloqueada permite salir |
+| Teclado / lector de pantalla | X alcanzable con Tab, foco visible y nombre accesible **Cancelar**; Atrás conserva su nombre |
+| Touch | X ≥ 44 y sin solaparse con el Stepper |
+
+### Pruebas
+
+- **Web (Jest/RTL)**: el botón de retroceso muestra **Atrás** y no **Volver** en pasos 2 y 3; la X
+  tiene nombre accesible **Cancelar**, aparece en los pasos 1, 2 y 3 y llama a `onCancel` sin pedir
+  confirmación; no existe el botón **Cancelar** inferior en el paso 1; `jest-axe` sin violaciones.
+- **Móvil (Jest/RNTL)**: mismos escenarios; la X usa `accessibilityLabel` **Cancelar**, touch ≥ 44 y
+  `onCancel`; **Atrás** en pasos 2 y 3.
+- **e2e web (Playwright)**: actualizar el recorrido de `/movements/new` y edición para abrir con X y
+  cancelar desde un paso intermedio; comprobar que el historial recibe la navegación y que **Atrás**
+  conserva los valores al retroceder.
+- **Manual**: `quickstart.md` escenarios 2, 5 y 12.
+
+### Constitution Check (enmienda)
+
+Sin violaciones. El cambio es de copy/control de interfaz: no añade reglas de negocio ni validaciones
+autoritativas (III y V), no cambia el stack ni añade dependencias (II), no introduce integraciones
+(IV) y traza a FR-056/FR-057 y a `contracts/movement-wizard.md` §1–§3/§9 (VI). La X reutiliza el
+componente de botón icono, tokens y accesibilidad existentes; no hay valores visuales ni claves i18n
+sin traducir (UX). La cancelación inmediata es una decisión explícita de la spec y no requiere
+confirmación destructiva porque el borrador local no persiste.
+
 ## Requirements Coverage
 
 | Requirements | Dónde se resuelve |
@@ -571,7 +778,9 @@ visuales fuera de tokens: el botón `+` y el campo plegable usan roles existente
 | FR-043–FR-048 | Home web/móvil, `nav-items`, `notifications`, copy de entrada |
 | FR-049–FR-052 | `Constitution Check`, i18n, `ux-checklist.md`, pruebas de accesibilidad |
 | FR-053–FR-054 | wizard `MovementForm`/`MovementStep*` (web y móvil), `IconButton` `filled`, `app/(app)/(tabs)/movements.tsx`, `lib/finance/sounds.ts`, `contracts/movement-wizard.md` |
-| SC-001–SC-010 | Testing and Quality Gates + `quickstart.md` |
+| FR-055 | `lib/finance/{context,cache}.ts`, `MovementForm`, `app/(app)/movements/new` y Movimientos (web y móvil), `CategoryManager`, `contracts/movement-wizard.md` §10 |
+| FR-056–FR-057 | `MovementForm` y `MovementStep*` (web y móvil), `shared/i18n/{es,en}.json`, `contracts/movement-wizard.md` §1–§3/§9 |
+| SC-001–SC-011 | Testing and Quality Gates + `quickstart.md` |
 
 ## Testing and Quality Gates
 
@@ -593,6 +802,13 @@ visuales fuera de tokens: el botón `+` y el campo plegable usan roles existente
 - **Wizard (paridad)**: las pruebas de web y móvil cubren la misma secuencia (categoría → paso 2 →
   **Continuar** → paso 3 → `=`/`✓`), la ausencia de botón de guardar separado, el retroceso sin pérdida,
   la edición con datos precargados y el modo de solo lectura.
+- **Cancelar y copy (FR-056–FR-057)**: en web y móvil, **Atrás** (nunca «Volver») en los botones de
+  retroceso del wizard; X visible en los pasos 1–3 con nombre accesible **Cancelar**, touch ≥ 44,
+  cancelación inmediata vía `onCancel` y ausencia del botón **Cancelar** inferior del paso 1; e2e y
+  `jest-axe` actualizados.
+- **Carga del wizard**: pruebas de web y móvil del render inmediato con contexto cacheado y de la
+  petición única de categorías al alternar pestañas; la medición temporal en Playwright/dispositivo se
+  registra como pendiente hasta contar con navegador y `adb`/Maestro operativos.
 - **Tokens/UI**: `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs` sin deriva ni
   literales visuales nuevos.
 - **i18n**: paridad `es`/`en` y ausencia de claves sin traducir; `node scripts/generate-shared.mjs`
@@ -619,6 +835,11 @@ visuales fuera de tokens: el botón `+` y el campo plegable usan roles existente
 | El sonido molesta o falla en dispositivos | Bajo | Dos efectos muy cortos, solo en primer plano y con el modo silencio respetado; `expo-audio` envuelto en `try/catch` y mockeado en pruebas: nunca bloquea navegación ni guardado |
 | El sonido suena en errores o duplicados | Medio | El sonido de confirmación se dispara únicamente en la rama de guardado exitoso (red o cola); pruebas negativas para validación, red y duplicado |
 | `expo-audio` exige build nativo nuevo | Bajo | La app ya usa `expo-dev-client`; validar con `expo-doctor` y confirmar que el fallo de audio no afecta al flujo |
+| Catálogo cacheado obsoleto tras mutar categorías | Medio | `CategoryManager` invalida la caché de categorías (memoria, almacenamiento y versión en vuelo) tras crear, renombrar o archivar; pruebas de flujo y tarea de verificación |
+| Caché compartida entre usuarios o usada tras `401`/`403` | Alto | Claves y mapas en memoria por `user.id`; un fallo de autenticación no cae a la caché y sigue `useAuthGuard`; `resetFinanceContextForTests` aísla las pruebas |
+| Medición de rendimiento no ejecutada en este entorno | Bajo | Tareas T160–T169 cubren pruebas funcionales; T170 queda pendiente para Playwright con Chromium y Maestro/`adb` en dispositivo o emulador |
+| Pérdida accidental de un borrador al pulsar X | Medio | Decisión explícita de la spec: cancelar descarta de inmediato como el actual Cancelar; la X está separada de las acciones primarias y deshabilitada mientras se guarda; pruebas cubren cancelación desde los tres pasos |
+| Duplicidad entre X y el Cancelar inferior del paso 1 | Bajo | Tarea explícita de retirar el botón **Cancelar** inferior en web y móvil; pruebas verifican que solo queda la X |
 
 ## Post-Design Constitution Check
 
@@ -642,6 +863,16 @@ solo de interfaz y no duplica reglas (I, III y V); `expo-audio` es una dependenc
 a dos efectos y no altera el stack ni la contenedorización (II); no hay integraciones prohibidas (IV);
 cada paso traza a FR-053/FR-054 y al contrato de UI, sin código sombra (VI); el botón `+` y el campo
 plegable usan roles de token existentes y respetan el movimiento reducido (UX).
+
+En la enmienda 2026-12-18 (carga rápida del wizard) el veredicto también se mantiene: la caché y la
+deduplicación son orquestación de cliente sin reglas de negocio nuevas (I, III y V); no hay
+dependencias ni servicios nuevos (II, IV); cada punto traza a FR-055/SC-011 y al contrato de UI §10
+(VI); no se tocan tokens ni copy (UX).
+
+En la enmienda 2026-12-18 (copy Atrás y cancelar con X) se mantiene el veredicto: solo cambia la
+etiqueta del retroceso del wizard y se añade un control de cancelación en el encabezado (I, VI); sin
+dependencias, servicios ni cambios de datos (II, IV); el borrador local se descarta por `onCancel`
+sin reglas de negocio nuevas (III, V); la X reutiliza tokens y accesibilidad existentes (UX).
 
 ## Complexity Tracking
 

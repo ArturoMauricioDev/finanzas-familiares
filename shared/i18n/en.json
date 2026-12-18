@@ -451,6 +451,7 @@
       },
       "progress": "Step {current} of {total}",
       "continue": "Continue",
+      "back": "Back",
       "description": {
         "expand": "Show description",
         "collapse": "Hide description"

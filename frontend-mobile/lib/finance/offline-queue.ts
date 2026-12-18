@@ -69,6 +69,13 @@ export interface SyncResult {
 const BASE_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 
+/** Entries being sent by this app session; a `syncing` entry outside this set is stale. */
+const inFlight = new Set<string>();
+
+function flightKey(userId: string, clientId: string): string {
+  return `${userId}:${clientId}`;
+}
+
 export function backoffFor(attempts: number): number {
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** Math.max(0, attempts - 1));
 }
@@ -291,6 +298,14 @@ export async function syncQueue(
   const result: SyncResult = { synced: [], orphaned: [], pending: [] };
 
   const entries = await listEntries(userId, storage);
+  for (const entry of entries) {
+    if (entry.status !== "syncing") continue;
+    if (inFlight.has(flightKey(userId, entry.client_id))) continue;
+    // A previous app session was interrupted mid-request; retry it instead of
+    // leaving it stuck in `syncing` forever.
+    await updateEntry(userId, entry.client_id, { status: "pending" }, storage);
+    entry.status = "pending";
+  }
 
   if (!(await onlineCheck())) {
     for (const entry of entries) {
@@ -301,11 +316,17 @@ export async function syncQueue(
 
   for (const entry of entries) {
     if (entry.status !== "pending") continue;
+    const key = flightKey(userId, entry.client_id);
+    if (inFlight.has(key)) {
+      result.pending.push(entry.client_id);
+      continue;
+    }
     if (entry.next_attempt_at > now) {
       result.pending.push(entry.client_id);
       continue;
     }
 
+    inFlight.add(key);
     await updateEntry(userId, entry.client_id, { status: "syncing" }, storage);
     try {
       await api.createMovement({
@@ -366,6 +387,8 @@ export async function syncQueue(
         storage,
       );
       result.pending.push(entry.client_id);
+    } finally {
+      inFlight.delete(key);
     }
   }
 

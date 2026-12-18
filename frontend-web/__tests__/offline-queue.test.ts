@@ -7,6 +7,7 @@ import {
   QUEUE_STORAGE_KEY,
   removeEntry,
   syncQueue,
+  updateEntry,
 } from "../lib/finance/offline-queue";
 
 function memoryStorage(): Storage {
@@ -102,6 +103,22 @@ describe("offline movement queue", () => {
     expect(queued.orphan_reason).toBeNull();
     expect(queued.payload.allow_duplicate).toBe(true);
     expect(queued.next_attempt_at).toBe(2_000);
+  });
+
+  it("retries an entry left syncing by an interrupted sync", async () => {
+    const storage = memoryStorage();
+    const entry = enqueue("user-a", payload, storage, 1_000)!;
+    updateEntry("user-a", entry.client_id, { status: "syncing" }, storage);
+    const api = { createMovement: jest.fn().mockResolvedValue(movement) };
+
+    const result = await syncQueue("user-a", api, storage, 2_000);
+
+    expect(api.createMovement).toHaveBeenCalledWith({
+      ...payload,
+      client_id: entry.client_id,
+    });
+    expect(result.synced).toEqual([entry.client_id]);
+    expect(listEntries("user-a", storage)).toHaveLength(0);
   });
 
   it("backs off after a network failure and retries only when due", async () => {

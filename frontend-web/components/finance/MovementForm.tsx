@@ -1,13 +1,14 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
-import { Stepper } from "@/components/ui";
+import { IconButton, Stepper } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { errorText } from "@/lib/errors";
-import { readCategoriesCache, writeCategoriesCache } from "@/lib/finance/cache";
+import { peekCategories, refreshCategories } from "@/lib/finance/context";
 import { enqueue, type QueuePayload } from "@/lib/finance/offline-queue";
 import { evaluateExpression, isAmountValid, toApiAmount } from "@/lib/finance/money";
 import { getSession } from "@/lib/session";
@@ -53,6 +54,13 @@ function initialExpression(movement?: Movement | null): string {
   return movement.monto;
 }
 
+function readCachedCategories(): Category[] | null {
+  const userId = getSession()?.user.id ?? null;
+  if (!userId) return null;
+  const cached = peekCategories(userId);
+  return cached && cached.length > 0 ? cached : null;
+}
+
 export function MovementForm({
   currency,
   initial = null,
@@ -65,8 +73,9 @@ export function MovementForm({
 
   const [step, setStep] = useState<WizardStep>(1);
   const [tipo, setTipo] = useState<MovementType>(initial?.tipo ?? draft?.tipo ?? "expense");
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [cachedCategories] = useState<Category[] | null>(readCachedCategories);
+  const [categories, setCategories] = useState<Category[]>(cachedCategories ?? []);
+  const [loadingCategories, setLoadingCategories] = useState(!cachedCategories);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     initial?.category.id ?? null,
@@ -91,24 +100,30 @@ export function MovementForm({
   hasAmount.current = expression.length > 0;
 
   const loadCategories = useCallback(async () => {
-    setLoadingCategories(true);
-    setCategoriesError(null);
     const userId = getSession()?.user.id ?? null;
+    const cached = (userId ? peekCategories(userId) : null) ?? cachedCategories;
+    if (cached && cached.length > 0) {
+      setCategories(cached);
+      setLoadingCategories(false);
+    } else {
+      setLoadingCategories(true);
+    }
+    setCategoriesError(null);
     try {
-      const data = await api.listCategories();
-      setCategories(data.items);
-      if (userId) writeCategoriesCache(userId, data.items);
+      const items = await refreshCategories(userId);
+      setCategories(items);
     } catch (error) {
-      const cached = userId ? readCategoriesCache(userId) : null;
-      if (cached && cached.length > 0) {
-        setCategories(cached);
+      const authFailure = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      const fallback = !authFailure ? ((userId ? peekCategories(userId) : null) ?? cached) : null;
+      if (fallback && fallback.length > 0) {
+        setCategories(fallback);
       } else {
         setCategoriesError(errorText(error, t, t("common.errorUnexpected")));
       }
     } finally {
       setLoadingCategories(false);
     }
-  }, [t]);
+  }, [cachedCategories, t]);
 
   useEffect(() => {
     void loadCategories();
@@ -311,13 +326,25 @@ export function MovementForm({
 
   return (
     <div className="space-y-4">
-      <Stepper
-        current={step}
-        total={3}
-        titles={stepTitles}
-        progressLabel={progressLabel}
-        announce={`${progressLabel}: ${stepTitles[step - 1]}`}
-      />
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <Stepper
+            current={step}
+            total={3}
+            titles={stepTitles}
+            progressLabel={progressLabel}
+            announce={`${progressLabel}: ${stepTitles[step - 1]}`}
+          />
+        </div>
+        <IconButton
+          label={t("common.cancel")}
+          onClick={onCancel}
+          disabled={saving}
+          className="h-11 w-11 shrink-0"
+        >
+          <X aria-hidden="true" className="h-5 w-5" />
+        </IconButton>
+      </div>
 
       {step === 1 ? (
         <MovementStepCategory
@@ -333,7 +360,6 @@ export function MovementForm({
           onSelect={handleCategorySelect}
           onRetry={() => void loadCategories()}
           onContinue={() => setStep(2)}
-          onCancel={onCancel}
         />
       ) : null}
 

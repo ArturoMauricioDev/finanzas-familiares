@@ -22,6 +22,8 @@ import {
   colorRoleClasses,
   getCategoryIcon,
 } from "@/lib/finance/categories";
+import { invalidateCategories } from "@/lib/finance/context";
+import { getSession } from "@/lib/session";
 import type { Category, MovementType } from "@/lib/types";
 
 const ICON_KEYS = Object.keys(categoryIcons);
@@ -193,6 +195,7 @@ export function CategoryManager() {
         icono: newIcon,
         color_rol: newColor,
       });
+      invalidateCategories(getSession()?.user.id ?? null);
       setCategories((current) => [...current, created]);
       setCreateOpen(false);
       resetCreate();
@@ -210,6 +213,7 @@ export function CategoryManager() {
     setError(null);
     try {
       const updated = await api.updateCategory(category.id, { nombre: renameValue.trim() });
+      invalidateCategories(getSession()?.user.id ?? null);
       setCategories((current) =>
         current.map((item) => (item.id === category.id ? { ...item, ...updated } : item)),
       );
@@ -228,6 +232,7 @@ export function CategoryManager() {
     setError(null);
     try {
       const updated = await api.archiveCategory(archiveTarget.id);
+      invalidateCategories(getSession()?.user.id ?? null);
       setCategories((current) =>
         current.map((item) => (item.id === archiveTarget.id ? { ...item, ...updated } : item)),
       );

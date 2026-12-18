@@ -72,7 +72,7 @@ export function MovementStepAmount({
       <SuccessMessage message={success} />
       <ErrorMessage message={saveError} />
 
-      <Button title={t("common.back")} variant="text" onPress={onBack} disabled={saving} />
+      <Button title={t("finance.new.back")} variant="text" onPress={onBack} disabled={saving} />
 
       <Dialog
         open={duplicate}

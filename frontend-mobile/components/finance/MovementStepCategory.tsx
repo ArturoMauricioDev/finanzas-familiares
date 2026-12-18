@@ -20,7 +20,6 @@ export interface MovementStepCategoryProps {
   onSelect: (categoryId: string) => void;
   onRetry: () => void;
   onContinue: () => void;
-  onCancel?: () => void;
 }
 
 /**
@@ -39,7 +38,6 @@ export function MovementStepCategory({
   onSelect,
   onRetry,
   onContinue,
-  onCancel,
 }: MovementStepCategoryProps) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -96,8 +94,6 @@ export function MovementStepCategory({
       {showContinue ? (
         <Button title={t("finance.new.continue")} onPress={onContinue} disabled={!selectedId} />
       ) : null}
-
-      {onCancel ? <Button title={t("common.cancel")} variant="text" onPress={onCancel} /> : null}
     </Card>
   );
 }

@@ -1,8 +1,10 @@
+import { X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 
 import { useI18n } from "../providers/LocaleProvider";
-import { Button, Stepper } from "../ui";
+import { useTheme } from "../providers/ThemeProvider";
+import { Button, IconButton, Stepper } from "../ui";
 import { ApiError, api } from "../../lib/api";
 import { track } from "../../lib/analytics";
 import {
@@ -11,7 +13,11 @@ import {
   type ErrorDescriptor,
 } from "../../lib/errors";
 import { isOnline } from "../../lib/finance/connectivity";
-import { readCategoriesCache, writeCategoriesCache } from "../../lib/finance/cache";
+import {
+  getMemoryCategories,
+  peekCategories,
+  refreshCategories,
+} from "../../lib/finance/context";
 import { enqueue, type QueuePayload } from "../../lib/finance/offline-queue";
 import { playConfirmSound } from "../../lib/finance/sounds";
 import {
@@ -66,6 +72,7 @@ export function MovementForm({
   onCancel,
 }: MovementFormProps) {
   const { t, formatLocale } = useI18n();
+  const { colors } = useTheme();
   const resolvedLocale = locale ?? formatLocale;
 
   const [step, setStep] = useState<WizardStep>(1);
@@ -112,24 +119,27 @@ export function MovementForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadCategories = useCallback(async (nextTipo: MovementType) => {
-    setLoadingCategories(true);
+  const loadCategories = useCallback(async () => {
     setCategoriesError(null);
     const session = await getSession();
     const userId = session?.user.id ?? null;
+    const cached = getMemoryCategories(userId) ?? (userId ? await peekCategories(userId) : null);
+    if (cached && cached.length > 0) {
+      setCategories(cached);
+      setLoadingCategories(false);
+    } else {
+      setLoadingCategories(true);
+    }
     try {
-      const response = await api.listCategories({ tipo: nextTipo });
-      setCategories(response.items);
-      if (userId) {
-        const existing = await readCategoriesCache(userId);
-        const others = (existing ?? []).filter((category) => category.tipo !== nextTipo);
-        await writeCategoriesCache(userId, [...others, ...response.items]);
-      }
+      const items = await refreshCategories(userId);
+      setCategories(items);
     } catch (err) {
-      const cached = userId ? await readCategoriesCache(userId) : null;
-      const cachedForTipo = cached?.filter((category) => category.tipo === nextTipo) ?? [];
-      if (cachedForTipo.length > 0) {
-        setCategories(cachedForTipo);
+      const authFailure = err instanceof ApiError && (err.status === 401 || err.status === 403);
+      const fallback = !authFailure
+        ? ((userId ? await peekCategories(userId) : null) ?? cached)
+        : null;
+      if (fallback && fallback.length > 0) {
+        setCategories(fallback);
       } else {
         setCategoriesError(toErrorDescriptor(err));
         setCategories([]);
@@ -140,8 +150,8 @@ export function MovementForm({
   }, []);
 
   useEffect(() => {
-    void loadCategories(tipo);
-  }, [loadCategories, tipo]);
+    void loadCategories();
+  }, [loadCategories]);
 
   const amountValue = evaluateExpression(expression);
   const amountValid = isAmountValid(amountValue);
@@ -314,13 +324,30 @@ export function MovementForm({
 
   return (
     <View style={{ gap: spacing[4] }}>
-      <Stepper
-        current={step}
-        total={3}
-        titles={stepTitles}
-        progressLabel={progressLabel}
-        announce={`${progressLabel}: ${stepTitles[step - 1]}`}
-      />
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-start",
+          gap: spacing[2],
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <Stepper
+            current={step}
+            total={3}
+            titles={stepTitles}
+            progressLabel={progressLabel}
+            announce={`${progressLabel}: ${stepTitles[step - 1]}`}
+          />
+        </View>
+        <IconButton
+          label={t("common.cancel")}
+          onPress={onCancel}
+          disabled={saving}
+        >
+          <X aria-hidden color={colors.onSurfaceVariant} size={20} />
+        </IconButton>
+      </View>
 
       {step === 1 ? (
         <MovementStepCategory
@@ -333,9 +360,8 @@ export function MovementForm({
           showContinue={readOnly || Boolean(initial)}
           onTipoChange={handleTipoChange}
           onSelect={handleCategorySelect}
-          onRetry={() => void loadCategories(tipo)}
+          onRetry={() => void loadCategories()}
           onContinue={() => setStep(2)}
-          onCancel={onCancel}
         />
       ) : null}
 

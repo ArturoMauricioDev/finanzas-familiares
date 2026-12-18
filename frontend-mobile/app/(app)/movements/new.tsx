@@ -5,13 +5,13 @@ import { useI18n } from "../../../components/providers/LocaleProvider";
 import { MovementForm } from "../../../components/finance/MovementForm";
 import { Button, ErrorMessage, Loading, Page } from "../../../components/ui";
 import { useAuthGuard } from "../../../hooks/useAuthGuard";
-import { api, ApiError, refreshSession } from "../../../lib/api";
+import { ApiError, refreshSession } from "../../../lib/api";
+import { peekFamily, refreshCategories, refreshFamily } from "../../../lib/finance/context";
 import {
   errorDescriptorText,
   toErrorDescriptor,
   type ErrorDescriptor,
 } from "../../../lib/errors";
-import { readFamilyCache, writeFamilyCache } from "../../../lib/finance/cache";
 import { listEntries, removeEntry, type QueueEntry } from "../../../lib/finance/offline-queue";
 import { clearSession, getSession } from "../../../lib/session";
 import type { FamilyDetail } from "../../../lib/types";
@@ -52,19 +52,27 @@ export default function NewMovementScreen() {
   );
 
   const loadFamily = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     const current = await getSession();
     const userId = current?.user.id ?? null;
+    const cached = userId ? await peekFamily(userId) : null;
+    if (cached) {
+      setFamily(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+    // Prefetch the catalog in parallel so the first step does not wait for a
+    // second round trip once the family arrives.
+    if (userId) void refreshCategories(userId).catch(() => {});
     try {
-      const data = await api.getFamily();
+      const data = await refreshFamily(userId);
       setFamily(data);
-      if (userId) await writeFamilyCache(userId, data);
     } catch (err) {
-      const cached = userId ? await readFamilyCache(userId) : null;
-      const offline = err instanceof ApiError && err.status === 0;
-      if (offline && cached) {
-        setFamily(cached);
+      const fallback = userId ? await peekFamily(userId) : null;
+      const authFailure = err instanceof ApiError && (err.status === 401 || err.status === 403);
+      if (fallback && !authFailure) {
+        setFamily(fallback);
       } else {
         await handleError(err);
       }

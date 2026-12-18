@@ -285,7 +285,7 @@ export function MovementStepDetails({
       ) : null}
 
       <Button title={t("finance.new.continue")} onPress={onContinue} />
-      <Button title={t("common.back")} variant="text" onPress={onBack} />
+      <Button title={t("finance.new.back")} variant="text" onPress={onBack} />
 
       <DatePickerDialog
         open={dateOpen}

@@ -62,9 +62,12 @@ cd frontend-web && pnpm run test:e2e --grep "Accesibilidad|Movimientos responsiv
 
 Resultado esperado: todas las suites en verde, sin deriva de tokens ni claves i18n faltantes; el e2e
 de Movimientos recorre el wizard de tres pasos (alta, historial, cierre y sincronización offline), las
-pruebas de web y móvil cubren los pasos, la descripción plegable y el guardado con `✓`, y las pruebas
-móviles de sonido cubren primer plano, modo silencio y fallo tolerado. El barrido de accesibilidad y
-responsive cubre `/movements`, `/movements/new`, `/movements/categories` y `/notifications`.
+pruebas de web y móvil cubren los pasos, la descripción plegable, el guardado con `✓`, el copy
+**Atrás** del wizard y la cancelación con **X** en cualquier paso, y las pruebas móviles de sonido
+cubren primer plano, modo silencio y fallo tolerado. Las pruebas de flujo cubren el render inmediato con
+categorías cacheadas y la petición única del catálogo al alternar Gastos/Ingresos. El barrido de
+accesibilidad y responsive cubre `/movements`, `/movements/new`, `/movements/categories` y
+`/notifications`.
 
 ## Escenarios de validación manual
 
@@ -172,10 +175,49 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 - Simular un fallo de audio (o denegar/romper el módulo): la navegación y el guardado continúan sin
   error visible.
 
+### 11. Arranque rápido del wizard (FR-055, SC-011)
+
+- Abrir **Movimientos** una vez (calienta familia y catálogo) y luego abrir el alta: el paso 1 aparece
+  con las categorías de inmediato, sin indicador bloqueante, mientras se revalidan los datos.
+- En la pestaña de red (web) o logs de peticiones (móvil), comprobar que historial y alta comparten
+  las peticiones en vuelo: no se repiten `GET /family` ni `GET /categories` por navegar entre ambos.
+- En el paso 1, alternar **Gastos** / **Ingresos** varias veces: no se repite `GET /categories`; el
+  catálogo completo se pidió una vez sin `tipo`.
+- Como administrador, crear/renombrar/archivar una categoría y volver a abrir el alta: el catálogo
+  revalida y refleja el cambio (la categoría archivada deja de ofrecerse; la nueva aparece).
+- Con caché disponible y sin red: el paso 1 sigue mostrando el catálogo cacheado y el alta offline
+  funciona según el escenario 8. Sin caché y con error de red: se mantiene el estado de error con
+  reintento. Con sesión caducada (`401`/`403`): no se muestra la caché y aplica `useAuthGuard`.
+- Revisar que la caché de un usuario no aparece al iniciar sesión con otra cuenta en el mismo
+  dispositivo.
+- Medición (pendiente T171): ejecutar con Playwright y con Maestro/`adb` en dispositivo o emulador,
+  registrar tiempos de apertura y número de peticiones antes/después en este apartado. En este entorno
+  no hay `adb`/Maestro ni Chromium operativo (`libnspr4`), por lo que no hay cifras registradas.
+
+Resultado esperado: apertura con caché sin bloqueo, ≤ 2 peticiones paralelas compartidas por apertura,
+una sola petición de catálogo por sesión de wizard y catálogo actualizado tras mutaciones.
+
+### 12. Copy Atrás y cancelar con X (FR-056, FR-057)
+
+- Abrir el alta y avanzar al paso 2: el botón secundario de retroceso dice **Atrás** (en inglés
+  **Back**), no «Volver»; lo mismo en el paso 3. El resto de la app conserva «Volver».
+- Comprobar que la **X** está en la parte superior derecha del wizard en los pasos 1, 2 y 3, tiene
+  nombre accesible **Cancelar**, foco visible y área táctil ≥ 44.
+- Pulsar la X en el paso 1, en el paso 2 y en el paso 3 (con datos ya capturados): en todos los casos
+  vuelve al historial de inmediato, sin diálogo de confirmación y sin guardar el borrador.
+- Verificar que ya no existe el botón **Cancelar** inferior del paso 1, en web ni en móvil.
+- En edición, pulsar la **X** y comprobar que vuelve al historial sin modificar el movimiento; con el
+  guardado en curso la X aparece deshabilitada.
+
+Resultado esperado: una única acción de cancelar (X) disponible en todo el wizard, descarte inmediato
+del borrador y copy **Atrás** solo en el wizard.
+
 ## Criterios de salida
 
 - `pytest` y las suites de web/móvil en verde.
 - `check-shared` y `check-ui` sin deriva.
-- Los 10 criterios de éxito de `spec.md` verificables: SC-001…SC-010.
+- Los 11 criterios de éxito de `spec.md` verificables: SC-001…SC-011.
+- Copy **Atrás** del wizard y cancelación con **X** en los tres pasos comprobados en web y móvil
+  (FR-056, FR-057).
 - Matriz de 8 estados cubierta en cada pantalla nueva (ver `ux-checklist.md`).
 - Accesibilidad AA sin violaciones en las pantallas nuevas.

@@ -105,7 +105,7 @@ export function MovementStepAmount({
 
       <div className="mt-4">
         <Button variant="text" onClick={onBack} disabled={saving}>
-          {t("common.back")}
+          {t("finance.new.back")}
         </Button>
       </div>
     </Card>

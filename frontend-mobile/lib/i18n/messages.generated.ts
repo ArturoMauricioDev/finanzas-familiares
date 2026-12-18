@@ -454,6 +454,7 @@ export const messages = {
       },
       "progress": "Paso {current} de {total}",
       "continue": "Continuar",
+      "back": "Atrás",
       "description": {
         "expand": "Mostrar descripción",
         "collapse": "Ocultar descripción"
@@ -1074,6 +1075,7 @@ export const messages = {
       },
       "progress": "Step {current} of {total}",
       "continue": "Continue",
+      "back": "Back",
       "description": {
         "expand": "Show description",
         "collapse": "Hide description"

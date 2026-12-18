@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { refreshCategories, refreshFamily } from "@/lib/finance/context";
 import { formatDate } from "@/lib/format";
 import type { Category, FamilyDetail, MovementListResponse, Product } from "@/lib/types";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
@@ -62,14 +63,24 @@ export default function MovementsPage() {
   const isAdmin = session?.user.role === "admin";
 
   const loadContext = useCallback(async () => {
+    if (!session?.user.id) return;
     try {
-      const [familyData, categoryData] = await Promise.all([api.getFamily(), api.listCategories()]);
+      const [familyData, categoryItems] = await Promise.all([
+        refreshFamily(session.user.id),
+        refreshCategories(session.user.id),
+      ]);
       setFamily(familyData);
-      setCategories(categoryData.items);
+      setCategories(categoryItems);
     } catch {
       // The list itself surfaces the actionable error; context is best-effort.
     }
-  }, []);
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    if (!ready || !session) return;
+    // Warm the route and the shared bootstrap data before the user taps.
+    router.prefetch("/movements/new");
+  }, [ready, session, router]);
 
   useEffect(() => {
     let cancelled = false;

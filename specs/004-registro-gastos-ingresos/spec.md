@@ -69,6 +69,35 @@ Decisiones sobre el registro de movimientos en móvil y web (botón `+`, sonidos
   tras guardar correctamente, con la app en primer plano y respetando el modo silencio. No suena ante
   errores de validación, red o aviso de duplicado, y un fallo de audio no bloquea el guardado.
 
+### Session 2026-12-18
+
+Decisiones sobre el arranque rápido del wizard de movimiento en web y móvil (sin cambios de contrato).
+
+- **Contexto cacheado por usuario**: familia y catálogo se guardan por `user.id` en memoria y
+  almacenamiento local (localStorage en web, AsyncStorage en móvil). Abrir el wizard con contexto
+  cacheado DEBE renderizar el paso 1 de inmediato sin indicador bloqueante y revalidar contra la API en
+  segundo plano. La caché de un usuario nunca se comparte con otro.
+- **Sin cascada de red**: al entrar al alta se lanzan en paralelo las peticiones de familia y catálogo;
+  las peticiones en vuelo se deduplican entre historial y wizard para no repetir `GET /family` ni
+  `GET /categories` al navegar.
+- **Categorías completas una sola vez**: el wizard obtiene el catálogo completo (`GET /categories` sin
+  `tipo`) y filtra Gastos/Ingresos en cliente; cambiar de pestaña no repite la petición.
+- **Precalentamiento**: en web, la lista de Movimientos precarga la ruta `/movements/new` y calienta el
+  contexto compartido; en móvil, la pestaña de Movimientos calienta el mismo contexto antes de abrir el
+  wizard.
+- **Invalidación**: crear, renombrar o archivar una categoría limpia la caché de categorías del usuario
+  para que la siguiente apertura revalide; la caché de familia se conserva.
+- **Fallos**: si la revalidación falla con datos cacheados disponibles, el wizard conserva el catálogo
+  cacheado (comportamiento offline de la spec); si no hay caché, mantiene los estados de carga, error
+  con reintento y vacío ya especificados. Un error de autenticación (`401`/`403`) no DEBE sustituirse
+  por la caché: sigue el flujo de sesión de `useAuthGuard`.
+- **Verificación**: la apertura con caché y la petición única de categorías se cubren con pruebas de
+  flujo en web y móvil; la medición de tiempos en dispositivo/e2e queda pendiente de un entorno con
+  `adb`/Maestro y navegador Playwright operativo (ver `quickstart.md`).
+- Q: Al pulsar la X para cancelar el wizard, ¿debe descartar de inmediato lo escrito o pedir confirmación si ya hay datos capturados? → A: Descartar de inmediato (la X cierra el wizard y vuelve al historial en cualquier paso, sin diálogo, igual que el actual Cancelar).
+- Q: ¿El cambio de «Volver» a «Atrás» debe aplicarse solo al botón del wizard de movimientos o al texto común de volver en toda la app? → A: Solo en el wizard (clave propia con «Atrás» / «Back»; el resto de la app conserva «Volver»).
+- Q: La X superior derecha, ¿sustituye al botón «Cancelar» que hoy aparece en el paso 1 o debe mantenerse también abajo? → A: Sustituir al Cancelar inferior (la X es la única acción de cancelar del wizard en todos los pasos).
+
 ## Nota de gobierno (enmienda constitucional v1.2.0 aprobada)
 
 La **ventana de gracia de 7 días** para editar el mes anterior requería modificar la Constitución
@@ -336,6 +365,9 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   guardado continúan sin mostrar error al usuario.
 - **Guardado fallido con `✓`**: ante error de validación, red o aviso de duplicado, no se reproduce el
   sonido de confirmación.
+- **Cancelación con X**: al pulsar la X del wizard en cualquier paso se descarta el borrador de
+  inmediato y se vuelve al historial, sin diálogo de confirmación; no queda un segundo botón
+  «Cancelar» en el paso 1.
 
 ## Requirements *(mandatory)*
 
@@ -379,6 +411,19 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   reproducirse con la app en primer plano y respetando el modo silencio del dispositivo; un fallo de audio
   NO DEBE bloquear la navegación ni el guardado. El sonido de confirmación NO DEBE sonar en errores de
   validación, red o aviso de duplicado.
+- **FR-055**: Al abrir el wizard, el sistema DEBE reutilizar la familia y el catálogo cacheados del
+  usuario para renderizar el paso 1 sin esperar a la red, revalidar en segundo plano con familia y
+  catálogo solicitados en paralelo y peticiones en vuelo deduplicadas con el historial, obtener el
+  catálogo completo una sola vez para las pestañas Gastos/Ingresos y refrescar la caché de categorías
+  tras crear, renombrar o archivar una categoría. La caché DEBE estar aislada por usuario y un error de
+  autenticación no DEBE resolverse con datos cacheados.
+- **FR-056**: En el wizard de movimientos, el botón para retroceder DEBE mostrar **Atrás** / **Back**
+  en lugar de «Volver»; el cambio DEBE limitarse al wizard y no alterar el copy común de otras
+  pantallas.
+- **FR-057**: El wizard de movimientos DEBE mostrar una **X** en la parte superior derecha, visible en
+  los tres pasos, con nombre accesible **Cancelar** / **Cancel** y tamaño táctil ≥ 44. Al pulsarla
+  DEBE descartar el borrador de inmediato y volver al historial sin diálogo de confirmación. La X
+  sustituye al botón **Cancelar** inferior del paso 1, que DEBE retirarse.
 
 #### Historial y totales
 - **FR-015**: El historial DEBE mostrar el mes completo agrupado por día, con subtotal en cada día.
@@ -493,6 +538,10 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - **SC-009**: Al menos el **90 %** de los usuarios completa su primer registro con éxito al primer intento.
 - **SC-010**: Las pantallas nuevas cumplen accesibilidad AA sin violaciones detectadas por las pruebas
   automáticas de accesibilidad, y operan sin recorte a 200 % de zoom y con texto grande.
+- **SC-011**: Con contexto cacheado de un usuario, el **100 %** de las aperturas del wizard muestra el
+  paso 1 sin indicador bloqueante y revalida sin duplicar peticiones; cambiar entre Gastos e Ingresos
+  no repite `GET /categories`; tras crear, renombrar o archivar una categoría, el siguiente listado
+  revalida y refleja el cambio en el **100 %** de las comprobaciones.
 
 ## Assumptions
 

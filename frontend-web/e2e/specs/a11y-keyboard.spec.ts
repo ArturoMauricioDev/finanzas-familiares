@@ -57,6 +57,21 @@ test.describe("Accesibilidad (teclado)", () => {
     );
   });
 
+  test("la X de cancelar del wizard es alcanzable con Tab y expone su nombre", async ({
+    openAs,
+  }) => {
+    const page = await openAs("admin", { path: "/movements/new" });
+    const cancel = page.getByRole("button", { name: "Cancelar" });
+
+    await expect(cancel).toBeVisible();
+    for (let index = 0; index < 20; index += 1) {
+      await page.keyboard.press("Tab");
+      if (await cancel.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(cancel).toBeFocused();
+    await expect(cancel).toHaveAccessibleName("Cancelar");
+  });
+
   test("las flechas cambian el tema dentro del grupo de radios", async ({ openAs }) => {
     const page = await openAs("admin", { path: "/settings" });
 

@@ -266,8 +266,97 @@
   mantener el `IconButton` de texto (no cumple el relleno circular pedido); un `FAB` flotante nuevo
   (cambia la jerarquía y la posición que la spec manda conservar).
 
+## Enmienda 2026-12-18 — Carga rápida del wizard
+
+### 24. Contexto de finanzas stale-while-revalidate por usuario
+
+- **Decision**: `lib/finance/context.ts` en web y móvil expone `peekFamily`/`peekCategories` (memoria y
+  luego `localStorage`/`AsyncStorage`) y `refreshFamily`/`refreshCategories` (API, memoria y caché). Las
+  peticiones en vuelo se comparten por `user.id` con un `Map`, de modo que historial y wizard no
+  duplican `GET /family` ni `GET /categories`. `invalidateCategories` incrementa la versión, borra la
+  memoria y llama a `clearCategoriesCache`; si una petición antigua termina después, no repuebla la
+  caché. `resetFinanceContextForTests` limpia los mapas entre pruebas.
+- **Rationale**: FR-055/SC-011. La latencia percibida del primer paso dependía de dos viajes en serie
+  (familia → categorías) y de una petición por pestaña; mostrar caché mientras se revalida elimina el
+  bloqueo sin romper el contrato ni la autoridad del backend. Aislar por `user.id` evita fugas entre
+  cuentas en un mismo dispositivo.
+- **Alternatives considered**: caché global sin usuario (riesgo de datos de otra cuenta); revalidar
+  solo al montar sin deduplicar (el historial y el wizard duplican peticiones); confiar en la caché sin
+  revalidar (catálogo obsoleto); descartar la respuesta en vuelo con un flag booleano (una segunda
+  mutación podría quedar pisada; la versión lo evita).
+
+### 25. Arranque en paralelo y catálogo completo una vez
+
+- **Decision**: la pantalla de alta lanza familia y catálogo en paralelo (`Promise.all`/llamadas
+  concurrentes) y pinta el paso 1 con lo cacheado. En móvil `MovementForm` llama a `listCategories()`
+  sin `tipo` y filtra las pestañas Gastos/Ingresos en cliente; cambiar de pestaña no solicita de nuevo.
+  La lista de Movimientos web usa `router.prefetch("/movements/new")` y calienta el contexto; la
+  pestaña móvil usa el mismo contexto. Ante error, se conserva lo cacheado salvo `401`/`403`, que sigue
+  el flujo de sesión.
+- **Rationale**: FR-003/FR-055 y plan `Performance Goals`. Reduce la apertura a ≤ 2 peticiones
+  paralelas compartidas y elimina el viaje extra al tocar Ingresos.
+- **Alternatives considered**: pedir categorías por `tipo` en cada pestaña (consistente con la API pero
+  más lento y con parpadeo); esperar `getFamily` antes de pedir categorías (cascada original);
+  precargar datos en el servidor de Next (mayor complejidad y no sirve a la app móvil).
+
+### 26. Invalidación del catálogo tras mutaciones
+
+- **Decision**: `CategoryManager` de web y móvil llama a `invalidateCategories(userId)` después de
+  crear, renombrar o archivar una categoría; la caché de familia no se invalida. La siguiente apertura
+  del wizard revalida con `GET /categories`.
+- **Rationale**: FR-055 y US4. Sin invalidación, el wizard podría ofrecer una categoría recién
+  archivada o no mostrar la nueva durante el resto de la sesión.
+- **Alternatives considered**: actualizar la caché local con la respuesta de la mutación (más complejo
+  para archivar/renombrar y fácil de desincronizar con productos); TTL corto (sigue mostrando datos
+  obsoletos tras la mutación).
+
+### 27. Medición y verificación
+
+- **Decision**: las pruebas Jest de web y móvil verifican el render inmediato con categorías cacheadas
+  y que alternar Gastos/Ingresos no repite `listCategories`; el contexto se reinicia en `beforeEach`.
+  La medición temporal (Playwright trace/`performance.mark` en web y Maestro/`performance.mark` en
+  móvil) requiere Chromium con dependencias del sistema (`libnspr4`) y `adb`/Maestro con dispositivo o
+  emulador; en este entorno no están disponibles, por lo que T170 queda abierta con ese bloqueo
+  documentado.
+- **Rationale**: FR-055/SC-011 y la instrucción de medir antes de optimizar; no se inventan cifras sin
+  instrumento.
+- **Alternatives considered**: declarar la mejora solo por inspección del código (no verificable);
+  añadir una librería de métricas nueva (fuera de alcance y sin dispositivo donde medirla).
+
+## Enmienda 2026-12-18 — Copy Atrás y cancelar con X
+
+### 28. Copy «Atrás» acotado al wizard
+
+- **Decision**: se añade `finance.new.back` («Atrás» / «Back») en `shared/i18n/{es,en}.json` y se usa
+  en los botones de retroceso de los pasos 2 y 3 del wizard. `common.back` sigue siendo «Volver» en el
+  resto de la app.
+- **Rationale**: FR-056 y la clarificación de que el cambio es solo del wizard. Evita alterar el copy
+  de onboarding, ajustes, detalle de movimiento y otras pantallas que reutilizan `common.back`.
+- **Alternatives considered**: cambiar `common.back` globalmente (propaga el cambio fuera de alcance);
+  hardcodear «Atrás» en los componentes (rompe i18n y la paridad es/en); reutilizar un texto del
+  backend (no es copy del servidor).
+
+### 29. Botón X de cancelar en el encabezado del wizard
+
+- **Decision**: el wizard envuelve el `Stepper` y un botón icono `X` en una fila superior alineada a
+  la derecha, visible en los pasos 1, 2 y 3. El botón invoca `onCancel` de inmediato, sin confirmación,
+  tiene nombre accesible `common.cancel` (**Cancelar** / **Cancel**), foco visible y touch ≥ 44; se
+  deshabilita mientras `saving`. Se retira el botón **Cancelar** inferior del paso 1 en web y móvil.
+- **Rationale**: FR-057 y las clarificaciones de producto: cancelar desde cualquier paso con un único
+  control, descartando el borrador local como hacía el Cancelar existente. Reutiliza el icono `X` de
+  Lucide y los componentes/tokens existentes, sin añadir un diálogo ni estado nuevo.
+- **Alternatives considered**: mantener ambos botones de cancelar (dos controles para la misma acción
+  y ruido en el paso 1); pedir confirmación (la spec resolvió descarte inmediato y el borrador no
+  persiste); poner la X en el header de `Page` (quedaría fuera del wizard y no sería visible en todos
+  los pasos ni en editores con su propio header); usar un enlace de texto «Cancelar» (no cumple la X
+  superior derecha).
+
 ## Open Questions Resolved
 
 No quedan `NEEDS CLARIFICATION`: las decisiones de producto se resolvieron en la spec y las técnicas
 en este documento. La enmienda 2026-12-17 no abre incógnitas: el wizard y los sonidos se resolvieron en
-R18–R23 y en `contracts/movement-wizard.md`, sin afectar al backend ni al contrato de API.
+R18–R23 y en `contracts/movement-wizard.md`, sin afectar al backend ni al contrato de API. La enmienda
+2026-12-18 tampoco: la caché y el arranque paralelo se resuelven en R24–R27 y en
+`contracts/movement-wizard.md` §10, sin cambios de API; la medición en dispositivo se registra como
+verificación pendiente. La ampliación de copy Atrás y cancelación con X se resuelve en R28–R29 y en
+`contracts/movement-wizard.md` §1–§3/§9, sin cambios de backend, API, datos ni tokens.

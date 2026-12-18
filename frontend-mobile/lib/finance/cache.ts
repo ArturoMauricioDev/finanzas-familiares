@@ -107,6 +107,19 @@ export async function writeCategoriesCache(
   await write(storage, CATALOG_CACHE_KEY, state);
 }
 
+export async function clearCategoriesCache(
+  userId: string,
+  storage: CacheStorage = defaultStorage(),
+): Promise<void> {
+  const state = await read<CatalogCacheState>(storage, CATALOG_CACHE_KEY, {
+    version: 1,
+    byUser: {},
+  });
+  if (!(userId in state.byUser)) return;
+  delete state.byUser[userId];
+  await write(storage, CATALOG_CACHE_KEY, state);
+}
+
 export async function readProductsCache(
   userId: string,
   categoryId: string,

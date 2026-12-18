@@ -139,7 +139,7 @@ export function MovementStepDetails({
         <div className="flex flex-wrap gap-2">
           <Button onClick={onContinue}>{t("finance.new.continue")}</Button>
           <Button variant="text" onClick={onBack}>
-            {t("common.back")}
+            {t("finance.new.back")}
           </Button>
         </div>
       </div>

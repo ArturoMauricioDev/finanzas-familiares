@@ -21,7 +21,6 @@ export interface MovementStepCategoryProps {
   onSelect: (categoryId: string) => void;
   onRetry: () => void;
   onContinue: () => void;
-  onCancel?: () => void;
 }
 
 /**
@@ -41,7 +40,6 @@ export function MovementStepCategory({
   onSelect,
   onRetry,
   onContinue,
-  onCancel,
 }: MovementStepCategoryProps) {
   const { t } = useI18n();
 
@@ -101,17 +99,6 @@ export function MovementStepCategory({
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={onContinue} disabled={!selectedId}>
             {t("finance.new.continue")}
-          </Button>
-          {onCancel ? (
-            <Button variant="text" onClick={onCancel}>
-              {t("common.cancel")}
-            </Button>
-          ) : null}
-        </div>
-      ) : onCancel ? (
-        <div className="mt-4">
-          <Button variant="text" onClick={onCancel}>
-            {t("common.cancel")}
           </Button>
         </div>
       ) : null}

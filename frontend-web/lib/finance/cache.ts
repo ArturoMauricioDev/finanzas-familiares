@@ -94,6 +94,17 @@ export function writeCategoriesCache(
   write(storage, CATALOG_CACHE_KEY, state);
 }
 
+export function clearCategoriesCache(
+  userId: string,
+  storage: Storage | null = defaultStorage(),
+): void {
+  if (!storage) return;
+  const state = read<CatalogCacheState>(storage, CATALOG_CACHE_KEY, { version: 1, byUser: {} });
+  if (!(userId in state.byUser)) return;
+  delete state.byUser[userId];
+  write(storage, CATALOG_CACHE_KEY, state);
+}
+
 export function readProductsCache(
   userId: string,
   categoryId: string,

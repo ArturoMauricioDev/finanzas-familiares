@@ -131,6 +131,11 @@ describe("mobile movement edit (US3)", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
     expect(await screen.findByText("Paso 3 de 3")).toBeTruthy();
 
+    await fireEvent.press(screen.getByRole("button", { name: "Atrás" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeTruthy();
+
     await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
 
     await waitFor(() => expect(mockedApi.updateMovement).toHaveBeenCalledTimes(1));
@@ -162,6 +167,20 @@ describe("mobile movement edit (US3)", () => {
     const confirm = screen.getByRole("button", { name: "Confirmar monto" });
     expect(confirm.props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.press(confirm);
+    expect(mockedApi.updateMovement).not.toHaveBeenCalled();
+
+    expect(screen.queryByText("Cancelar")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+    expect(mockRouter.replace).toHaveBeenCalledWith("/movements");
+  });
+
+  it("cancels an editable movement from the header X without saving", async () => {
+    await renderWithProviders(<MovementDetailScreen />);
+
+    expect(await screen.findByText("Paso 1 de 3")).toBeTruthy();
+    expect(screen.queryByText("Cancelar")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+    expect(mockRouter.replace).toHaveBeenCalledWith("/movements");
     expect(mockedApi.updateMovement).not.toHaveBeenCalled();
   });
 

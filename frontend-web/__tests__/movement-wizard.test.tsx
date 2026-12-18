@@ -127,7 +127,8 @@ describe("web movement wizard", () => {
     await screen.findByRole("button", { name: /Alimentación/ });
 
     pickCategory();
-    fireEvent.click(await screen.findByRole("button", { name: "Volver" }));
+    expect(screen.queryByRole("button", { name: "Volver" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Atrás" }));
     expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Ingresos" }));
@@ -147,7 +148,7 @@ describe("web movement wizard", () => {
       target: { value: "Compra semanal" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Atrás" }));
     expect(await screen.findByText("Paso 1 de 3")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Alimentación/ }));
@@ -156,6 +157,62 @@ describe("web movement wizard", () => {
     expect(screen.getByRole("textbox", { name: "Descripción (opcional)" })).toHaveValue(
       "Compra semanal",
     );
+  });
+
+  it("uses Atrás on the amount step and returns to the details step", async () => {
+    render(<MovementForm currency="MXN" />);
+
+    await reachAmountStep();
+    expect(screen.getByRole("button", { name: "Atrás" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Volver" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Atrás" }));
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+  });
+
+  it("shows a single cancel X in every step and cancels immediately without confirmation", async () => {
+    const onCancel = jest.fn();
+    render(<MovementForm currency="MXN" onCancel={onCancel} />);
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    expect(screen.getAllByRole("button", { name: "Cancelar" })).toHaveLength(1);
+    expect(screen.queryByText("Cancelar")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    pickCategory();
+    expect(await screen.findByText("Paso 2 de 3")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Cancelar" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Cancelar" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("disables the cancel X while saving", async () => {
+    let resolveSave!: (value: Movement) => void;
+    mockedApi.createMovement.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    render(<MovementForm currency="MXN" />);
+
+    await reachAmountStep();
+    typeDigits("2500");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar monto" }));
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+
+    resolveSave(movement);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled());
   });
 
   it("starts the description collapsed and preserves its text while collapsed", async () => {

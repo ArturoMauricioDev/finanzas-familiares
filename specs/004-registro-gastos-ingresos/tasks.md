@@ -7,9 +7,9 @@ description: "Task list for 004-registro-gastos-ingresos"
 
 **Input**: Design documents from `/home/toor/finanzas-familiares/specs/004-registro-gastos-ingresos/`
 
-**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7 + enmienda 2026-12-17), `research.md`,
-`data-model.md`, `contracts/`, `quickstart.md`, `.specify/memory/constitution.md` (v1.3.0),
-`.opencode/skills/kitho-ux/SKILL.md`.
+**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7 + enmiendas 2026-12-17 y 2026-12-18),
+`research.md`, `data-model.md`, `contracts/`, `quickstart.md`, `.specify/memory/constitution.md`
+(v1.3.0), `.opencode/skills/kitho-ux/SKILL.md`.
 
 **Tests**: Incluidos. El plan (`Testing and Quality Gates`), el DoD de UI (`docs/ux-playbook.md` §10) y
 FR-052/SC-010 exigen `pytest`, `lint`, `typecheck`, `test` y `jest-axe` en verde.
@@ -451,6 +451,7 @@ Task: "frontend-mobile/assets/sounds/{add,confirm}.wav"
 - DoD de UI en cada pantalla: 8 estados, copy es/en, cero valores fuera de tokens, foco/teclado/live regions, `jest-axe` y 375/768/1024/1440 px.
 - Sin jerga de modelo en la UI; permisos explicados, nunca ocultos sin explicación.
 - Enmienda 2026-12-17: el wizard conserva una única acción primaria por paso, no añade botón de guardar aparte, la descripción plegada no descarta texto y el sonido es refuerzo (nunca la única señal de éxito); se documenta en `contracts/movement-wizard.md`.
+- Enmienda 2026-12-18: la caché de familia/catálogo es por usuario, el paso 1 se pinta antes de la red cuando hay caché, las peticiones se deduplican y el catálogo se invalida tras mutaciones; se documenta en `contracts/movement-wizard.md` §10.
 - Commit tras cada tarea o grupo lógico.
 
 ---
@@ -559,3 +560,118 @@ modo silencio. Repetir en edición con la descripción plegada.
 ### Polish de la enmienda
 
 - [ ] T159 Ejecutar `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs`, y en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test` más el e2e de `/movements/new`; corregir regresiones del wizard y validar manualmente los escenarios 2, 5 y 10 de `specs/004-registro-gastos-ingresos/quickstart.md` (FR-053, FR-054, SC-001, SC-009, SC-010).
+
+---
+
+## Phase 14: Enmienda 2026-12-18 — Carga rápida del wizard (FR-055, SC-011)
+
+**Goal**: abrir el alta de movimiento con el menor número de viajes de red y sin bloquear el paso 1:
+contexto de familia y catálogo cacheado por usuario, revalidación en segundo plano con peticiones en
+paralelo y deduplicadas, catálogo completo solicitado una sola vez para Gastos/Ingresos e invalidación
+de categorías tras mutarlas. Sin cambios de backend, contrato ni tokens.
+
+**Independent Test**: con el contexto cacheado de un usuario, abrir el wizard muestra el paso 1 de
+inmediato; en la pestaña de red no se duplican `GET /family`/`GET /categories` entre historial y alta,
+cambiar Gastos/Ingresos no repite la petición y tras crear/renombrar/archivar una categoría la
+siguiente apertura refleja el cambio.
+
+**Base**: complementa la Fase 13 y las tareas de offline T119; no renumera tareas anteriores
+(T001–T159 quedan como están).
+
+- [X] T160 [P] [US1] Crear `frontend-web/lib/finance/context.ts` y `frontend-mobile/lib/finance/context.ts`: `peekFamily`/`peekCategories` (memoria y caché local por `user.id`), `refreshFamily`/`refreshCategories` con deduplicación de peticiones en vuelo, versión para ignorar respuestas obsoletas, `invalidateCategories` y `resetFinanceContextForTests` (FR-055, SC-011).
+- [X] T161 [P] [US4] Añadir `clearCategoriesCache(userId)` a `frontend-web/lib/finance/cache.ts` y `frontend-mobile/lib/finance/cache.ts` para borrar solo el catálogo del usuario sin tocar la familia (FR-055).
+- [X] T162 [US1] Actualizar `frontend-web/components/finance/MovementForm.tsx`: inicializar categorías desde la caché (`peekCategories`) sin estado de carga bloqueante si existen, y revalidar con `refreshCategories` conservando la caché ante error sin `401`/`403` (FR-055, FR-003).
+- [X] T163 [US1] Actualizar `frontend-web/app/(app)/movements/new/page.tsx`: hidratar la moneda desde la familia cacheada, lanzar `refreshCategories` y `refreshFamily` en paralelo y mantener los estados de carga/error con reintento existentes cuando no hay caché (FR-055, SC-011).
+- [X] T164 [US1] En `frontend-web/app/(app)/movements/page.tsx`, usar `refreshFamily`/`refreshCategories` para calentar el contexto compartido y `router.prefetch("/movements/new")` al montar la pantalla autenticada (FR-055).
+- [X] T165 [US1] Actualizar `frontend-mobile/components/finance/MovementForm.tsx`: hidratar categorías desde memoria/caché, llamar a `listCategories()` completo una sola vez sin `tipo`, filtrar las pestañas en cliente sin repetir la petición y conservar el reintento en el paso 1 (FR-055, FR-003, SC-011).
+- [X] T166 [US1] Actualizar `frontend-mobile/app/(app)/movements/new.tsx`: hidratar la familia desde caché, lanzar el catálogo en paralelo y no usar la caché ante `401`/`403` (FR-055).
+- [X] T167 [US1] En `frontend-mobile/app/(app)/(tabs)/movements.tsx`, usar `refreshFamily`/`refreshCategories` para calentar el mismo contexto compartido que el wizard (FR-055).
+- [X] T168 [US4] En `frontend-web/components/finance/CategoryManager.tsx` y `frontend-mobile/components/finance/CategoryManager.tsx`, llamar a `invalidateCategories` tras crear, renombrar o archivar una categoría para que la siguiente apertura del wizard revalide (FR-055, US4).
+- [X] T169 [P] [US1] Añadir pruebas de render inmediato con categorías cacheadas en `frontend-web/__tests__/finance-flow.test.tsx` y `frontend-mobile/__tests__/finance-flow.test.tsx`, reiniciar el contexto en `beforeEach` y actualizar la prueba móvil de pestañas para exigir una única llamada `listCategories()` sin `tipo` (FR-055, SC-011).
+- [X] T170 [US1] Verificar la enmienda: `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs`, `git diff --check`, `pnpm run lint`, `pnpm run typecheck` y suites completas de web y móvil en verde (FR-055, SC-011).
+- [ ] T171 [US1] Medir la carga del wizard con línea base y resultado en web (Playwright trace/`performance.mark`) y móvil (Maestro + `performance.mark`) y registrar tiempos/peticiones en `quickstart.md`; bloqueado en este entorno por falta de `adb`/Maestro y de dependencias de Chromium (`libnspr4`) (FR-055, SC-011).
+
+### Resultado de la ejecución (2026-12-18, Fase 14)
+
+- Web: `lint`, `typecheck` y suite completa **244 passed**, 34 suites.
+- Móvil: `typecheck` y suite completa **248 passed**, 39 suites; `lint` sin errores (warnings
+  preexistentes de `set-state-in-effect`/orden de imports).
+- Guardas: `check-shared`, `check-ui` (145 archivos), `check-contrast` (38 pares) y `git diff --check`
+  en verde; build de producción de Next compilado durante la validación previa.
+- T171 (medición) queda pendiente y bloqueada: no hay `adb` ni Maestro en el entorno y Chromium no
+  arranca por falta de `libnspr4`; no se registran cifras de rendimiento no medidas.
+
+---
+
+## Phase 15: Enmienda 2026-12-18 — Copy Atrás y cancelar con X (FR-056, FR-057)
+
+**Goal**: en web y móvil, el botón de retroceso del wizard de movimientos dice **Atrás** / **Back**
+(solo dentro del wizard) y el encabezado muestra una **X** en la parte superior derecha, visible en
+los pasos 1, 2 y 3, que descarta el borrador de inmediato y vuelve al historial sin confirmación; la X
+sustituye al botón **Cancelar** inferior del paso 1. Sin cambios de backend, API, datos ni tokens.
+
+**Independent Test**: abrir el alta → comprobar la **X** con nombre accesible **Cancelar** en el
+encabezado del paso 1 (sin botón Cancelar inferior) → elegir categoría → ver **Atrás** en el paso 2 →
+**Continuar** → ver **Atrás** en el paso 3 → pulsar la **X** en cualquier paso y volver al historial de
+inmediato sin diálogo ni guardado. Repetir en edición y en modo de solo lectura.
+
+**Base**: complementa las Fases 13–14 y no renumera tareas anteriores (T001–T171 quedan como están).
+Tareas de la enmienda: T172–T185.
+
+### Tests de la enmienda
+
+- [X] T172 [P] [US1] Actualizar `frontend-web/__tests__/movement-wizard.test.tsx`: exigir **Atrás** (y nunca «Volver») en el retroceso de los pasos 2 y 3; **X** con nombre accesible **Cancelar** visible en los pasos 1–3, deshabilitada mientras `saving`, que llama a `onCancel` de inmediato sin diálogo; ausencia del botón **Cancelar** inferior en el paso 1; `jest-axe` sin violaciones (FR-056, FR-057, SC-010).
+- [X] T173 [P] [US1] Actualizar `frontend-mobile/__tests__/movement-wizard.test.tsx` con paridad RNTL: **Atrás** en los pasos 2 y 3, **X** con `accessibilityLabel` **Cancelar** y touch ≥ 44 visible en los tres pasos, deshabilitada mientras `saving`, `onPress` invoca `onCancel` sin confirmación y no existe el **Cancelar** inferior del paso 1 (FR-056, FR-057, SC-010).
+- [X] T174 [P] [US3] Actualizar `frontend-web/__tests__/movement-edit.test.tsx` y `frontend-mobile/__tests__/movement-edit.test.tsx`: en edición la **X** cancela sin guardar desde los tres pasos, sigue disponible en solo lectura, se deshabilita durante el guardado y **Atrás** conserva los valores al retroceder (FR-056, FR-057).
+- [X] T175 [P] [US1] Actualizar `frontend-web/__tests__/finance-flow.test.tsx` y `frontend-mobile/__tests__/finance-flow.test.tsx` para que los flujos del wizard localicen el retroceso por **Atrás** y cancelen con la **X** del encabezado, sin depender del antiguo botón **Cancelar** inferior (FR-056, FR-057, SC-001).
+- [X] T176 [P] [US1] Actualizar `frontend-web/e2e/specs/finance.spec.ts` y `frontend-web/e2e/specs/a11y-keyboard.spec.ts`: recorrer `/movements/new` y la edición con el texto exacto **Atrás**, cancelar con la **X** desde un paso intermedio comprobando la vuelta al historial, y verificar que la **X** es alcanzable con Tab y expone el nombre accesible **Cancelar** (FR-056, FR-057, SC-001, SC-010).
+
+### Copy y generación compartida
+
+- [X] T177 [P] [US1] Añadir la clave `finance.new.back` en `shared/i18n/es.json` (`"Atrás"`) y `shared/i18n/en.json` (`"Back"`), sin modificar `common.back` («Volver» / «Back») del resto de la app (FR-056).
+- [X] T178 [US1] Ejecutar `node scripts/generate-shared.mjs` para regenerar `frontend-web/lib/i18n/messages.generated.ts` y `frontend-mobile/lib/i18n/messages.generated.ts` (depende de T177).
+
+### Web (US1: X de cancelar y copy Atrás)
+
+- [X] T179 [P] [US1] En `frontend-web/components/finance/MovementForm.tsx`, envolver el `Stepper` y un botón icono `X` de `lucide-react` en una fila superior con la **X** alineada a la derecha, visible en los pasos 1–3, con `type="button"`, `aria-label={t("common.cancel")}`, icono `aria-hidden`, foco visible, tamaño ≥ 44 (`h-11 w-11`), `disabled={saving}` y `onClick={onCancel}`; dejar de pasar `onCancel` a `MovementStepCategory` y conservar el resto del orquestador intacto (FR-057).
+- [X] T180 [P] [US1] En `frontend-web/components/finance/MovementStepCategory.tsx`, retirar la prop `onCancel` y el botón **Cancelar** inferior (tanto con `showContinue` como sin él), conservando solo **Continuar** como acción secundaria del paso 1 (FR-057).
+- [X] T181 [P] [US1] Cambiar el texto del retroceso a `t("finance.new.back")` en `frontend-web/components/finance/MovementStepDetails.tsx` y `frontend-web/components/finance/MovementStepAmount.tsx`, sin alterar su comportamiento ni el orden de acciones (FR-056).
+
+### Móvil (US1: X de cancelar y copy Atrás)
+
+- [X] T182 [P] [US1] En `frontend-mobile/components/finance/MovementForm.tsx`, envolver el `Stepper` y un `IconButton` con icono `X` de `lucide-react-native` en una fila superior con la **X** alineada a la derecha, visible en los pasos 1–3, con `label={t("common.cancel")}`, touch ≥ 44 mediante `IconButton`, `disabled={saving}` y `onPress={onCancel}`; dejar de pasar `onCancel` a `MovementStepCategory` y conservar el resto del orquestador intacto (FR-057).
+- [X] T183 [P] [US1] En `frontend-mobile/components/finance/MovementStepCategory.tsx`, retirar la prop `onCancel` y el botón **Cancelar** inferior, conservando solo **Continuar** cuando corresponda (FR-057).
+- [X] T184 [P] [US1] Cambiar el texto del retroceso a `t("finance.new.back")` en `frontend-mobile/components/finance/MovementStepDetails.tsx` y `frontend-mobile/components/finance/MovementStepAmount.tsx`, sin alterar su comportamiento ni el orden de acciones (FR-056).
+
+### Polish de la enmienda
+
+- [X] T185 [US1] Verificar la enmienda: `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs`, `git diff --check`, y en web y móvil `pnpm run lint`, `pnpm run typecheck` y `pnpm exec jest --runInBand`; ejecutar el e2e de web si el entorno tiene Chromium operativo y validar manualmente el escenario 12 de `specs/004-registro-gastos-ingresos/quickstart.md` (FR-056, FR-057, SC-001, SC-010).
+
+### Dependencias y paralelismo de la enmienda
+
+- T178 depende de T177. T181 y T184 dependen de T178 para que la clave `finance.new.back` exista al compilar y en las pruebas.
+- T172–T176 son paralelas entre sí; T179, T180 y T181 (web) avanzan en paralelo con T182, T183 y T184 (móvil).
+- T185 depende de todas las tareas T172–T184. T176 y la parte e2e de T185 quedan sujetas a que Chromium arranque en el entorno; si no, se registra como pendiente sin inventar resultados.
+
+### Resultado de la ejecución (2026-12-18, Fase 15)
+
+- Tests actualizados: T172–T175 en verde. Web: `lint`, `typecheck` y suite completa **250 passed**,
+  34 suites. Móvil: `typecheck` y suite completa **254 passed**, 39 suites; `lint` sin errores
+  (25 warnings preexistentes de `set-state-in-effect`/orden de imports).
+- Guardas: `check-shared`, `check-ui` (145 archivos), `check-contrast` (38 pares) y `git diff --check`
+  en verde.
+- T176: `finance.spec.ts` y `a11y-keyboard.spec.ts` actualizados con el wizard de alta y edición
+  (texto exacto **Atrás**, cancelación con **X** en los tres pasos, X deshabilitada al guardar, X
+  alcanzable con Tab y nombre accesible **Cancelar**). Ejecutado con Chromium operativo mediante
+  librerías locales: `finance.spec.ts` + `a11y-keyboard.spec.ts` **14 passed**.
+- T185: verificación completa en verde (web/móvil, guardas y e2e dirigido). Recorrido del escenario
+  12 de `quickstart.md` validado en navegador web en español e inglés (**Atrás**/**Back**, **X** en
+  los pasos 1–3, sin **Cancelar** inferior, **Volver** conservado fuera del wizard, foco y área ≥ 44).
+  El recorrido manual en móvil no se pudo ejecutar en este entorno (sin `adb`/emulador/Maestro); la
+  paridad móvil queda cubierta por la suite RNTL (incluidos wizard, edición y cola offline).
+- Suite e2e completa: **133 passed, 4 failed**; los 4 fallos son ajenos a la enmienda y preexistentes
+  (pestañas inferiores esperadas 3 vs 4 en `responsive.spec.ts`, desborde de 6px en `/movements` a
+  320px y dos pruebas de invitación con copy/botón antiguos en `states.spec.ts`). El fallo de
+  sincronización offline observado durante la validación destapó que una entrada interrumpida en
+  `syncing` quedaba atascada; se corrigió en `offline-queue.ts` web y móvil (reintento de `syncing`
+  huérfano y exclusión de peticiones en vuelo) con una prueba unitaria nueva en cada plataforma.

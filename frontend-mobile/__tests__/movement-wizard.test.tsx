@@ -126,6 +126,73 @@ describe("mobile movement wizard", () => {
     expect(screen.queryByText("Paso 2 de 3")).toBeNull();
   });
 
+  it("uses Atrás on details and amount steps and returns without losing the category", async () => {
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+    await pickCategory();
+
+    const detailsBack = await screen.findByRole("button", { name: "Atrás" });
+    expect(screen.queryByRole("button", { name: "Volver" })).toBeNull();
+    await fireEvent.press(detailsBack);
+    expect(await screen.findByText("Paso 1 de 3")).toBeTruthy();
+
+    await pickCategory();
+    await fireEvent.press(await screen.findByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeTruthy();
+    const amountBack = screen.getByRole("button", { name: "Atrás" });
+    expect(screen.queryByRole("button", { name: "Volver" })).toBeNull();
+    await fireEvent.press(amountBack);
+    expect(await screen.findByText("Paso 2 de 3")).toBeTruthy();
+  });
+
+  it("shows a single cancel X in every step and cancels immediately without confirmation", async () => {
+    const onCancel = jest.fn();
+    await renderWithProviders(
+      <MovementForm currency="MXN" locale="es-MX" onCancel={onCancel} />,
+    );
+
+    await waitFor(() => expect(screen.getByText("Paso 1 de 3")).toBeTruthy());
+    expect(screen.getAllByRole("button", { name: "Cancelar" })).toHaveLength(1);
+    expect(screen.queryByText("Cancelar")).toBeNull();
+    const cancel = screen.getByRole("button", { name: "Cancelar" });
+    expect(cancel).toHaveStyle({ minHeight: 48, minWidth: 48 });
+    await fireEvent.press(cancel);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await pickCategory();
+    expect(await screen.findByText("Paso 2 de 3")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Cancelar" })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(2);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText("Paso 3 de 3")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Cancelar" })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("disables the cancel X while saving", async () => {
+    let resolveSave!: (value: Movement) => void;
+    mockedApi.createMovement.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await reachAmountStep();
+    await typeAmount(["2", "5", "0", "0"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Confirmar monto" }));
+    await waitFor(() => expect(mockedApi.createMovement).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+
+    resolveSave(savedMovement);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled());
+  });
+
   it("starts the description collapsed and keeps its text", async () => {
     await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
     await pickCategory();

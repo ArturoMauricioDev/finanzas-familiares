@@ -6,9 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import { MovementForm } from "@/components/finance/MovementForm";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { Button, ErrorMessage, Loading, Page } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { errorText } from "@/lib/errors";
-import { readFamilyCache, writeFamilyCache } from "@/lib/finance/cache";
+import { peekFamily, refreshCategories, refreshFamily } from "@/lib/finance/context";
 import { listEntries, removeEntry, type QueueEntry } from "@/lib/finance/offline-queue";
 import { getSession } from "@/lib/session";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
@@ -25,17 +25,23 @@ export default function NewMovementPage() {
   const [orphanReady, setOrphanReady] = useState(false);
 
   const loadFamily = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     const userId = getSession()?.user.id ?? null;
+    const cached = userId ? peekFamily(userId) : null;
+    if (cached) {
+      setCurrency(cached.family.moneda_local);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
     try {
-      const family = await api.getFamily();
+      const family = await refreshFamily(userId);
       setCurrency(family.family.moneda_local);
-      if (userId) writeFamilyCache(userId, family);
     } catch (err) {
-      const cached = userId ? readFamilyCache(userId) : null;
-      if (cached) {
-        setCurrency(cached.family.moneda_local);
+      const authFailure = err instanceof ApiError && (err.status === 401 || err.status === 403);
+      const fallback = userId && !authFailure ? peekFamily(userId) : null;
+      if (fallback) {
+        setCurrency(fallback.family.moneda_local);
       } else {
         setError(errorText(err, t, t("common.errorUnexpected")));
       }
@@ -45,7 +51,17 @@ export default function NewMovementPage() {
   }, [t]);
 
   useEffect(() => {
-    if (ready && session) void loadFamily();
+    if (!ready || !session) return;
+    const userId = session.user.id;
+    const cached = peekFamily(userId);
+    if (cached) {
+      setCurrency(cached.family.moneda_local);
+      setLoading(false);
+    }
+    // Start the catalog request in parallel with the family so the first step
+    // never waits for a second round trip.
+    void refreshCategories(userId).catch(() => {});
+    void loadFamily();
   }, [ready, session, loadFamily]);
 
   useEffect(() => {
