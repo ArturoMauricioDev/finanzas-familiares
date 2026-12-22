@@ -9,11 +9,16 @@ import { clearSession } from "../lib/session";
 import type { UserAuthInfo } from "../lib/types";
 
 let mockPathname = "/family/members";
+let mockUnread = 0;
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
 
 jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
   useRouter: () => mockRouter,
+}));
+
+jest.mock("../hooks/useNotificationUnread", () => ({
+  useNotificationUnread: () => mockUnread,
 }));
 
 jest.mock("../lib/session", () => ({
@@ -35,6 +40,7 @@ const user: UserAuthInfo = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPathname = "/family/members";
+  mockUnread = 0;
 });
 
 describe("web navigation", () => {
@@ -88,12 +94,27 @@ describe("web navigation", () => {
       "/movements",
     );
   });
+
+  it("shows the unread count badge on the Perfil icon for every web navigation", () => {
+    mockUnread = 3;
+    render(<Sidebar />);
+    expect(
+      screen.getByRole("link", { name: /3 notificaciones sin leer/ }),
+    ).toHaveAttribute("href", "/profile");
+  });
+
+  it("hides the Perfil badge at zero", () => {
+    mockUnread = 0;
+    render(<BottomNavigation />);
+    expect(screen.queryByText(/notificaciones sin leer/)).not.toBeInTheDocument();
+  });
 });
 
 describe("web profile menu", () => {
   it("opens the avatar menu with Perfil and Cerrar sesión", () => {
     render(<TopAppBar user={user} />);
 
+    expect(screen.queryByRole("link", { name: /^Notificaciones/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de perfil" }));
 
     expect(screen.getByRole("menuitem", { name: "Perfil" })).toBeInTheDocument();

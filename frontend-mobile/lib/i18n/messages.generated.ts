@@ -96,7 +96,11 @@ export const messages = {
     "editSubtitle": "Actualiza tu nombre y elige un avatar para tu familia.",
     "backToProfile": "Volver al perfil",
     "updated": "Perfil actualizado.",
-    "editAvatar": "Editar avatar"
+    "editAvatar": "Editar avatar",
+    "tabs": {
+      "notifications": "Notificaciones",
+      "profile": "Perfil"
+    }
   },
   "avatar": {
     "title": "Elige tu avatar",
@@ -502,6 +506,8 @@ export const messages = {
       "filterCategory": "Categoría",
       "filterProduct": "Producto",
       "filterAuthor": "Integrante",
+      "filters": "Filtros",
+      "filtersActive": "Filtros (activos)",
       "allCategories": "Todas",
       "allProducts": "Todos",
       "allAuthors": "Toda la familia",
@@ -597,7 +603,8 @@ export const messages = {
       "monthClose": "Cierre de mes pendiente",
       "orphan": "Movimiento pendiente de categoría",
       "pending": "Movimiento pendiente de sincronizar",
-      "open": "Ver movimiento"
+      "open": "Ver movimiento",
+      "badge": "{count} notificaciones sin leer"
     },
     "offline": {
       "savedLocally": "Guardado en el dispositivo. Se sincronizará al recuperar la conexión.",
@@ -723,7 +730,11 @@ export const messages = {
     "editSubtitle": "Update your name and choose an avatar for your family.",
     "backToProfile": "Back to profile",
     "updated": "Profile updated.",
-    "editAvatar": "Edit avatar"
+    "editAvatar": "Edit avatar",
+    "tabs": {
+      "notifications": "Notifications",
+      "profile": "Profile"
+    }
   },
   "avatar": {
     "title": "Choose your avatar",
@@ -1129,6 +1140,8 @@ export const messages = {
       "filterCategory": "Category",
       "filterProduct": "Product",
       "filterAuthor": "Member",
+      "filters": "Filters",
+      "filtersActive": "Filters (active)",
       "allCategories": "All",
       "allProducts": "All",
       "allAuthors": "Whole family",
@@ -1224,7 +1237,8 @@ export const messages = {
       "monthClose": "Month close pending",
       "orphan": "Movement pending a category",
       "pending": "Movement pending sync",
-      "open": "View movement"
+      "open": "View movement",
+      "badge": "{count} unread notifications"
     },
     "offline": {
       "savedLocally": "Saved on this device. It will sync when the connection returns.",

@@ -4,6 +4,24 @@
 
 **Input**: Feature specification from `/specs/004-registro-gastos-ingresos/spec.md`
 
+**Enmienda 2026-12-22 (filtros plegables, notificaciones en Perfil y Home limpio)** (FR-043, FR-046,
+FR-060, FR-061, SC-013, SC-014, SC-015): en Movimientos (web y móvil) todos los filtros y la búsqueda se
+agrupan en una sección plegable, oculta por defecto, que se alterna con un botón de icono **Filtros** en
+la fila superior; los filtros aplicados siguen activos al ocultarla y el botón indica visual y
+accesiblemente cuándo hay filtros activos. Las notificaciones dejan de mostrarse en Movimientos y en
+cualquier otro acceso fuera de Perfil: se retiran la fila **Notificaciones** de Inicio móvil y la campana
+de la barra superior web; la bandeja y sus acciones viven en la pestaña **Notificaciones** de **Perfil**
+(web y móvil), que conserva arriba avatar, nombre, email y rol y ofrece debajo las pestañas **Perfil** /
+**Notificaciones**, en ese orden (**Editar perfil**, **Editar avatar**, **Ajustes**, **Cerrar sesión**
+en **Perfil**). El icono de **Perfil** de la navegación muestra el número de no leídas (servidor + avisos
+locales pendientes), que baja al marcar como leídas y desaparece en cero; `/notifications` y el toque en
+una notificación push abren Perfil en **Notificaciones**; sin destino explícito la pestaña inicial es
+**Notificaciones** si hay no leídas y **Perfil** si no hay ninguna; abrir la pestaña no marca avisos como
+leídos. En Home (web y móvil) se retiran los botones **Ver familia**, **Editar perfil** y **Abrir
+ajustes**; esos accesos siguen en la navegación y en **Perfil**. Sin cambios de API, datos ni tokens. Ver
+la sección **Enmienda 2026-12-22 — Filtros plegables y notificaciones en Perfil** y las decisiones
+R41–R48 en `research.md`.
+
 **Enmienda 2026-12-18 (categorías en el wizard; actualizada 2026-12-21)** (FR-003, FR-030, FR-031,
 FR-033, FR-058, FR-059, SC-012): la pantalla Movimientos deja de mostrar el acceso al gestor
 **Categorías** (web y móvil) y conserva el filtro por categoría del historial. El paso 1 muestra solo
@@ -139,8 +157,24 @@ compartidos en `shared/` y `design-tokens/`.
   dos líneas centradas (icono y nombre) con truncado y nombre accesible. La semilla excluye «Otros» y la
   migración 012 elimina lógicamente las existentes sin borrar filas ni movimientos. La UI reutiliza los
   endpoints existentes de categorías (sin cambios de API).
+- Filtros de Movimientos (enmienda 2026-12-22): la sección con categoría, producto, integrante y
+  búsqueda arranca oculta y se alterna con el botón de icono **Filtros** de la fila superior; ocultarla
+  no limpia los filtros ni la búsqueda aplicados y el botón expone un indicador visual y accesible de
+  filtros activos. Solo cambia el estado local de la pantalla; sin cambios de API.
+- Notificaciones en Perfil (enmienda 2026-12-22): la bandeja y sus acciones viven únicamente en la
+  pestaña **Notificaciones** de **Perfil** (web y móvil); Perfil conserva la identidad arriba y las
+  pestañas **Perfil** / **Notificaciones**, en ese orden, debajo. Se retiran la sección de notificaciones
+  de Movimientos, la fila de Inicio móvil y la campana web; `/notifications` y el toque en push abren
+  Perfil con la pestaña **Notificaciones** activa. El icono de **Perfil** de la navegación muestra el
+  número de no leídas (servidor + pendientes locales de la cola offline), que baja al marcar como leídas
+  y desaparece en cero; abrir la pestaña no marca como leídas. Sin cambios de contrato, backend, datos ni
+  tokens.
+- Home limpio (enmienda 2026-12-22, FR-043/SC-015): Home (web y móvil) deja de mostrar los botones
+  **Ver familia**, **Editar perfil** y **Abrir ajustes**; la familia, el perfil y los ajustes siguen
+  accesibles desde la navegación principal y la pestaña **Perfil**. Se conservan el resumen financiero,
+  la tarjeta de familia y el checklist con su CTA de invitación.
 
-**Scale/Scope**: 7 historias de usuario, 59 requisitos funcionales, 12 criterios de éxito. 6 tablas
+**Scale/Scope**: 7 historias de usuario, 61 requisitos funcionales, 14 criterios de éxito. 6 tablas
 nuevas (+1 de push tokens), ~14 endpoints, 5 pantallas nuevas por plataforma y 1 entrada de
 navegación. Familias de hasta 5 integrantes activos y 2 administradores (Constitución v1.3.0); hasta
 300 movimientos por mes como objetivo de rendimiento. La enmienda 2026-12-17 añade 3 pasos de wizard
@@ -149,7 +183,10 @@ tablas ni endpoints nuevos. La enmienda 2026-12-18 (categorías), actualizada el
 (012), retira el acceso al gestor desde Movimientos y añade dos pantallas dentro del wizard (alta y
 **Ajustes**) reutilizando `CategoryManager`, `CategoryGrid` y los endpoints existentes (`POST
 /categories`, `PATCH /categories/{id}` y `POST /categories/{id}/archive` como borrado lógico); sin
-endpoints, tablas ni dependencias nuevas.
+endpoints, tablas ni dependencias nuevas. La enmienda 2026-12-22 añade estado local de UI para la
+sección plegable de filtros, las pestañas de Perfil, el contador de no leídas reutilizando las
+consultas de notificaciones y cola offline existentes, y la redirección de `/notifications` y push a
+Perfil; sin endpoints, tablas ni dependencias nuevas.
 
 ## Constitution Check
 
@@ -187,6 +224,14 @@ pantallas de alta y **Ajustes** reutilizan componentes y endpoints existentes si
 integraciones nuevas (II y IV), y cada cambio traza a FR-003/FR-030/FR-031/FR-033/FR-058/FR-059 y
 SC-012 (VI). No hay tokens nuevos: los iconos de acciones (`Plus`, `Settings`, `Pencil`, `Trash2`) ya
 pertenecen a Lucide y se usan con roles/tokens existentes (UX).
+
+La enmienda 2026-12-22 (filtros plegables, notificaciones en Perfil y Home limpio) mantiene el gate en
+verde: todos los cambios son estado y navegación de cliente sin reglas de negocio nuevas ni cambios de
+API (I, III, V); reutilizan los endpoints y consultas existentes de notificaciones, cola offline y
+movimientos, sin dependencias ni servicios nuevos (II, IV); y cada punto traza a
+FR-043/FR-046/FR-060/FR-061 y SC-013/SC-014/SC-015 (VI). El contador del icono de Perfil, las pestañas y
+la retirada de botones usan componentes, iconos y roles de token existentes con nombre accesible y touch
+≥ 44 (UX).
 
 ## Key Design Decisions
 
@@ -226,6 +271,10 @@ pertenecen a Lucide y se usan con roles/tokens existentes (UX).
 | Pantallas de categoría usables en pantalla pequeña | `Dialog` web limita altura y desplaza; `Dialog` móvil usa `KeyboardAvoidingView`, altura acotada con `useWindowDimensions` y `ScrollView` con `keyboardShouldPersistTaps="handled"`/`keyboardDismissMode="on-drag"`; título y cierre permanecen visibles | FR-059/SC-012; mantiene alcanzables tipo, nombre, iconos y listado en pantallas pequeñas |
 | Retiro de «Otros» | Se quitan `other_expense`/`other_income` de la semilla (`category_seed.py` y `shared/finance/category-catalog.json`); la migración `012_archive_other_categories.py` las marca con `archived_at` (eliminación lógica) sin borrar filas ni movimientos | FR-030/FR-033; conserva nombre y totales históricos y evita una categoría activa muerta |
 | Tarjeta de categoría en dos líneas | En `CategoryGrid` web cada tarjeta es una columna centrada (icono en línea 1, nombre en línea 2); en móvil `alignItems/textAlign: center`; el nombre usa una sola línea con truncado y `title`/`accessibilityLabel`; no muestra más contenido | FR-003/SC-012; layout uniforme en tarjetas estrechas y nombre completo accesible |
+| Filtros plegables de Movimientos | La sección con categoría, producto, integrante y búsqueda arranca oculta; el botón de icono **Filtros** en la fila superior de acciones la alterna y expone `expanded`/filtros activos; ocultarla conserva filtros y búsqueda aplicados | FR-060/SC-013; reduce ruido sin perder el filtrado ni la paridad web/móvil |
+| Notificaciones únicamente en Perfil | Perfil mantiene identidad arriba y añade las pestañas **Perfil** / **Notificaciones** en ese orden; la bandeja reutiliza las notificaciones del servidor y los avisos locales pendientes/huérfanos. Se retiran la sección de notificaciones de Movimientos, la fila de Inicio móvil y la campana web | FR-046/FR-061/SC-014; un único punto de entrada y paridad web/móvil sin cambios de contrato |
+| Home sin atajos duplicados | Home (web y móvil) retira **Ver familia**, **Editar perfil** y **Abrir ajustes**; los destinos quedan en la navegación y en la pestaña **Perfil** | FR-043/SC-015; reduce ruido en Inicio y evita duplicar accesos |
+| Contador de Perfil y entrada a notificaciones | El icono de **Perfil** (nav web y pestaña móvil) muestra `serverUnread + pendientes locales` (incluidos huérfanos); sin valor en cero. `/notifications` y el toque en push redirigen a Perfil con la pestaña **Notificaciones**; sin destino explícito se abre **Notificaciones** si hay no leídas y **Perfil** si no; abrir la pestaña no marca como leídas | FR-046/SC-014; el contador y la bandeja comparten la misma fuente y el marcado manual se conserva |
 
 ## Project Structure
 
@@ -391,24 +440,31 @@ retira el enlace **Categorías** de las pantallas de Movimientos y añade un `Ca
 plataforma con dos modos (alta y **Ajustes**) dentro del wizard, apoyado en `CategoryGrid` y
 `CategoryManager`; no crea rutas, paquetes ni endpoints nuevos. Las pantallas de alta y **Ajustes**
 limitan su altura con desplazamiento interno y se adaptan al teclado en web y móvil, sin introducir
-dependencias nuevas.
+dependencias nuevas. La enmienda 2026-12-22 añade la sección plegable de filtros, reubica las
+notificaciones en las pestañas de Perfil (orden **Perfil** / **Notificaciones**) con contador en el icono
+de Perfil, retira accesos duplicados y quita de Home los botones **Ver familia**, **Editar perfil** y
+**Abrir ajustes**; sin cambios de API, datos ni tokens.
 
 ## Phase 0 / Phase 1 Outputs
 
 - `research.md`: decisiones sobre dinero, zona horaria de período, cierre, seed, productos, offline,
   conflictos, duplicados, notificaciones, push, scheduler, cálculo de totales, catálogo visual,
-  i18n y pruebas; enmiendas R18–R40 (wizard, sonidos, caché, copy, categorías, retiro de «Otros»,
-  tarjetas de dos líneas, alta/Ajustes separados, gestión en filas y eliminación lógica).
+  i18n y pruebas; enmiendas R18–R48 (wizard, sonidos, caché, copy, categorías, retiro de «Otros»,
+  tarjetas de dos líneas, alta/Ajustes separados, gestión en filas, eliminación lógica, filtros
+  plegables, notificaciones en Perfil y Home limpio).
 - `data-model.md`: entidades, columnas, índices, transiciones de estado, reglas de validación, matriz
-  de permisos y migración 012 de retiro de «Otros».
+  de permisos, migración 012 de retiro de «Otros» y estado de UI de filtros, pestañas y contador de
+  Perfil, y botones retirados de Home.
 - `contracts/openapi.yaml`: endpoints, payloads, respuestas y códigos de error.
 - `contracts/offline-sync.md`: formato de la cola, idempotencia, orden de envío y resolución de
   conflictos.
 - `contracts/movement-wizard.md`: contrato de UI del wizard de alta/edición (pasos, navegación,
-  validación por paso, guardado con `=`, `✓`, matriz de sonidos, catálogo en el paso 1 y pantalla
-  Movimientos sin acceso al gestor).
+  validación por paso, guardado con `=`, `✓`, matriz de sonidos, catálogo en el paso 1, pantalla
+  Movimientos sin acceso al gestor, Perfil con pestañas y notificaciones, Home sin botones retirados, y
+  filtros plegables).
 - `quickstart.md`: setup, migración y escenarios de validación end-to-end (incluye el escenario 13 de
-  catálogo, permisos, tarjetas de dos líneas, pantallas de alta/Ajustes y gestión en filas).
+  catálogo, permisos, tarjetas de dos líneas, pantallas de alta/Ajustes y gestión en filas, y los
+  escenarios 4 y 9 de filtros plegables y notificaciones en Perfil).
 
 ## Implementation Strategy
 
@@ -539,6 +595,27 @@ dependencias nuevas.
    líneas, alta sin listado, **Ajustes** en filas con dos líneas de texto y acciones de icono, eliminación
    lógica sin **Archivar**, borrador intacto en edición, filtro de historial, migración 012 y ausencia de
    regresiones; `check-shared`, `check-ui`, `check-contrast`, `lint`, `typecheck`, suites y e2e.
+
+### Fase K — Enmienda 2026-12-22 (filtros plegables y notificaciones en Perfil)
+
+1. Movimientos web y móvil: agrupar categoría, producto, integrante y búsqueda en una sección
+   plegable oculta por defecto; botón de icono **Filtros** en la fila superior de acciones con estado
+   expandido y de filtros activos (visual y accesible); ocultar no limpia filtros ni búsqueda.
+2. Perfil web y móvil: conservar arriba avatar, nombre, email y rol; añadir pestañas **Perfil** y
+   **Notificaciones**, en ese orden, con estado seleccionado accesible; mover la bandeja y acciones
+   existentes a **Notificaciones** y los botones actuales a **Perfil**.
+3. Retirar accesos fuera de Perfil: sección de notificaciones de Movimientos (web y móvil), fila de
+   Inicio móvil y campana de la barra superior web (`NotificationBell`/`TopAppBar`). `/notifications` y
+   el toque en push redirigen/abren Perfil en **Notificaciones**; sin destino explícito se abre
+   **Notificaciones** si hay no leídas y **Perfil** si no; abrir la pestaña no marca como leídas.
+4. Navegación: mostrar en el icono de **Perfil** (nav web y pestaña móvil) el número de no leídas
+   (servidor + pendientes locales/huérfanos), que baja al marcar como leídas y desaparece en cero.
+5. Home web y móvil: retirar los botones **Ver familia**, **Editar perfil** y **Abrir ajustes**
+   (`dashboard.membersCta`, `dashboard.profileCta`, `dashboard.settingsCta`) y su navegación asociada;
+   conservar resumen, tarjeta de familia y checklist con su CTA de invitación.
+6. Pruebas web/móvil/e2e/a11y y guardas: pestañas, orden y pestaña inicial, contador, rutas/push, sin
+   accesos duplicados, ausencia de botones retirados en Home, sección de filtros y filtros activos;
+   `check-shared`, `check-ui`, `check-contrast`, `lint`, `typecheck`, suites y e2e.
 
 ## Enmienda 2026-12-17 — Wizard de 3 pasos y feedback sonoro
 
@@ -1093,6 +1170,131 @@ autoridad del backend (I, III); no se añaden dependencias, servicios, endpoints
 IV); las pantallas reutilizan componentes, tokens y el catálogo cerrado de iconos (UX); todo traza a
 FR-003/FR-031/FR-033/FR-059 y SC-012 (VI).
 
+## Enmienda 2026-12-22 — Filtros plegables y notificaciones en Perfil
+
+**Alcance**: FR-043, FR-046, FR-060, FR-061 y SC-013/SC-014/SC-015 (clarificaciones de la sesión
+2026-12-22). Define la sección plegable de filtros de Movimientos, las pestañas de Perfil (orden
+**Perfil** / **Notificaciones**), el contador de no leídas en el icono de Perfil, el retiro de accesos
+duplicados, la redirección de `/notifications` y push, y el retiro en Home de los botones **Ver
+familia**, **Editar perfil** y **Abrir ajustes**. Sin cambios de backend, `contracts/openapi.yaml`,
+esquema, dependencias, tokens ni rutas de API.
+
+### Technical Context (delta)
+
+- **Backend**: sin cambios. Se reutilizan `GET /api/v1/notifications` y `PATCH`/marcar leídas
+  existentes (FR-046), además de los avisos locales de la cola offline (`pending`/huérfanos) para el
+  contador.
+- **UI web**: `Tabs` existente en `ProfilePage` con orden **Perfil** / **Notificaciones**;
+  `NotificationList`/acciones existentes se montan en la pestaña **Notificaciones**; `NotificationBell`
+  se retira de `TopAppBar`; `nav-items`/navegación (`Sidebar`, `NavigationRail`, `BottomNavigation`)
+  añaden indicador numérico en **Perfil**; la ruta `/notifications` redirige/abre Perfil en la pestaña
+  Notificaciones; `app/(app)/page.tsx` pierde los botones **Ver familia**, **Editar perfil** y **Abrir
+  ajustes**.
+- **UI móvil**: `Tabs` existente en `profile.tsx` con orden **Perfil** / **Notificaciones**;
+  `app/(app)/notifications.tsx` redirige a Perfil con la pestaña **Notificaciones**; `BottomTabs` añade el
+  indicador en la pestaña `profile`; el toque en push (incluidos avisos de movimiento) abre Perfil en
+  **Notificaciones**; Inicio pierde la fila de notificaciones y los botones **Ver familia**, **Editar
+  perfil** y **Abrir ajustes**; Movimientos pierde sus accesos a notificaciones.
+- **i18n**: claves existentes de notificaciones y Perfil; se añaden si faltan etiquetas accesibles para
+  `finance.history.filters`/`filtersActive` y pestañas de Perfil, en es/en. Sin claves de backend.
+- **Tokens**: solo roles existentes (`primary`, `onPrimary`, `error`/`onError`, `surfaceContainer`,
+  `outlineVariant`, etc.); badge con touch ≥ 44 y nombre accesible con el número.
+
+### Diseño
+
+1. **Filtros plegables (FR-060/SC-013)**: en Movimientos web y móvil, la sección que contiene categoría,
+   producto, integrante (solo admin) y búsqueda arranca oculta. El botón de icono **Filtros** vive en la
+   fila superior, en el grupo de acciones a la derecha (web junto a **Nuevo movimiento**, móvil junto al
+   `+`), con nombre accesible, `expanded`/`aria-expanded` y touch ≥ 44. Al pulsarlo muestra/oculta todos
+   los controles de filtrado y búsqueda. Ocultarla no limpia los valores aplicados: el historial sigue
+   filtrado y los valores se conservan al reabrir. Si hay filtros activos con la sección cerrada, el
+   botón muestra un indicador visual y accesible (`filtersActive`, p. ej. punto/contador y etiqueta
+   **Filtros (activos)**).
+2. **Perfil con identidad y pestañas (FR-061)**: en web y móvil, la cabecera de Perfil conserva avatar,
+   nombre, email y rol. Debajo se muestran dos pestañas en orden **Perfil** y **Notificaciones**, con
+   estado seleccionado accesible (`role="tab"`/`aria-selected`, foco y navegación por teclado en web;
+   `accessibilityState`/`selected` en móvil). **Notificaciones** contiene la bandeja completa con
+   contador de no leídas, avisos de cierre y pendientes/huérfanos, acciones actuales y **Marcar todas
+   como leídas**. **Perfil** contiene los botones actuales **Editar perfil**, **Editar avatar**,
+   **Ajustes** y **Cerrar sesión** con sus diálogos/acciones. El orden de las pestañas no altera la
+   pestaña inicial (punto 3).
+3. **Pestaña inicial (FR-046)**: sin destino explícito, Perfil abre **Notificaciones** si hay no leídas
+   (servidor + avisos locales pendientes) y **Perfil** si no hay ninguna. `/notifications` y el toque en
+   una notificación push abren siempre Perfil en **Notificaciones**, incluso si no hay pendientes.
+   Abrir la pestaña **Notificaciones** no marca avisos como leídos; el marcado sigue siendo manual (al
+   abrir un aviso o con **Marcar todas como leídas**).
+4. **Accesos únicos y Home limpio (FR-046/FR-043)**: Movimientos (web y móvil) no muestra sección ni
+   enlace de notificaciones; Inicio móvil no muestra la fila **Notificaciones**; la barra superior web no
+   muestra campana. La ruta `/notifications` se conserva por compatibilidad redirigiendo/abriendo Perfil
+   en **Notificaciones**. Además, Home (web y móvil) no muestra los botones **Ver familia**, **Editar
+   perfil** ni **Abrir ajustes**; familia, perfil y ajustes siguen accesibles desde la navegación
+   principal y la pestaña **Perfil**.
+5. **Contador en icono de Perfil (FR-046/SC-014)**: en la navegación web (sidebar/rail/bottom) y en la
+   pestaña `profile` móvil, el icono de **Perfil** muestra un badge numérico cuando
+   `serverUnread + pendientesLocales + huérfanos > 0`, con nombre accesible que incluye la cantidad (no
+   solo color). El valor se reutiliza de la misma fuente que la bandeja; al marcar avisos como leídos
+   disminuye y al llegar a cero desaparece (sin mostrar `0`). Si falla la consulta, la navegación y
+   Perfil siguen funcionando y el icono no muestra número.
+6. **Push y deep links**: el manejador de notificaciones push en móvil redirige a Perfil con la pestaña
+   **Notificaciones** (y no a `/movements/:id` ni a `/notifications`); los avisos huérfanos/pendientes
+   conservan su acción de abrir la edición cuando corresponda desde la bandeja.
+7. **Accesibilidad y copy**: pestañas con estado seleccionado, foco visible, teclado completo y live
+   regions; badge numérico con etiqueta accesible (p. ej. «Perfil, 3 notificaciones sin leer» / «Perfil,
+   3 unread notifications»); sin jerga de modelo; es/en completos.
+
+### Archivos
+
+- **Web**: `frontend-web/app/(app)/profile/page.tsx`, `app/(app)/page.tsx` (sin botones retirados),
+  `components/navigation/{TopAppBar,NotificationBell,nav-items,Sidebar,NavigationRail,BottomNavigation}.tsx`,
+  `app/(app)/notifications/page.tsx` (redirección), `app/(app)/movements/**` (sección plegable y sin
+  notificaciones), componentes de notificaciones y pruebas `__tests__/`.
+- **Móvil**: `frontend-mobile/app/(app)/(tabs)/profile.tsx`, `app/(app)/(tabs)/index.tsx` (sin fila de
+  notificaciones ni botones retirados), `app/(app)/(tabs)/movements.tsx`, `app/(app)/notifications.tsx`,
+  `app/(app)/_layout.tsx`, `components/navigation/BottomTabs.tsx`,
+  `hooks/useNotificationUnread.ts` (o equivalente), componentes de notificaciones y pruebas
+  `__tests__/`.
+- **Docs**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/movement-wizard.md`
+  §13–§14 y Home, `quickstart.md` escenarios 4, 7 y 9.
+
+### Matriz de estados
+
+| Estado | Comportamiento |
+| --- | --- |
+| Movimientos, filtros ocultos | Sección cerrada; filtros/búsqueda no visibles pero aplicados; botón **Filtros** con `expanded=false` |
+| Movimientos, filtros activos ocultos | Botón con indicador visual y accesible de filtros activos; el historial sigue filtrado |
+| Movimientos, filtros visibles | Se muestran categoría, producto, autor (admin) y búsqueda; segundo clic oculta sin limpiar |
+| Perfil sin no leídas | Abre en pestaña **Perfil**; icono de Perfil sin número |
+| Perfil con no leídas | Abre en pestaña **Notificaciones**; icono de Perfil con número |
+| Llegada por `/notifications` o push | Perfil abierto en **Notificaciones** aunque no haya no leídas |
+| Home (web y móvil) | Sin botones **Ver familia**, **Editar perfil** ni **Abrir ajustes**; resumen, familia y checklist visibles |
+| Perfil: orden de pestañas | **Perfil** primero y **Notificaciones** después; la pestaña inicial sigue la regla anterior |
+| Marcar leídas | El contador baja; en cero desaparece el número de la navegación |
+| Error al consultar contador | La navegación y Perfil siguen operativos; sin número; reintento en la bandeja |
+| Sin permiso / sesión | `useAuthGuard` mantiene el flujo existente; sin cambios |
+| Offline | La cola local alimenta el contador (pendientes/huérfanos); la bandeja sigue mostrando avisos locales |
+
+### Pruebas
+
+- **Web (Jest/RTL + `jest-axe` + e2e)**: sección de filtros oculta por defecto, alternancia, filtros
+  activos indicados y conservados al ocultar; Movimientos sin notificaciones; Inicio sin fila y top bar
+  sin campana; Perfil con identidad + pestañas, pestaña inicial según no leídas, `/notifications` abre
+  **Notificaciones**, abrir la pestaña no marca leídas, badge en el icono de Perfil (baja al marcar,
+  desaparece en cero), `jest-axe` y navegación por teclado.
+- **Móvil (Jest/RNTL)**: paridad de los casos web; `accessibilityLabel` del badge con número;
+  redirección de `/notifications` y del toque push a Perfil con pestaña **Notificaciones**; ausencia de
+  fila de notificaciones en Inicio y en Movimientos; cola offline en el contador.
+- **e2e/guardas**: actualizar `finance.spec.ts`, `responsive.spec.ts` y `a11y-keyboard.spec.ts` si
+  referencian campana/ruta antigua; `check-shared`, `check-ui`, `check-contrast`, `lint`, `typecheck`,
+  suites y e2e.
+- **Manual**: `quickstart.md` escenarios 4 y 9.
+
+### Constitution Check (enmienda)
+
+Sin violaciones. Filtros, pestañas, contador y redirecciones son estado/navegación de cliente sin
+reglas de negocio nuevas ni cambios de contrato (I, III, V); no hay dependencias, servicios, endpoints
+ni tablas nuevas (II, IV); se reutilizan consultas de notificaciones, cola offline y componentes/tokens
+existentes con accesibilidad AA (UX); todo traza a FR-046/FR-060/FR-061 y SC-013/SC-014 (VI).
+
 ## Requirements Coverage
 
 | Requirements | Dónde se resuelve |
@@ -1108,7 +1310,9 @@ FR-003/FR-031/FR-033/FR-059 y SC-012 (VI).
 | FR-055 | `lib/finance/{context,cache}.ts`, `MovementForm`, `app/(app)/movements/new` y Movimientos (web y móvil), `CategoryManager`, `contracts/movement-wizard.md` §10 |
 | FR-056–FR-057 | `MovementForm` y `MovementStep*` (web y móvil), `shared/i18n/{es,en}.json`, `contracts/movement-wizard.md` §1–§3/§9 |
 | FR-003, FR-031, FR-033, FR-058–FR-059 | `CategoryGrid`, `MovementStepCategory`, `MovementForm`, `CategoryManager`, `CategoryManagerDialog` (web y móvil), Movimientos sin acceso Categorías, `contracts/movement-wizard.md` §1–§2/§11–§12 |
-| SC-001–SC-012 | Testing and Quality Gates + `quickstart.md` |
+| FR-060 / SC-013 | Sección plegable de filtros en Movimientos (web y móvil), botón **Filtros** con estado expandido/activo, `contracts/movement-wizard.md` §14 |
+| FR-043 / FR-046 / FR-061 / SC-014 / SC-015 | Perfil con pestañas Perfil/Notificaciones, bandeja y contador en icono de Perfil, retiro de accesos duplicados, redirección de `/notifications`/push y Home sin botones retirados; `contracts/movement-wizard.md` §13 y Home |
+| SC-001–SC-015 | Testing and Quality Gates + `quickstart.md` |
 
 ## Testing and Quality Gates
 
@@ -1149,6 +1353,13 @@ FR-003/FR-031/FR-033/FR-059 y SC-012 (VI).
   pero su filtro por categoría sigue operativo; e2e, `jest-axe` y migración cubiertos.
 - **Tokens/UI**: `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs` sin deriva ni
   literales visuales nuevos.
+- **Filtros plegables y notificaciones en Perfil (FR-046, FR-060–FR-061, SC-013–SC-014)**: en web y
+  móvil, sección de filtros oculta por defecto, alternancia con **Filtros**, indicador de filtros
+  activos y valores conservados al ocultar; Movimientos sin notificaciones, Inicio sin fila y web sin
+  campana; Perfil con identidad + pestañas y pestaña inicial según no leídas; `/notifications` y push
+  abren **Notificaciones**; abrir la pestaña no marca leídas; badge en el icono de Perfil con número de
+  no leídas (servidor + pendientes locales) que baja y desaparece en cero; `jest-axe`, e2e y paridad
+  web/móvil.
 - **i18n**: paridad `es`/`en` y ausencia de claves sin traducir; `node scripts/generate-shared.mjs`
   actualiza los catálogos generados.
 - **Contrato**: validar `contracts/openapi.yaml` contra los endpoints implementados.
@@ -1187,6 +1398,14 @@ FR-003/FR-031/FR-033/FR-059 y SC-012 (VI).
 | Miembro ve o usa la gestión de categorías | Medio | Los botones solo se renderizan para admin; el backend sigue devolviendo `403 admin_only`; la ruta directa muestra la explicación `adminOnly`; pruebas de permisos en web/móvil |
 | Nombres largos se truncan y ocultan información | Bajo | Truncado con elipsis más nombre completo accesible (`title` web / `accessibilityLabel` móvil) en tarjetas y filas; prueba con nombre largo; revisión a 200 % de zoom |
 | Semilla/migración y frontend desincronizados al desplegar | Medio | Desplegar primero backend + migración `012` (idempotente) y luego web/móvil; la UI oculta «Otros» por catálogo activo y no depende de que el cliente lo borre |
+| El contador de Perfil se desincroniza de la bandeja o muestra un valor obsoleto | Medio | El badge y la bandeja comparten la misma fuente reactiva (`serverUnread + pendientes + huérfanos`); al marcar leídas se invalida/actualiza el estado y las pruebas verifican la bajada y desaparición en cero |
+| `/notifications` o push dejan al usuario fuera de Perfil o en la pestaña equivocada | Medio | Redirección única a Perfil con parámetro/estado inicial **Notificaciones**; pruebas de componente y e2e para ruta directa, push y apertura normal; la pestaña inicial se decide con las no leídas de la fuente compartida |
+| Abrir Perfil marca avisos como leídos por accidente | Medio | La pestaña **Notificaciones** no dispara `markAllRead` ni `markRead` al montar; pruebas negativas de contador y peticiones |
+| Filtros ocultos parecen perdidos o se limpian al plegar | Medio | El estado de filtros vive fuera de la sección plegable; solo se oculta el render; pruebas de historial filtrado y del indicador en el botón |
+| Badge sin nombre accesible o fuera de área táctil | Medio | Badge con etiqueta accesible que incluye el número, touch ≥ 44 en el destino y contraste por tokens; pruebas RNTL/web y `jest-axe` |
+| Se conserva algún acceso antiguo a notificaciones | Bajo | Pruebas explícitas de ausencia en Movimientos web/móvil, Inicio móvil y `TopAppBar` web; la ruta antigua solo redirige |
+| Quedan botones retirados en Home o desaparecen accesos necesarios | Medio | Pruebas web/móvil/e2e de ausencia de **Ver familia**, **Editar perfil** y **Abrir ajustes** en Home, y de que familia, perfil y ajustes siguen alcanzables desde la navegación o la pestaña **Perfil** |
+| El orden de pestañas cambia la pestaña inicial por accidente | Medio | Pruebas de orden **Perfil** / **Notificaciones** junto a las de pestaña inicial (no leídas → **Notificaciones**; ninguna → **Perfil**; `?tab=notifications` → **Notificaciones**) |
 
 ## Post-Design Constitution Check
 
@@ -1227,6 +1446,14 @@ el histórico (I, III); no añade dependencias, endpoints ni servicios (II, IV);
 y mutaciones sigue en FastAPI (III, V); las pantallas reutilizan `CategoryManager`, `CategoryGrid`, el
 catálogo cerrado de iconos y tokens existentes (UX); cada punto traza a
 FR-003/FR-030/FR-031/FR-033/FR-058/FR-059 y SC-012 (VI).
+
+En la enmienda 2026-12-22 (filtros plegables, notificaciones en Perfil y Home limpio) se mantiene el
+veredicto: filtros plegables, pestañas de Perfil (orden **Perfil** / **Notificaciones**), contador en el
+icono de Perfil, redirecciones y retirada de botones de Home son estado y navegación de cliente sin
+reglas de negocio nuevas ni cambios de contrato (I, III, V); no añade dependencias, endpoints, tablas ni
+servicios (II, IV); reutiliza las consultas existentes de notificaciones y cola offline y los
+componentes/tokens existentes con accesibilidad AA (UX); cada punto traza a
+FR-043/FR-046/FR-060/FR-061 y SC-013/SC-014/SC-015 (VI).
 
 ## Complexity Tracking
 

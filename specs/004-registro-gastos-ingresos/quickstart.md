@@ -115,11 +115,15 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 
 ### 4. Historial y totales (US2, SC-007)
 
-- Abrir **Movimientos**: ver totales del mes de ingresos, gastos y balance.
+- Abrir **Movimientos** (web o móvil): la sección de filtros está **oculta** por defecto y la fila
+  superior muestra a la derecha el botón de icono **Filtros**.
+- Pulsar **Filtros**: se muestra la sección con categoría, producto, integrante (solo admin) y búsqueda.
+  Pulsarlo de nuevo la oculta; los filtros aplicados siguen filtrando el historial y el botón pasa a
+  **Filtros (activos)** con un indicador visual.
 - Verificar que **no existe** el botón/entrada **Categorías** en la pantalla (web ni móvil).
 - Verificar agrupado por día con subtotal en cada encabezado.
-- Filtrar por categoría y por producto; buscar por texto en nota/producto. El filtro por categoría se
-  conserva aunque el acceso al gestor ya no esté en Movimientos.
+- Con la sección de filtros abierta, filtrar por categoría y por producto; buscar por texto en
+  nota/producto. El filtro por categoría se conserva aunque el acceso al gestor ya no esté en Movimientos.
 - **Miembro**: solo ve sus movimientos con su subtotal; los totales consolidados aparecen aparte.
 - **Admin**: ve toda la familia y puede filtrar por autor.
 - Mes sin movimientos: estado vacío con título, explicación y acción de registro.
@@ -168,6 +172,8 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 - La tarjeta "Finanzas en camino" ya no existe y el copy de bienvenida/login no anuncia finanzas
   futuras.
 - Web: existe la entrada **Movimientos** en la navegación. Móvil: existe como pestaña.
+- En web y móvil, Home no muestra los botones **Ver familia**, **Editar perfil** ni **Abrir ajustes**;
+  familia, perfil y ajustes siguen alcanzables desde la navegación principal y la pestaña **Perfil**.
 
 ### 8. Offline (US6, SC-005/SC-006)
 
@@ -179,12 +185,23 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
   reasignar, completa.
 - Pendiente con fecha de un mes ya cerrado: no sincroniza hasta ajustar fecha o categoría.
 
-### 9. Notificaciones (US7)
+### 9. Notificaciones en Perfil (US7, FR-046, FR-061, SC-014)
 
 - Durante los primeros 7 días, el **admin** ve el banner de cierre y recibe push (si otorgó permiso).
 - Un **miembro** no recibe avisos de cierre.
-- La bandeja muestra avisos de cierre y pendientes con contador de no leídas; tocar un huérfano abre su
-  edición.
+- En web y móvil, abrir **Perfil** muestra arriba avatar, nombre, email y rol y debajo las pestañas
+  **Perfil** y **Notificaciones** (en ese orden). La bandeja con avisos de cierre y pendientes/huérfanos,
+  su contador de no leídas, acciones por aviso y **Marcar todas como leídas** vive en **Notificaciones**;
+  **Editar perfil**, **Editar avatar**, **Ajustes** y **Cerrar sesión** viven en **Perfil**.
+- Sin destino explícito, Perfil abre **Notificaciones** si hay no leídas (servidor o pendientes locales)
+  y **Perfil** si no hay ninguna. Abrir la pestaña **Notificaciones** no marca avisos como leídos; el
+  contador baja al abrir un aviso o pulsar **Marcar todas como leídas**.
+- El icono de **Perfil** de la navegación (web y móvil) muestra el número de no leídas (servidor +
+  pendientes locales + huérfanos), con nombre accesible; baja al marcar como leídas y desaparece en cero.
+- No existe sección de notificaciones en **Movimientos** (web y móvil), ni fila **Notificaciones** en
+  Inicio móvil, ni campana en la barra superior web.
+- Navegar a `/notifications` o tocar una notificación push abre Perfil en la pestaña **Notificaciones**.
+- Tocar un huérfano desde la bandeja abre su edición con categoría vacía; al reasignar, completa.
 - Tras el Cierre de mes, desaparecen banner y push para toda la familia.
 
 ### 10. Botón `+` y sonidos en móvil (FR-053, FR-054)

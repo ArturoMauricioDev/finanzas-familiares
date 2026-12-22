@@ -213,11 +213,50 @@ describe("mobile movements screen", () => {
     mockedApi.listMovements.mockResolvedValue(listResponse);
   });
 
+  it("keeps filters hidden by default and toggles them with the Filters button", async () => {
+    await renderWithProviders(<MovementsScreen />);
+
+    await waitFor(() => expect(mockedApi.listMovements).toHaveBeenCalledTimes(1));
+    const title = screen.getByRole("header", { name: "Movimientos" });
+    expect(title.parent?.children).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Alimentación" })).toBeNull();
+    expect(screen.queryByLabelText("Buscar por descripción o producto")).toBeNull();
+
+    const filterButton = screen.getByRole("button", { name: "Filtros" });
+    expect(filterButton.props.accessibilityState).toMatchObject({ expanded: false });
+
+    await fireEvent.press(filterButton);
+    expect(screen.getByRole("button", { name: "Filtros" }).props.accessibilityState).toMatchObject({
+      expanded: true,
+    });
+    expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy();
+    expect(screen.getByLabelText("Buscar por descripción o producto")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Alimentación" }));
+    await waitFor(() =>
+      expect(mockedApi.listMovements).toHaveBeenLastCalledWith(
+        expect.objectContaining({ categoryId: "cat-food" }),
+      ),
+    );
+
+    const activeButton = screen.getByRole("button", { name: "Filtros (activos)" });
+    await fireEvent.press(activeButton);
+    expect(screen.queryByRole("button", { name: "Alimentación" })).toBeNull();
+    expect(screen.queryByLabelText("Buscar por descripción o producto")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Filtros (activos)" }).props.accessibilityState,
+    ).toMatchObject({ expanded: false });
+    expect(mockedApi.listMovements).toHaveBeenLastCalledWith(
+      expect.objectContaining({ categoryId: "cat-food" }),
+    );
+  });
+
   it("loads the month, filters by category and searches by text", async () => {
     await renderWithProviders(<MovementsScreen />);
 
     await waitFor(() => expect(mockedApi.listMovements).toHaveBeenCalledTimes(1));
     expect(screen.getAllByText("Alimentación").length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
@@ -247,6 +286,10 @@ describe("mobile movements screen", () => {
   it("filters by product and author for administrators", async () => {
     await renderWithProviders(<MovementsScreen />);
 
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Filtros" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Filtros" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
     );

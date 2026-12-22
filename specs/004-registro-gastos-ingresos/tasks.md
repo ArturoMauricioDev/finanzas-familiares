@@ -936,3 +936,184 @@ Clarificación: **Nueva categoría** y **Ajustes** del paso 1 se apilan y cada u
 - Web: `pnpm run lint` sin errores, `pnpm run typecheck` correcto y `pnpm test --runInBand` → **34 suites, 260 tests passed**.
 - Móvil: `pnpm run typecheck` correcto y `pnpm test --runInBand` → **39 suites, 264 tests passed** (sin `adb`/emulador; validación por RNTL).
 - E2E dirigido: `pnpm run test:e2e --grep "Movimientos \(e2e\)|Movimientos responsive"` → **31 passed** (incluye ancho completo y apilado en `finance.spec.ts` y comprobación de ancho a 320 px en `responsive.spec.ts`).
+
+### Enmienda 2026-12-22 — Botón de filtros y sección plegable en Movimientos
+
+Clarificación: en Movimientos (web y móvil) hay un botón de icono **Filtros** en la fila superior, en la sección de acciones a la derecha; la sección con todos los filtros y la búsqueda está oculta por defecto y se muestra u oculta con el botón; los filtros aplicados persisten ocultos y el botón lo indica (FR-060, SC-013). Tareas: T233–T236.
+
+- [X] T233 [P] [US2] Añadir las claves `finance.history.filters` y `finance.history.filtersActive` en `shared/i18n/es.json` y `shared/i18n/en.json` y regenerar los artefactos compartidos (FR-050, FR-060).
+- [X] T234 [P] [US2] Web: en `frontend-web/app/(app)/movements/page.tsx` añadir el botón de icono **Filtros** en las acciones superiores (nombre accesible **Filtros**/**Filtros (activos)**, `aria-expanded`, indicador visual con filtros activos ocultos) y renderizar la sección de filtros y búsqueda solo cuando está abierta, conservando el estado aplicado; prueba unitaria en `frontend-web/__tests__/movements-filters.test.tsx` y e2e en `frontend-web/e2e/specs/finance.spec.ts` (FR-060, SC-013).
+- [X] T235 [P] [US2] Móvil: extender `frontend-mobile/components/ui/IconButton.tsx` con `expanded`/`selected` en `accessibilityState`; en `frontend-mobile/app/(app)/(tabs)/movements.tsx` añadir el botón de icono **Filtros** junto al `+` en la fila del periodo, con indicador visual y nombre accesible cuando hay filtros activos, y mostrar categoría, producto, integrante y búsqueda solo con la sección abierta; actualizar `frontend-mobile/__tests__/movement-list.test.tsx` (FR-060, SC-013).
+- [X] T236 [US2] Actualizar `specs/004-registro-gastos-ingresos/{spec,quickstart,ux-checklist}.md` y verificar la enmienda: guardas (`check-shared`, `check-ui`, `check-contrast`, `git diff --check`), `lint`, `typecheck` y `test` en web y móvil, y e2e dirigido de Movimientos/accesibilidad/responsive (FR-060, SC-013; depende de T233–T235).
+
+**Resultado de verificación (2026-12-22)**:
+
+- Guardas: `check-shared.mjs` (sincronizado), `check-ui.mjs` (147 archivos), `check-contrast.mjs` (38 pares) y `git diff --check` en verde.
+- Web: `pnpm run lint` sin errores, `pnpm run typecheck` correcto y `pnpm test --runInBand` → **35 suites, 261 tests passed**.
+- Móvil: `pnpm run lint` sin errores (23 warnings preexistentes), `pnpm run typecheck` correcto y `pnpm test --runInBand` → **39 suites, 265 tests passed** (validación por RNTL; sin `adb`/emulador).
+- E2E dirigido: `pnpm run test:e2e --grep "Movimientos \(e2e\)|Accesibilidad|Movimientos responsive"` → **50 passed** (filtros ocultos por defecto, apertura/cierre con **Filtros**, indicador **Filtros (activos)**, filtros conservados, miembro sin filtro de integrante y sin desbordes a 320px).
+
+### Ajuste 2026-12-22 — Sin subtítulo de periodo duplicado en Movimientos móvil
+
+- [X] T237 [US2] En `frontend-mobile/app/(app)/(tabs)/movements.tsx` retirar el `subtitle` del encabezado **Movimientos** para no repetir el periodo que ya aparece en la fila del mes; en `frontend-mobile/__tests__/movement-list.test.tsx` comprobar que el encabezado no tiene subtítulo duplicado. Verificación: `pnpm run typecheck`, `pnpm run lint` (0 errores) y `pnpm test --runInBand` → **39 suites, 265 tests passed**; guardas `check-shared`, `check-ui`, `check-contrast` y `git diff --check` en verde (FR-016).
+
+---
+
+## Phase 19: Enmienda 2026-12-22 — Notificaciones en Perfil y contador en el icono (FR-046, FR-061, SC-014)
+
+**Goal**: mover las notificaciones de Movimientos/Inicio/campana web a la pestaña **Notificaciones** de
+**Perfil** en web y móvil, conservar arriba avatar/nombre/email/rol y debajo las pestañas
+**Notificaciones** / **Perfil**, mostrar el número de no leídas (servidor + pendientes locales/huérfanos)
+en el icono de **Perfil** de la navegación, retirar accesos duplicados y hacer que `/notifications` y
+el toque en push abran Perfil en **Notificaciones**. Sin cambios de backend, API, datos ni tokens.
+
+**Independent Test**: abrir Perfil en web y móvil y comprobar identidad + pestañas en orden
+**Notificaciones** / **Perfil**; con no leídas se abre **Notificaciones** y el icono de Perfil muestra el
+número, sin no leídas se abre **Perfil** y no muestra número; abrir la pestaña no marca leídas; marcar
+un aviso o **Marcar todas como leídas** baja el número y lo hace desaparecer en cero; `/notifications`
+y un toque push abren **Notificaciones**; Movimientos, Inicio móvil y barra superior web no muestran
+accesos a notificaciones.
+
+**Base**: complementa la Fase 9 (US7) y no renumera tareas anteriores (T001–T237 quedan como están).
+Tareas de la enmienda: T238–T250. Referencias: `specs/004-registro-gastos-ingresos/plan.md`
+(Enmienda 2026-12-22), `data-model.md` (Perfil/notificaciones/filtros), `contracts/movement-wizard.md`
+§13, `research.md` R42–R46 y `quickstart.md` escenario 9.
+
+### Copy compartido y regeneración (US7)
+
+- [X] T238 [P] [US7] Añadir a `shared/i18n/es.json` y `shared/i18n/en.json` las claves es/en completas `profile.tabs.notifications` (`Notificaciones`/`Notifications`), `profile.tabs.profile` (`Perfil`/`Profile`) y `finance.notifications.badge` (`{count} notificaciones sin leer`/`{count} unread notifications` y singular si aplica); ejecutar `node scripts/generate-shared.mjs` para regenerar `frontend-web/lib/i18n/messages.generated.ts` y `frontend-mobile/lib/i18n/messages.generated.ts`, y comprobar `node scripts/check-shared.mjs` (FR-046, FR-061, SC-014).
+
+### Web: bandeja reutilizable y contador compartido (US7)
+
+- [X] T239 [P] [US7] En `frontend-web/components/finance/NotificationInbox.tsx`, extraer la bandeja y acciones actuales de `frontend-web/app/(app)/notifications/page.tsx` (contador de no leídas, avisos locales pendientes/huérfanos, acciones por aviso, **Marcar todas como leídas**, estados de carga/vacío/error con reintento y live regions), aceptando props para ocultar el `Page`/encabezado y notificar cambios de no leídas; en `frontend-web/lib/finance/notification-events.ts` (o módulo equivalente) exponer un evento/`subscribe` para invalidar el contador tras `markRead`, `markAll`, `discard` o sincronización; en `frontend-web/hooks/useNotificationUnread.ts` combinar `api.listNotifications().unread_count` con `useOfflineSync().pending/orphans`, escuchar el evento y `window.focus`, y tolerar errores sin romper la navegación. Extraer también un componente `frontend-web/components/navigation/ProfileNavBadge.tsx` (o lógica compartida) con badge numérico y nombre accesible usando `finance.notifications.badge` y tokens existentes (FR-046, SC-014; depende de T238).
+- [X] T240 [US7] En `frontend-web/app/(app)/profile/page.tsx`, conservar el bloque de identidad (avatar, nombre, email y rol) y renderizar debajo el componente `Tabs` existente con las pestañas en orden **Notificaciones** (`profile.tabs.notifications`) y **Perfil** (`profile.tabs.profile`), con `activeId`, `onChange` y etiqueta accesible; en **Notificaciones** montar `NotificationInbox` y en **Perfil** los botones actuales **Editar perfil**, **Editar avatar**, **Ajustes** y **Cerrar sesión** con sus diálogos/flujos. Leer el parámetro `?tab=notifications` (con el manejo de `searchParams`/`Suspense` que requiera Next 15) para abrir **Notificaciones** cuando se llega desde `/notifications` o push; sin parámetro elegir **Notificaciones** si `useNotificationUnread()` es `> 0` y **Perfil** si es `0`. Abrir la pestaña **Notificaciones** no debe llamar a `markNotificationRead`/`markAllNotificationsRead` (FR-046, FR-061, SC-014; depende de T239).
+- [X] T241 [P] [US7] En `frontend-web/app/(app)/notifications/page.tsx`, convertir la ruta en redirección a `/profile?tab=notifications` (cliente o servidor) conservando enlaces existentes; no renderizar una bandeja duplicada ni la campana (FR-046, SC-014; depende de T240).
+- [X] T242 [P] [US7] En `frontend-web/components/navigation/TopAppBar.tsx` retirar `NotificationBell`; retirar `frontend-web/components/navigation/NotificationBell.tsx` si queda sin uso; en `Sidebar.tsx`, `NavigationRail.tsx` y `BottomNavigation.tsx` mostrar en el ítem **Perfil** (`/profile`) el badge numérico con `useNotificationUnread`/`ProfileNavBadge` cuando `> 0`, con nombre accesible que incluya la cantidad y sin mostrar `0`; conservar touch ≥ 44, foco visible y `aria-current`. (FR-046, SC-014; depende de T239).
+- [X] T243 [P] [US7] En `frontend-web/app/(app)/movements/page.tsx` retirar la sección/aviso de notificaciones y cualquier enlace a `/notifications` (incluido el aviso de huérfanos si enlaza allí), conservando la barra de pendientes/cola offline sin acceso a notificaciones; verificar que no hay otro acceso fuera de Perfil (FR-046, SC-014).
+
+### Móvil: bandeja reutilizable, pestañas y contador (US7)
+
+- [X] T244 [P] [US7] En `frontend-mobile/components/finance/NotificationInbox.tsx`, extraer la bandeja y acciones actuales de `frontend-mobile/app/(app)/notifications.tsx` (contador, pendientes/huérfanos, acciones, **Marcar todas como leídas**, carga/vacío/error con reintento, live regions y `useOfflineSync`), sin el `Page`/`onBack`; en `frontend-mobile/lib/finance/notification-events.ts` (o equivalente) exponer un emisor/suscripción para invalidar el contador tras marcar leídas, descartar o sincronizar; actualizar `frontend-mobile/hooks/useNotificationUnread.ts` para combinar `unread_count` + `pending` + `orphans`, refrescar por evento/foco y mantener el número solo cuando `> 0` (FR-046, SC-014; depende de T238).
+- [X] T245 [US7] En `frontend-mobile/app/(app)/(tabs)/profile.tsx`, conservar el bloque de identidad (avatar, nombre, email y rol) y renderizar debajo `Tabs` (UI existente) con las pestañas en orden **Notificaciones** y **Perfil**; en **Notificaciones** montar `NotificationInbox` y en **Perfil** los botones actuales **Editar perfil**, **Editar avatar**, **Ajustes** y **Cerrar sesión** con su `Dialog` de cierre de sesión. Leer el parámetro `tab=notifications` (`useLocalSearchParams`) para abrir **Notificaciones** al llegar desde `/notifications` o push; sin parámetro abrir **Notificaciones** si `useNotificationUnread() > 0` y **Perfil** si es `0`; abrir la pestaña no debe marcar avisos como leídos (FR-046, FR-061, SC-014; depende de T244).
+- [X] T246 [P] [US7] En `frontend-mobile/app/(app)/notifications.tsx`, convertir la pantalla en redirección a `/profile?tab=notifications` sin bandeja duplicada; en `frontend-mobile/app/(app)/_layout.tsx`, cambiar el manejador de toque push para que cualquier notificación (incluidos avisos de movimiento) abra `/profile?tab=notifications`; en `frontend-mobile/components/navigation/BottomTabs.tsx`, mostrar en la pestaña `profile` el número de no leídas con `useNotificationUnread` cuando `> 0`, con `tabBarAccessibilityLabel`/nombre accesible que incluya la cantidad y sin mostrar `0`, conservando tokens y touch ≥ 44 (FR-046, SC-014; depende de T244).
+- [X] T247 [P] [US7] En `frontend-mobile/app/(app)/(tabs)/index.tsx`, retirar la fila **Notificaciones** (`notificationsRow`, botón y badge/campana asociados) y el uso de `useNotificationUnread` en Home; en `frontend-mobile/app/(app)/(tabs)/movements.tsx`, retirar el botón **Notificaciones** y el acceso a notificaciones para huérfanos, conservando el estado de pendientes/sincronización sin enlazar a notificaciones (FR-046, SC-014).
+
+### Pruebas de la enmienda
+
+- [X] T248 [P] [US7] Actualizar `frontend-web/__tests__/notifications.test.tsx`, `frontend-web/__tests__/navigation.test.tsx` y añadir pruebas de Perfil (p. ej. `frontend-web/__tests__/profile-tabs.test.tsx`): Perfil muestra identidad + pestañas en orden; pestaña inicial **Notificaciones** con no leídas (servidor/local) y **Perfil** sin ellas; `?tab=notifications` fuerza **Notificaciones**; abrir la pestaña no llama a marcar leídas; marcar aviso o todas baja/oculta el badge del icono de Perfil; `/notifications` redirige a Perfil; `TopAppBar` sin campana; Movimientos sin acceso a notificaciones; `jest-axe` sin violaciones (FR-046, FR-061, SC-014; depende de T240–T243).
+- [X] T249 [P] [US7] Actualizar `frontend-mobile/__tests__/notifications.test.tsx`, `frontend-mobile/__tests__/navigation.test.tsx` y añadir pruebas de Perfil (p. ej. `frontend-mobile/__tests__/profile-tabs.test.tsx`): paridad de identidad + pestañas, pestaña inicial según no leídas, `tab=notifications`, abrir pestaña no marca leídas, badge numérico accesible en `BottomTabs` que baja y desaparece en cero, `/notifications` y toque push redirigen a `/profile?tab=notifications`, Home y Movimientos sin accesos a notificaciones, estado offline con pendientes/huérfanos en el contador (FR-046, FR-061, SC-014; depende de T245–T247).
+- [X] T250 [US7] Actualizar e2e web (`frontend-web/e2e/specs/finance.spec.ts`, `responsive.spec.ts`, `a11y-keyboard.spec.ts` si aplica) y alinear documentación (`specs/004-registro-gastos-ingresos/quickstart.md`, `ux-checklist.md`): sin campana en barra superior; `/notifications`/push abren Perfil en **Notificaciones**; pestañas y badge en el icono de Perfil; marcar leídas actualiza/oculta el número; sin accesos en Movimientos; validar escenario 9 y ejecutar `check-shared`, `check-ui`, `check-contrast`, `git diff --check`, `lint`, `typecheck`, `test` en web y móvil y e2e dirigido de Movimientos/accesibilidad/responsive/Perfil. Verificación: `lint` y `typecheck` en verde en web y móvil (0 errores), web **37 suites / 272 tests**, móvil **41 suites / 275 tests**, e2e dirigido (Notificaciones en Perfil, Navegación responsive y Movimientos responsive) **33 passed**, guardas `check-shared`, `check-ui`, `check-contrast` y `git diff --check` en verde (FR-046, FR-061, SC-014; depende de T238–T249).
+
+### Dependencias y paralelismo de la enmienda
+
+- T238 es la base de copy para web/móvil; T239 y T244 pueden avanzar en paralelo tras T238.
+- T240 depende de T239; T241 y T242 dependen de T239/T240; T243 es independiente tras T239.
+- T245 depende de T244; T246 y T247 dependen de T244/T245.
+- T248–T250 se escriben/ajustan en paralelo, pero su ejecución completa depende de T240–T247; T250 es la verificación final.
+- **Paralelizable por archivo**: `shared/i18n/{es,en}.json` (T238), `NotificationInbox` web/móvil (T239/T244), `profile` web/móvil (T240/T245), navegación web/móvil (T242/T246), retiro de accesos web/móvil (T243/T247), pruebas web/móvil/e2e (T248–T250).
+- No hay tareas de backend ni de contrato: se reutilizan las consultas/mutaciones existentes de notificaciones y la cola offline.
+
+### Parallel Example: Enmienda 2026-12-22 (notificaciones en Perfil)
+
+```bash
+# Copy compartido y bandejas reutilizables por plataforma (archivos distintos)
+Task: "shared/i18n/{es,en}.json: claves de pestañas y badge de notificaciones"
+Task: "frontend-web/components/finance/NotificationInbox.tsx + hooks/useNotificationUnread.ts"
+Task: "frontend-mobile/components/finance/NotificationInbox.tsx + hooks/useNotificationUnread.ts"
+
+# Perfil y navegación en paralelo tras las bandejas
+Task: "frontend-web/app/(app)/profile/page.tsx: pestañas y pestaña inicial"
+Task: "frontend-mobile/app/(app)/(tabs)/profile.tsx: pestañas y pestaña inicial"
+Task: "frontend-web/components/navigation/{TopAppBar,Sidebar,NavigationRail,BottomNavigation}.tsx"
+Task: "frontend-mobile/components/navigation/BottomTabs.tsx + app/(app)/_layout.tsx"
+
+# Pruebas de paridad y verificación
+Task: "frontend-web/__tests__/{notifications,navigation,profile-tabs}.test.tsx"
+Task: "frontend-mobile/__tests__/{notifications,navigation,profile-tabs}.test.tsx"
+```
+
+### Implementation Strategy (enmienda 2026-12-22)
+
+1. **MVP de la enmienda**: T238–T245 (copy, bandejas reutilizables, Perfil con pestañas y pestaña
+   inicial) para que las notificaciones vivan en Perfil en ambas plataformas; validar manualmente
+   Perfil y la bandeja.
+2. **Navegación y accesos**: T242–T243 y T246–T247 para el badge del icono de Perfil, el retiro de
+   accesos duplicados y las redirecciones de `/notifications`/push; validar la navegación completa.
+3. **Calidad**: T248–T250 (pruebas, e2e, documentación y guardas); no desplegar hasta que
+   `lint`, `typecheck`, suites, e2e dirigido y guardas queden en verde.
+
+---
+
+## Phase 20: Enmienda 2026-12-22 — Home sin botones retirados y orden de pestañas de Perfil (FR-043, FR-061, SC-014, SC-015)
+
+**Goal**: retirar de Home (web y móvil) los botones **Ver familia**, **Editar perfil** y **Abrir ajustes**,
+manteniendo esos destinos accesibles desde la navegación principal y la pestaña **Perfil**; y mostrar en
+Perfil las pestañas en orden **Perfil** y luego **Notificaciones** sin alterar la pestaña inicial. Sin
+cambios de backend, API, datos, dependencias ni tokens.
+
+**Independent Test**: abrir Home en web y móvil y comprobar que no aparecen **Ver familia**, **Editar
+perfil** ni **Abrir ajustes**, mientras siguen visibles el resumen, la tarjeta de familia y el checklist,
+y que familia/perfil/ajustes se alcanzan desde la navegación o **Perfil**; abrir Perfil en web y móvil y
+comprobar el orden **Perfil** / **Notificaciones**, que con no leídas se abre **Notificaciones**, sin no
+leídas se abre **Perfil**, y que `?tab=notifications` sigue abriendo **Notificaciones**.
+
+**Base**: complementa las fases 9 y 19 sin renumerar tareas anteriores (T001–T250 quedan como están).
+Tareas de la enmienda: T251–T257. Referencias: `specs/004-registro-gastos-ingresos/plan.md`
+(Enmienda 2026-12-22 y Fase K), `spec.md` (FR-043, FR-061, SC-014, SC-015), `research.md` R42, R44, R47
+y R48, `data-model.md` (Perfil, notificaciones y filtros), `contracts/movement-wizard.md` §13 y Home, y
+`quickstart.md` escenarios 7 y 9.
+
+### Web y móvil: retiro de botones de Home (US5)
+
+- [X] T251 [P] [US5] En `frontend-web/app/(app)/page.tsx`, retirar el bloque de botones **Ver familia**, **Editar perfil** y **Abrir ajustes** (`dashboard.membersCta`, `dashboard.profileCta`, `dashboard.settingsCta`) y cualquier import o handler asociado a `/family/members`, `/profile/edit` y `/settings` que quede sin uso; conservar tarjeta de familia, checklist (incluido el CTA **Invitar integrante** cuando hay invitación pendiente y es admin), `MonthSummary` y estados de carga/error. En `frontend-web/__tests__/flows.test.tsx`, comprobar que Home no muestra esos tres botones y que sí conserva resumen, familia y checklist; comprobar que los destinos siguen disponibles desde la navegación o **Perfil** (FR-043, SC-015).
+- [X] T252 [P] [US5] En `frontend-mobile/app/(app)/(tabs)/index.tsx`, retirar los tres botones **Ver familia**, **Editar perfil** y **Abrir ajustes** (`dashboard.membersCta`, `dashboard.profileCta`, `dashboard.settingsCta`) y sus `router.push` a `/family/members`, `/profile/edit` y `/settings`; conservar `HomeSummaryCard`, tarjeta de familia y checklist con su CTA de invitación. En `frontend-mobile/__tests__/flows.test.tsx`, comprobar la ausencia de los tres botones en Home y que el resumen, la familia y el checklist siguen renderizando (FR-043, SC-015).
+
+### Web y móvil: orden de pestañas de Perfil (US7)
+
+- [X] T253 [P] [US7] En `frontend-web/app/(app)/profile/page.tsx`, cambiar el orden de las pestañas a **Perfil** (`profile.tabs.profile`) y luego **Notificaciones** (`profile.tabs.notifications`), conservando la lógica de `activeTab` sin cambios (con no leídas o `?tab=notifications` abre **Notificaciones**; sin no leídas abre **Perfil**). En `frontend-web/__tests__/profile-tabs.test.tsx`, verificar el orden de `getAllByRole("tab")`, mantener las pruebas de pestaña inicial, `?tab=notifications`, no marcar leídas al abrir y acciones de **Perfil** (FR-061, SC-014).
+- [X] T254 [P] [US7] En `frontend-mobile/app/(app)/(tabs)/profile.tsx`, cambiar el orden de las pestañas a **Perfil** y luego **Notificaciones**, conservando la selección inicial actual (`tab=notifications` o no leídas → **Notificaciones**; sin no leídas → **Perfil**). En `frontend-mobile/__tests__/profile-tabs.test.tsx`, verificar el orden de las pestañas y mantener las pruebas de pestaña inicial, `tab=notifications`, no marcar leídas al abrir y acciones de **Perfil** (FR-061, SC-014).
+
+### E2E, documentación y verificación (US5/US7)
+
+- [X] T255 [P] [US5] Actualizar los e2e web: en `frontend-web/e2e/specs/a11y-axe.spec.ts` (test **Inicio**) comprobar que no aparecen **Ver familia**, **Editar perfil** ni **Abrir ajustes** y que el resumen/familia/checklist siguen visibles; en el test **Notificaciones en Perfil** comprobar el orden **Perfil** / **Notificaciones** además de la pestaña seleccionada; revisar `frontend-web/e2e/specs/finance.spec.ts` y `responsive.spec.ts` para retirar expectativas obsoletas de Home si las hubiera y confirmar que no hay desbordes a 320 px (FR-043, FR-061, SC-014, SC-015).
+- [X] T256 [P] [US7] Actualizar `specs/004-registro-gastos-ingresos/ux-checklist.md` con el veredicto de accesibilidad de los cambios (Home sin botones retirados y orden de pestañas **Perfil** / **Notificaciones** sin alterar la pestaña inicial) y comprobar que `quickstart.md` escenarios 7 y 9, `contracts/movement-wizard.md` §13 y `data-model.md` reflejan ambas clarificaciones (FR-043, FR-061, SC-014, SC-015).
+- [X] T257 [US5] Verificar la enmienda: guardas (`check-shared`, `check-ui`, `check-contrast`, `git diff --check`), `lint`, `typecheck` y `test` en web y móvil, y e2e dirigido de Inicio/Accesibilidad/Notificaciones en Perfil/responsive; registrar resultados en `specs/004-registro-gastos-ingresos/tasks.md` y marcar T251–T257 como completadas (FR-043, FR-061, SC-014, SC-015; depende de T251–T256).
+
+### Dependencias y paralelismo de la enmienda
+
+- T251, T252, T253 y T254 tocan archivos distintos y pueden ejecutarse en paralelo.
+- T255 depende de T251–T254; T256 es documentación independiente tras confirmar el alcance; T257 es la verificación final y depende de T251–T256.
+- **Paralelizable por archivo**: `frontend-web/app/(app)/page.tsx` + `frontend-web/__tests__/flows.test.tsx` (T251), `frontend-mobile/app/(app)/(tabs)/index.tsx` + `frontend-mobile/__tests__/flows.test.tsx` (T252), `frontend-web/app/(app)/profile/page.tsx` + `frontend-web/__tests__/profile-tabs.test.tsx` (T253), `frontend-mobile/app/(app)/(tabs)/profile.tsx` + `frontend-mobile/__tests__/profile-tabs.test.tsx` (T254), e2e (T255), documentación (T256).
+- No hay tareas de backend, contrato ni i18n: los textos retirados dejan de renderizarse y no se eliminan claves compartidas para no romper pruebas ni traducciones existentes.
+
+### Parallel Example: Enmienda 2026-12-22 (Home limpio y orden de pestañas)
+
+```bash
+# Home web y móvil (archivos distintos)
+Task: "frontend-web/app/(app)/page.tsx + frontend-web/__tests__/flows.test.tsx: retirar botones de Home"
+Task: "frontend-mobile/app/(app)/(tabs)/index.tsx + frontend-mobile/__tests__/flows.test.tsx: retirar botones de Home"
+
+# Perfil web y móvil (archivos distintos)
+Task: "frontend-web/app/(app)/profile/page.tsx + frontend-web/__tests__/profile-tabs.test.tsx: orden Perfil / Notificaciones"
+Task: "frontend-mobile/app/(app)/(tabs)/profile.tsx + frontend-mobile/__tests__/profile-tabs.test.tsx: orden Perfil / Notificaciones"
+
+# E2E y documentación
+Task: "frontend-web/e2e/specs/a11y-axe.spec.ts: Home sin botones y orden de pestañas"
+Task: "specs/004-registro-gastos-ingresos/ux-checklist.md: veredicto de accesibilidad"
+```
+
+### Implementation Strategy (enmienda 2026-12-22, Home y pestañas)
+
+1. **MVP de la enmienda**: T251–T254 (Home limpio y orden de pestañas en web y móvil) para cumplir
+   FR-043/FR-061/SC-014/SC-015 en paridad.
+2. **Pruebas y documentación**: T255–T256 (e2e y `ux-checklist.md`).
+3. **Calidad**: T257 (guardas, lint, typecheck, suites, e2e dirigido y registro de resultados); no
+   cerrar hasta que todo quede en verde.
+
+**Resultado de verificación de la Fase 20 (2026-12-22)**:
+
+- Guardas: `check-shared` (sincronizado), `check-ui` (149 archivos), `check-contrast` (38 pares) y `git diff --check` en verde.
+- Web: `pnpm run lint` sin errores ni warnings, `pnpm run typecheck` correcto y `pnpm test --runInBand` → **37 suites, 273 tests passed**.
+- Móvil: `pnpm run lint` sin errores (24 warnings preexistentes), `pnpm run typecheck` correcto y `pnpm test --runInBand` → **41 suites, 276 tests passed** (validación por RNTL; sin `adb`/emulador).
+- E2E dirigido: `pnpm test:e2e --grep "Inicio|Notificaciones en Perfil|Navegación responsive|Ajustes y Perfil"` → **14 passed** (Home sin botones retirados, orden **Perfil** / **Notificaciones**, a11y y responsive).
+- Documentación: `ux-checklist.md` actualizado con el orden de pestañas y el retiro de botones de Home; `quickstart.md`, `contracts/movement-wizard.md`, `data-model.md`, `research.md` y `plan.md` alineados.

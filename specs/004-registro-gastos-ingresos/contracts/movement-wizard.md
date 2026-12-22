@@ -1,8 +1,9 @@
 # UI Contract: Wizard de alta y edición de movimientos
 
-**Feature**: 004-registro-gastos-ingresos · **Enmiendas**: 2026-12-17, 2026-12-18, 2026-12-21 (pantallas de categorías, tarjetas de dos líneas y eliminación lógica)
-**Cubre**: FR-002, FR-003, FR-004, FR-005, FR-009, FR-010, FR-011, FR-013, FR-030, FR-031, FR-053,
-FR-054, FR-055, FR-056, FR-057, FR-058 y FR-059 (SC-001, SC-009, SC-010, SC-011, SC-012)
+**Feature**: 004-registro-gastos-ingresos · **Enmiendas**: 2026-12-17, 2026-12-18, 2026-12-21 (pantallas de categorías, tarjetas de dos líneas y eliminación lógica), 2026-12-22 (filtros plegables y notificaciones en Perfil)
+**Cubre**: FR-002, FR-003, FR-004, FR-005, FR-009, FR-010, FR-011, FR-013, FR-030, FR-031, FR-046,
+FR-053, FR-054, FR-055, FR-056, FR-057, FR-058, FR-059, FR-060 y FR-061 (SC-001, SC-009, SC-010,
+SC-011, SC-012, SC-013, SC-014)
 
 Este contrato describe el comportamiento observable del asistente en **web y móvil**. No cambia la API:
 el movimiento se sigue enviando completo en un único `POST /api/v1/movements` o
@@ -220,3 +221,59 @@ eliminadas lógicamente, duplicados o período.
 | Filtro por categoría | Se conserva (Select en web, chips en móvil) y sigue filtrando historial y totales |
 | Filtro por producto | Se conserva (FR-036) |
 | Ruta `/movements/categories` | Sigue existiendo para enlaces directos; para admin reutiliza el listado de **Ajustes** y para un miembro muestra la explicación `adminOnly`. No se enlaza desde Movimientos |
+
+## 13. Perfil y notificaciones (FR-046, FR-061, SC-014)
+
+Aplica a **web y móvil**. No cambia la API: se reutilizan las consultas y mutaciones existentes de
+notificaciones y la cola offline local.
+
+```text
+Perfil
+┌ Avatar   Nombre                                         ┐
+│          email                                          │
+│          rol                                            │
+└─────────────────────────────────────────────────────────┘
+  [ Perfil ]  [ Notificaciones ]          ← pestañas, estado seleccionado accesible
+
+Pestaña Perfil                            Pestaña Notificaciones
+- Editar perfil                           - contador de no leídas
+- Editar avatar                           - avisos de cierre de mes
+- Ajustes                                 - avisos locales pendientes/huérfanos
+- Cerrar sesión                           - acción por aviso
+                                          - Marcar todas como leídas
+```
+
+| Aspecto | Comportamiento |
+|---------|----------------|
+| Identidad | Avatar, nombre, email y rol permanecen en la parte superior de Perfil, antes de las pestañas |
+| Pestañas | Orden fijo **Perfil** y luego **Notificaciones**; estado seleccionado accesible (`role="tab"`/`aria-selected` en web; `accessibilityState`/`selected` en móvil), foco visible, teclado completo en web y touch ≥ 44 |
+| Pestaña **Notificaciones** | Bandeja completa: contador de no leídas, avisos de cierre de mes y pendientes/huérfanos locales, acciones actuales sobre cada aviso y **Marcar todas como leídas**. Abrir la pestaña no marca avisos como leídos |
+| Pestaña **Perfil** | Botones actuales **Editar perfil**, **Editar avatar**, **Ajustes** y **Cerrar sesión** con sus flujos y confirmaciones existentes |
+| Pestaña inicial | Sin destino explícito: **Notificaciones** si hay no leídas (servidor + pendientes locales); **Perfil** si no hay ninguna. El orden visual **Perfil** / **Notificaciones** no cambia esta regla |
+| `/notifications` y push | La ruta `/notifications` (web y móvil) y el toque en una notificación push abren Perfil en la pestaña **Notificaciones**, aunque no haya no leídas. Los avisos huérfanos/pendientes conservan la acción de abrir la edición del movimiento desde la bandeja |
+| Accesos únicos | Movimientos (web y móvil) no muestra sección ni enlace de notificaciones; Inicio móvil no muestra la fila **Notificaciones**; la barra superior web no muestra campana (`NotificationBell` retirado de `TopAppBar`) |
+| Home sin atajos | Home (web y móvil) no muestra los botones **Ver familia**, **Editar perfil** ni **Abrir ajustes**; familia, perfil y ajustes siguen accesibles desde la navegación principal y la pestaña **Perfil** |
+| Contador en el icono de Perfil | La navegación web (sidebar/rail/bottom) y la pestaña `profile` móvil muestran el número `serverUnread + pendientes + huérfanos` cuando es `> 0`; baja al marcar avisos como leídos y desaparece en cero (sin `0`). Nombre accesible con la cantidad (no solo color). Si falla la consulta, la navegación y Perfil siguen operativos y no se muestra número |
+| Copy y accesibilidad | Copy es/en completo para pestañas, badge accesible y estados; sin jerga de modelo; live regions para carga/error/éxito; sin valores visuales fuera de tokens |
+
+## 14. Filtros plegables de Movimientos (FR-060, SC-013)
+
+Aplica a **web y móvil**.
+
+| Aspecto | Comportamiento |
+|---------|----------------|
+| Estado inicial | La sección de filtros y búsqueda arranca **oculta** en cada apertura de Movimientos |
+| Botón | Botón de icono **Filtros** (`finance.history.filters`) en la fila superior, en el grupo de acciones a la derecha: web junto a **Nuevo movimiento**; móvil junto al `+`. Nombre accesible **Filtros** / **Filters**, touch ≥ 44, `expanded`/`aria-expanded` |
+| Contenido plegable | Todos los controles: categoría, producto, integrante (solo admin) y búsqueda. Al mostrar se ven todos; al ocultar desaparecen todos |
+| Filtros activos | Ocultar la sección no limpia filtros ni búsqueda; el historial sigue filtrado y los valores se conservan al reabrir. Si hay filtros/búsqueda activos con la sección cerrada, el botón muestra indicador visual y accesible (`finance.history.filtersActive`, p. ej. **Filtros (activos)**) |
+| Accesibilidad | Botón enfocable por teclado, estado expandido expuesto, indicador no dependiente solo del color, sin valores visuales fuera de tokens |
+
+## Review & Acceptance Checklist
+
+- [ ] Probar con teclado y lector de pantalla las pestañas de Perfil y el badge del icono de Perfil
+- [ ] Verificar que `/notifications` y push abren Perfil en **Notificaciones** y que abrir la pestaña no marca leídas
+- [ ] Verificar que no existen accesos a notificaciones en Movimientos, Inicio móvil ni barra superior web
+- [ ] Verificar que Home (web y móvil) no muestra **Ver familia**, **Editar perfil** ni **Abrir ajustes**, y que esos destinos siguen alcanzables
+- [ ] Verificar que el orden de pestañas es **Perfil** y luego **Notificaciones** sin alterar la pestaña inicial
+- [ ] Verificar que los filtros arrancan ocultos, se alternan y conservan su valor e indicador de activos al ocultarse
+- [ ] Verificar copy es/en y ausencia de valores visuales fuera de tokens

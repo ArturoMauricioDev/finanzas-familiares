@@ -233,10 +233,28 @@ test.describe("Movimientos (e2e)", () => {
     const page = await openAs("admin", { path: "/movements" });
     await expect(page.getByRole("heading", { level: 1, name: "Movimientos" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Categorías" })).toHaveCount(0);
+    await expect(page.getByLabel("Categoría")).toHaveCount(0);
+    await expect(page.getByLabel("Buscar por descripción o producto")).toHaveCount(0);
+    const filterButton = page.getByRole("button", { name: "Filtros" });
+    await expect(filterButton).toHaveAttribute("aria-expanded", "false");
+    await filterButton.click();
     const categoryFilter = page.getByLabel("Categoría");
     await expect(categoryFilter).toBeVisible();
+    await expect(page.getByRole("button", { name: "Filtros" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await categoryFilter.selectOption({ label: "Alimentación" });
+    await expect(page.getByRole("button", { name: "Filtros (activos)" })).toBeVisible();
     await expect(page.getByLabel("Producto", { exact: true })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Filtros (activos)" }).click();
+    await expect(page.getByLabel("Categoría")).toHaveCount(0);
+    await expect(page.getByLabel("Buscar por descripción o producto")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Filtros (activos)" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
 
     await page.getByRole("button", { name: "Nuevo movimiento" }).click();
     await expect(page.getByRole("button", { name: "Nueva categoría" })).toBeVisible();
@@ -432,7 +450,10 @@ test.describe("Movimientos (e2e)", () => {
     const page = await openAs("member", { path: "/movements" });
     await expect(page.getByRole("heading", { level: 1, name: "Movimientos" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Categorías" })).toHaveCount(0);
+    await expect(page.getByLabel("Categoría")).toHaveCount(0);
+    await page.getByRole("button", { name: "Filtros" }).click();
     await expect(page.getByLabel("Categoría")).toBeVisible();
+    await expect(page.getByLabel("Integrante")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Nuevo movimiento" }).click();
     await expect(page.getByRole("button", { name: "Alimentación" })).toBeVisible();

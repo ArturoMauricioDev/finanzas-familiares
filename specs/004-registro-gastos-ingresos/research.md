@@ -525,3 +525,136 @@ categorías en el wizard (2026-12-18) y de tarjetas de dos líneas, alta/Ajustes
 filas (2026-12-21) se resuelven en R30–R40, `data-model.md` (estados de UI y migración 012) y
 `contracts/movement-wizard.md` §1–§2/§9/§11–§12; el backend solo cambia semilla/migración, sin nuevos
 endpoints ni cambios de API.
+
+## Enmienda 2026-12-22 — Filtros plegables y notificaciones en Perfil
+
+### 41. Sección plegable de filtros y búsqueda en Movimientos
+
+- **Decision**: en Movimientos (web y móvil) todos los controles de filtrado y búsqueda —categoría,
+  producto, integrante (solo admin) y búsqueda— viven en una sección plegable que arranca oculta. El
+  botón de icono **Filtros** (`SliderHorizontal`/icono existente permitido) se coloca en la fila
+  superior, en el grupo de acciones a la derecha (web junto a **Nuevo movimiento**; móvil junto al `+`),
+  con nombre accesible **Filtros** / **Filters**, touch ≥ 44 y estado `expanded`/`aria-expanded`. Al
+  pulsarlo muestra u oculta la sección completa; ocultarla no limpia los valores aplicados. Si hay
+  filtros o búsqueda activos con la sección cerrada, el botón muestra un indicador visual y accesible
+  (`finance.history.filtersActive`: punto/contador y etiqueta **Filtros (activos)** o equivalente).
+- **Rationale**: FR-060 y SC-013; reduce ruido en la pantalla de historial sin perder el filtrado
+  aplicado ni la paridad web/móvil. Es estado local de UI, sin cambios de API.
+- **Alternatives considered**: ocultar solo algunos filtros (contradice la clarificación); limpiar
+  filtros al ocultar (el historial dejaría de reflejar lo elegido); botón con texto (el usuario pidió
+  botón de icono en el grupo de acciones).
+
+### 42. Notificaciones únicamente en la pestaña Notificaciones de Perfil
+
+- **Decision**: la pantalla **Perfil** (web y móvil) conserva arriba el bloque de identidad —avatar,
+  nombre, email y rol— y debajo muestra dos pestañas en orden **Perfil** y **Notificaciones**, con
+  estado seleccionado accesible. **Notificaciones** aloja la bandeja completa existente: contador de no
+  leídas, avisos de cierre de mes y pendientes/huérfanos locales, acciones sobre cada aviso y **Marcar
+  todas como leídas**. **Perfil** aloja los botones actuales **Editar perfil**, **Editar avatar**,
+  **Ajustes** y **Cerrar sesión**. Movimientos (web y móvil) deja de mostrar sección o acceso a
+  notificaciones; se retiran la fila **Notificaciones** de Inicio móvil y la campana
+  (`NotificationBell`) de la barra superior web. No se añaden endpoints: la bandeja sigue consumiendo
+  las notificaciones del servidor y la cola offline local.
+- **Rationale**: FR-046/FR-061/SC-014; un único punto de entrada coherente en ambas plataformas,
+  reutilizando componentes y consultas existentes.
+- **Alternatives considered**: mantener la campana web o la fila móvil (accesos duplicados); mover solo
+  la lista y dejar acciones fuera (incompleto); crear una ruta nueva de notificaciones (más superficie
+  y rompe enlaces existentes).
+
+### 43. Contador de no leídas en el icono de Perfil
+
+- **Decision**: el icono de **Perfil** de la navegación web (sidebar, rail y bottom) y de la pestaña
+  `profile` móvil muestra un badge numérico cuando el total de no leídas es mayor que cero. El total es
+  `no leídas del servidor + avisos locales pendientes de la cola offline + huérfanos`, la misma fuente
+  que la bandeja de Perfil. El número disminuye al marcar avisos como leídos (individual o **Marcar
+  todas como leídas**) y desaparece al llegar a cero (sin mostrar `0`). El badge expone nombre accesible
+  con la cantidad (p. ej. «Perfil, 3 notificaciones sin leer») y no depende solo del color. Si la
+  consulta falla, la navegación y Perfil siguen operativos y el icono no muestra número.
+- **Rationale**: FR-046/SC-014; el usuario ve el pendiente desde cualquier pantalla sin duplicar una
+  campana y sin cambios de contrato con el backend.
+- **Alternatives considered**: contar solo notificaciones del servidor (ignora la cola offline
+  pendiente); mostrar un punto sin número (contradice el contador numérico pedido); mantener la campana
+  web (duplica el acceso).
+
+### 44. Pestaña inicial de Perfil y llegada desde `/notifications` o push
+
+- **Decision**: el orden visual de las pestañas es **Perfil** y luego **Notificaciones**, pero al abrir
+  Perfil sin destino explícito se selecciona **Notificaciones** si hay no leídas (incluidos avisos
+  locales pendientes) y **Perfil** si no hay ninguna. La ruta `/notifications` (web y
+  móvil) y el toque en una notificación push —también los avisos de movimiento— abren Perfil con la
+  pestaña **Notificaciones** activa; la ruta antigua redirige o renderiza Perfil con esa pestaña. Los
+  avisos huérfanos/pendientes conservan desde la bandeja su acción de abrir la edición del movimiento.
+- **Rationale**: FR-046/SC-014; conserva enlaces y notificaciones existentes sin mantener pantallas
+  duplicadas.
+- **Alternatives considered**: abrir siempre **Perfil** (oculta avisos pendientes al llegar desde un
+  push); abrir siempre **Notificaciones** (ignora el estado sin pendientes); mantener una pantalla
+  `/notifications` separada (duplica la UI y contradice el acceso único).
+
+### 45. Marcado manual al abrir la pestaña
+
+- **Decision**: abrir la pestaña **Notificaciones** no dispara `markRead` ni `markAllRead`; el contador
+  no cambia por el simple hecho de mostrarla. El marcado sigue siendo manual: al abrir un aviso o con
+  **Marcar todas como leídas**. Tras marcar, el badge del icono de Perfil se actualiza desde la misma
+  fuente reactiva.
+- **Rationale**: FR-046 y clarificación 2026-12-22; evita perder avisos no leídos por entrar a Perfil y
+  mantiene el comportamiento actual de la bandeja.
+- **Alternatives considered**: marcar todo como leído al mostrar la pestaña (cambia el contador sin
+  acción del usuario); marcar tras un retraso (comportamiento implícito difícil de probar).
+
+### 46. Verificación y accesibilidad de la enmienda
+
+- **Decision**: pruebas de web (Jest/RTL + `jest-axe` + e2e) y móvil (Jest/RNTL) para: filtros ocultos
+  por defecto, alternancia, indicador de filtros activos y valores conservados al ocultar; ausencia de
+  notificaciones en Movimientos, Inicio móvil y `TopAppBar` web; Perfil con identidad y pestañas en
+  orden **Perfil** / **Notificaciones**; pestaña inicial según no leídas; `/notifications` y push abren
+  **Notificaciones**; abrir la pestaña no marca leídas; badge numérico accesible que baja al marcar y
+  desaparece en cero; estado offline con pendientes locales; ausencia de los botones **Ver familia**,
+  **Editar perfil** y **Abrir ajustes** en Home web/móvil. Guardas `check-shared`, `check-ui`,
+  `check-contrast`, `lint`, `typecheck` y suites/e2e.
+- **Rationale**: FR-043/FR-046/FR-060/FR-061 y SC-013/SC-014/SC-015; cubre paridad, navegación,
+  accesibilidad y regresiones.
+- **Alternatives considered**: probar solo componentes (no detecta rutas/push ni ausencia de accesos
+  antiguos); omitir estado offline (el contador perdería avisos locales).
+
+### 47. Botones retirados de Home
+
+- **Decision**: en Home (web y móvil) se retiran los botones **Ver familia**, **Editar perfil** y
+  **Abrir ajustes** (`dashboard.membersCta`, `dashboard.profileCta`, `dashboard.settingsCta`) junto con
+  sus `router.push` a `/family/members`, `/profile/edit` y `/settings`. Se conservan la tarjeta de
+  familia, el checklist (incluido su CTA **Invitar integrante** cuando hay invitación pendiente y es
+  admin), el resumen financiero y la navegación principal; familia, perfil y ajustes siguen accesibles
+  desde la navegación y la pestaña **Perfil**.
+- **Rationale**: FR-043/SC-015 y clarificación 2026-12-22; Home queda como resumen y checklist, sin
+  atajos duplicados, en paridad web/móvil.
+- **Alternatives considered**: retirarlos solo en móvil (rompe paridad y contradice la clarificación);
+  retirar también el CTA de invitación del checklist (no es uno de los tres botones pedidos y forma
+  parte del onboarding); sustituirlos por otros enlaces (duplicaría navegación existente).
+
+### 48. Orden de pestañas de Perfil sin cambiar la pestaña inicial
+
+- **Decision**: las pestañas de **Perfil** se renderizan primero **Perfil** y luego **Notificaciones**,
+  en web y móvil. La pestaña inicial no cambia: sin destino explícito es **Notificaciones** si hay no
+  leídas (servidor + pendientes locales) y **Perfil** si no hay ninguna; `/notifications` y push siguen
+  abriendo **Notificaciones**.
+- **Rationale**: clarificación 2026-12-22 y FR-061/SC-014; mantiene el acceso rápido a avisos
+  pendientes sin perder el orden solicitado.
+- **Alternatives considered**: seleccionar siempre **Perfil** al abrir (habría ocultado avisos
+  pendientes y contradicho la clarificación, que pidió solo cambiar el orden); cambiar el orden solo en
+  una plataforma (rompe paridad).
+
+## Open Questions Resolved
+
+No quedan `NEEDS CLARIFICATION`: las decisiones de producto se resolvieron en la spec y las técnicas
+en este documento. La enmienda 2026-12-17 no abre incógnitas: el wizard y los sonidos se resolvieron en
+R18–R23 y en `contracts/movement-wizard.md`, sin afectar al backend ni al contrato de API. La enmienda
+2026-12-18 tampoco: la caché y el arranque paralelo se resuelven en R24–R27 y en
+`contracts/movement-wizard.md` §10, sin cambios de API; la medición en dispositivo se registra como
+verificación pendiente. La ampliación de copy Atrás y cancelación con X se resuelve en R28–R29 y en
+`contracts/movement-wizard.md` §1–§3/§9, sin cambios de backend, API, datos ni tokens. Las enmiendas de
+categorías en el wizard (2026-12-18) y de tarjetas de dos líneas, alta/Ajustes separados y gestión en
+filas (2026-12-21) se resuelven en R30–R40, `data-model.md` (estados de UI y migración 012) y
+`contracts/movement-wizard.md` §1–§2/§9/§11–§12; el backend solo cambia semilla/migración, sin nuevos
+endpoints ni cambios de API. La enmienda 2026-12-22 (filtros plegables, notificaciones en Perfil y Home
+limpio) se resuelve en R41–R48, `data-model.md` (estado de UI de filtros, pestañas y contador, y Home
+sin botones retirados) y `contracts/movement-wizard.md` §13–§14 y Home; sin cambios de backend, API,
+datos ni tokens.

@@ -93,7 +93,11 @@
     "editSubtitle": "Actualiza tu nombre y elige un avatar para tu familia.",
     "backToProfile": "Volver al perfil",
     "updated": "Perfil actualizado.",
-    "editAvatar": "Editar avatar"
+    "editAvatar": "Editar avatar",
+    "tabs": {
+      "notifications": "Notificaciones",
+      "profile": "Perfil"
+    }
   },
   "avatar": {
     "title": "Elige tu avatar",
@@ -499,6 +503,8 @@
       "filterCategory": "Categoría",
       "filterProduct": "Producto",
       "filterAuthor": "Integrante",
+      "filters": "Filtros",
+      "filtersActive": "Filtros (activos)",
       "allCategories": "Todas",
       "allProducts": "Todos",
       "allAuthors": "Toda la familia",
@@ -594,7 +600,8 @@
       "monthClose": "Cierre de mes pendiente",
       "orphan": "Movimiento pendiente de categoría",
       "pending": "Movimiento pendiente de sincronizar",
-      "open": "Ver movimiento"
+      "open": "Ver movimiento",
+      "badge": "{count} notificaciones sin leer"
     },
     "offline": {
       "savedLocally": "Guardado en el dispositivo. Se sincronizará al recuperar la conexión.",

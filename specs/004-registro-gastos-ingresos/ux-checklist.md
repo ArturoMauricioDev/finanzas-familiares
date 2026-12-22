@@ -46,6 +46,10 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 - [x] Live region en carga/éxito/error y en el progreso del wizard ("Paso {n} de 3"); el paso activo se
   expone (`aria-current`/estado) y el foco va al encabezado del paso.
 - [x] Estado seleccionado expuesto (pasos, pestañas Gastos/Ingresos, filtros), no solo por color.
+- [x] La sección de filtros de Movimientos está oculta por defecto y se muestra/oculta con un botón de
+  icono **Filtros** con área táctil ≥ 44, estado expandido expuesto (`aria-expanded`/`accessibilityState`)
+  y nombre accesible que indica **Filtros (activos)** cuando hay filtros aplicados con la sección oculta
+  (FR-060, SC-013).
 - [x] La descripción plegable expone su estado (`aria-expanded`/`accessibilityState.expanded`), tiene
   nombre accesible y conserva el texto al plegarse.
 - [x] El sonido es refuerzo, no información: todo lo que comunica (guardado, error, duplicado) también
@@ -60,6 +64,14 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
   muestran icono, título truncado con nombre accesible,
   cantidad de productos y botones de icono **Renombrar**/**Eliminar** con eliminación lógica confirmada
   por el nombre de la categoría, sin **Archivar** ni alta en el listado (FR-059/SC-012).
+- [x] Notificaciones en **Perfil**: bloque de identidad (avatar, nombre, email, rol) arriba y pestañas
+  **Perfil** / **Notificaciones** debajo, en ese orden, sin alterar la pestaña inicial; abrir
+  **Notificaciones** no marca avisos como leídos y el icono de **Perfil** muestra el número de no leídas
+  (servidor + pendientes locales/huérfanos) con etiqueta accesible, ocultándolo en cero; sin accesos
+  duplicados en Movimientos, Inicio móvil ni campana web (FR-046, FR-061, SC-014).
+- [x] Home (web y móvil) no muestra los botones **Ver familia**, **Editar perfil** ni **Abrir ajustes**;
+  familia, perfil y ajustes siguen alcanzables desde la navegación principal y la pestaña **Perfil**, y el
+  resumen, la tarjeta de familia y el checklist conservan sus estados y accesibilidad (FR-043, SC-015).
 - [x] Reduced motion respetado: el cambio de paso no depende de animación.
 
 ## 5. Sistema visual
@@ -95,5 +107,10 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
   título, cantidad de productos y acciones de icono) se abren dentro del wizard sin desmontarlo, acotan
   su altura y se desplazan, se adaptan al teclado en móvil y comparten paridad web/móvil; sus botones de
   acceso se apilan a todo el ancho del contenedor (clarificación 2026-12-22). **Eliminar**
-  realiza el borrado lógico conservando historial y totales, sin acción **Archivar** separada.
+  realiza el borrado lógico conservando historial y totales, sin acción **Archivar** separada. La
+  enmienda 2026-12-22 mueve las notificaciones a la pestaña **Notificaciones** de **Perfil** (orden
+  **Perfil** y luego **Notificaciones**, conservando la pestaña inicial) con el contador de no leídas en
+  el icono de **Perfil**, retira accesos duplicados y los botones **Ver familia**, **Editar perfil** y
+  **Abrir ajustes** de Home, y ajusta `/notifications` y push a Perfil; reutiliza `Tabs`, tokens y
+  consultas existentes sin cambios de backend (FR-043, FR-046, FR-061, SC-014, SC-015).
 - [ ] Rechazado: falta ___ (no pasar a `tasks`)

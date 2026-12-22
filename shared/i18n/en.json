@@ -93,7 +93,11 @@
     "editSubtitle": "Update your name and choose an avatar for your family.",
     "backToProfile": "Back to profile",
     "updated": "Profile updated.",
-    "editAvatar": "Edit avatar"
+    "editAvatar": "Edit avatar",
+    "tabs": {
+      "notifications": "Notifications",
+      "profile": "Profile"
+    }
   },
   "avatar": {
     "title": "Choose your avatar",
@@ -499,6 +503,8 @@
       "filterCategory": "Category",
       "filterProduct": "Product",
       "filterAuthor": "Member",
+      "filters": "Filters",
+      "filtersActive": "Filters (active)",
       "allCategories": "All",
       "allProducts": "All",
       "allAuthors": "Whole family",
@@ -594,7 +600,8 @@
       "monthClose": "Month close pending",
       "orphan": "Movement pending a category",
       "pending": "Movement pending sync",
-      "open": "View movement"
+      "open": "View movement",
+      "badge": "{count} unread notifications"
     },
     "offline": {
       "savedLocally": "Saved on this device. It will sync when the connection returns.",

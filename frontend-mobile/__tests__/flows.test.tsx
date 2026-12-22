@@ -1460,6 +1460,19 @@ describe("mobile home setup card", () => {
     puesta_en_marcha_vista: false,
   };
 
+  it("does not show the removed family, profile or settings shortcuts on Home", async () => {
+    useSession(buildSession());
+    mockApi.getFamily.mockResolvedValue(completeDetail);
+
+    await render(<HomeScreen />);
+
+    expect(await screen.findByText("Familia Pérez")).toBeTruthy();
+    expect(screen.getByText("Puesta en marcha")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ver familia" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Editar perfil" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abrir ajustes" })).toBeNull();
+  });
+
   it("auto-hides the setup card after 30 seconds and marks it seen once", async () => {
     jest.useFakeTimers();
     try {

@@ -54,6 +54,9 @@ test.describe("Accesibilidad (axe)", () => {
   test("Inicio", async ({ openAs }) => {
     const page = await openAs("admin", { path: "/" });
     await expect(page.getByRole("heading", { level: 1, name: "Inicio" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ver familia" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Editar perfil" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Abrir ajustes" })).toHaveCount(0);
     await audit(page);
   });
 
@@ -76,9 +79,15 @@ test.describe("Accesibilidad (axe)", () => {
     await audit(page);
   });
 
-  test("Notificaciones", async ({ openAs }) => {
+  test("Notificaciones en Perfil", async ({ openAs }) => {
     const page = await openAs("admin", { path: "/notifications" });
-    await expect(page.getByRole("heading", { level: 1, name: "Notificaciones" })).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\?tab=notifications/);
+    await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveText(["Perfil", "Notificaciones"]);
+    await expect(page.getByRole("tab", { name: "Notificaciones" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await audit(page);
   });
 

@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { Plus } from "lucide-react-native";
+import { Plus, Filter } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -57,6 +57,7 @@ export default function MovementsScreen() {
   const [authorUserId, setAuthorUserId] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [data, setData] = useState<MovementListResponse | null>(null);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<ErrorDescriptor | null>(null);
@@ -180,9 +181,13 @@ export default function MovementsScreen() {
     playAddSound();
     router.push("/movements/new");
   };
+  const hasActiveFilters = Boolean(categoryId || productId || authorUserId || query);
+  const filterLabel = hasActiveFilters
+    ? t("finance.history.filtersActive")
+    : t("finance.history.filters");
 
   return (
-    <Page title={t("finance.history.title")} subtitle={periodLabel}>
+    <Page title={t("finance.history.title")}>
       {familyError ? (
         <ErrorMessage
           message={errorDescriptorText(familyError, t, t("errors.status.0"))}
@@ -218,28 +223,37 @@ export default function MovementsScreen() {
             {data && !data.editable ? (
               <Badge label={t("finance.months.closedBadge")} tone="neutral" />
             ) : null}
-            <IconButton
-              label={t("finance.history.register")}
-              tone="filled"
-              onPress={goNew}
-            >
-              <Plus color={colors.onPrimary} size={iconSize.md} />
-            </IconButton>
-          </View>
-
-          <View style={styles.links}>
-            <Button
-              title={t("nav.notifications")}
-              variant="text"
-              onPress={() => router.push("/notifications")}
-            />
-            {orphans > 0 ? (
-              <Button
-                title={t("finance.offline.orphanTitle")}
-                variant="text"
-                onPress={() => router.push("/notifications")}
-              />
-            ) : null}
+            <View style={styles.headingActions}>
+              <View style={styles.filterButton}>
+                <IconButton
+                  label={filterLabel}
+                  expanded={filtersOpen}
+                  onPress={() => setFiltersOpen((open) => !open)}
+                >
+                  <Filter
+                    color={
+                      hasActiveFilters || filtersOpen
+                        ? colors.primary
+                        : colors.onSurfaceVariant
+                    }
+                    size={iconSize.md}
+                  />
+                </IconButton>
+                {hasActiveFilters && !filtersOpen ? (
+                  <View
+                    pointerEvents="none"
+                    style={[styles.filterDot, { backgroundColor: colors.primary }]}
+                  />
+                ) : null}
+              </View>
+              <IconButton
+                label={t("finance.history.register")}
+                tone="filled"
+                onPress={goNew}
+              >
+                <Plus color={colors.onPrimary} size={iconSize.md} />
+              </IconButton>
+            </View>
           </View>
 
           {data ? (
@@ -252,90 +266,94 @@ export default function MovementsScreen() {
             />
           ) : null}
 
-          {categories.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filters}
-              accessibilityRole="tablist"
-              accessibilityLabel={t("finance.history.filterCategory")}
-            >
-              <Chip
-                label={t("finance.history.allCategories")}
-                selected={categoryId === null}
-                onPress={() => {
-                  setCategoryId(null);
-                  setProductId(null);
-                }}
-              />
-              {categories.map((category) => (
-                <Chip
-                  key={category.id}
-                  label={category.nombre}
-                  selected={categoryId === category.id}
-                  onPress={() => {
-                    setCategoryId(category.id);
-                    setProductId(null);
-                  }}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
+          {filtersOpen ? (
+            <>
+              {categories.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filters}
+                  accessibilityRole="tablist"
+                  accessibilityLabel={t("finance.history.filterCategory")}
+                >
+                  <Chip
+                    label={t("finance.history.allCategories")}
+                    selected={categoryId === null}
+                    onPress={() => {
+                      setCategoryId(null);
+                      setProductId(null);
+                    }}
+                  />
+                  {categories.map((category) => (
+                    <Chip
+                      key={category.id}
+                      label={category.nombre}
+                      selected={categoryId === category.id}
+                      onPress={() => {
+                        setCategoryId(category.id);
+                        setProductId(null);
+                      }}
+                    />
+                  ))}
+                </ScrollView>
+              ) : null}
 
-          {categoryId && products.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filters}
-              accessibilityRole="tablist"
-              accessibilityLabel={t("finance.history.filterProduct")}
-            >
-              <Chip
-                label={t("finance.history.allProducts")}
-                selected={productId === null}
-                onPress={() => setProductId(null)}
-              />
-              {products.map((product) => (
-                <Chip
-                  key={product.id}
-                  label={product.nombre}
-                  selected={productId === product.id}
-                  onPress={() => setProductId(product.id)}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
+              {categoryId && products.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filters}
+                  accessibilityRole="tablist"
+                  accessibilityLabel={t("finance.history.filterProduct")}
+                >
+                  <Chip
+                    label={t("finance.history.allProducts")}
+                    selected={productId === null}
+                    onPress={() => setProductId(null)}
+                  />
+                  {products.map((product) => (
+                    <Chip
+                      key={product.id}
+                      label={product.nombre}
+                      selected={productId === product.id}
+                      onPress={() => setProductId(product.id)}
+                    />
+                  ))}
+                </ScrollView>
+              ) : null}
 
-          {isAdmin && (family?.members.length ?? 0) > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filters}
-              accessibilityRole="tablist"
-              accessibilityLabel={t("finance.history.filterAuthor")}
-            >
-              <Chip
-                label={t("finance.history.allAuthors")}
-                selected={authorUserId === null}
-                onPress={() => setAuthorUserId(null)}
-              />
-              {(family?.members ?? []).map((member) => (
-                <Chip
-                  key={member.user_id}
-                  label={member.nombre_visualizacion ?? t("common.noName")}
-                  selected={authorUserId === member.user_id}
-                  onPress={() => setAuthorUserId(member.user_id)}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
+              {isAdmin && (family?.members.length ?? 0) > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filters}
+                  accessibilityRole="tablist"
+                  accessibilityLabel={t("finance.history.filterAuthor")}
+                >
+                  <Chip
+                    label={t("finance.history.allAuthors")}
+                    selected={authorUserId === null}
+                    onPress={() => setAuthorUserId(null)}
+                  />
+                  {(family?.members ?? []).map((member) => (
+                    <Chip
+                      key={member.user_id}
+                      label={member.nombre_visualizacion ?? t("common.noName")}
+                      selected={authorUserId === member.user_id}
+                      onPress={() => setAuthorUserId(member.user_id)}
+                    />
+                  ))}
+                </ScrollView>
+              ) : null}
 
-          <SearchField
-            label={t("finance.history.search")}
-            placeholder={t("finance.history.search")}
-            value={searchInput}
-            onChangeText={setSearchInput}
-          />
+              <SearchField
+                label={t("finance.history.search")}
+                placeholder={t("finance.history.search")}
+                value={searchInput}
+                onChangeText={setSearchInput}
+              />
+            </>
+          ) : null}
 
           {listError ? (
             <ErrorMessage
@@ -379,15 +397,25 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing[2],
   },
+  headingActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[1],
+  },
+  filterButton: {
+    position: "relative",
+  },
+  filterDot: {
+    position: "absolute",
+    top: spacing[1],
+    right: spacing[1],
+    width: spacing[2],
+    height: spacing[2],
+    borderRadius: 9999,
+  },
   period: {
     flex: 1,
     textTransform: "capitalize",
-  },
-  links: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing[2],
   },
   filters: {
     flexDirection: "row",

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
-import NotificationsScreen from "../app/(app)/notifications";
+import { NotificationInbox } from "../components/finance/NotificationInbox";
 import { api } from "../lib/api";
 import type { QueueEntry } from "../lib/finance/offline-queue";
 import type { NotificationListResponse } from "../lib/types";
@@ -89,6 +89,13 @@ function emptyResponse(): NotificationListResponse {
 }
 
 describe("mobile notifications inbox (US7)", () => {
+  it("does not mark notices as read just by opening the inbox", async () => {
+    await renderWithProviders(<NotificationInbox />);
+    await waitFor(() => expect(screen.getByText(/Cierre de mes pendiente/)).toBeTruthy());
+    expect(mockedApi.markNotificationRead).not.toHaveBeenCalled();
+    expect(mockedApi.markAllNotificationsRead).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockEntries = [orphanEntry];
@@ -101,7 +108,7 @@ describe("mobile notifications inbox (US7)", () => {
   });
 
   it("shows the unread badge and marks everything as read", async () => {
-    await renderWithProviders(<NotificationsScreen />);
+    await renderWithProviders(<NotificationInbox />);
 
     await waitFor(() => expect(screen.getByText(/Cierre de mes pendiente/)).toBeTruthy());
     expect(screen.getByText("2 sin leer")).toBeTruthy();
@@ -114,7 +121,7 @@ describe("mobile notifications inbox (US7)", () => {
   it("offers saving a duplicate offline movement anyway", async () => {
     mockEntries = [{ ...orphanEntry, client_id: "client-duplicate", orphan_reason: "duplicate" }];
 
-    await renderWithProviders(<NotificationsScreen />);
+    await renderWithProviders(<NotificationInbox />);
 
     await waitFor(() => expect(screen.getByText("Posible movimiento duplicado")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Guardar igual" }));
@@ -125,7 +132,7 @@ describe("mobile notifications inbox (US7)", () => {
   });
 
   it("surfaces the orphan and sends it back to the entry form", async () => {
-    await renderWithProviders(<NotificationsScreen />);
+    await renderWithProviders(<NotificationInbox />);
 
     await waitFor(() => expect(screen.getByText("Falta una categoría")).toBeTruthy());
 
@@ -140,7 +147,7 @@ describe("mobile notifications inbox (US7)", () => {
     mockEntries = [];
     mockedApi.listNotifications.mockResolvedValue(emptyResponse());
 
-    await renderWithProviders(<NotificationsScreen />);
+    await renderWithProviders(<NotificationInbox />);
 
     await waitFor(() =>
       expect(screen.getByText("No tienes notificaciones.")).toBeTruthy(),

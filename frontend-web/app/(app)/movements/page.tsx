@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Plus } from "lucide-react";
+import { Filter, Lock, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -14,6 +14,7 @@ import {
   Card,
   EmptyState,
   ErrorMessage,
+  IconButton,
   InlineBanner,
   Loading,
   Page,
@@ -55,6 +56,7 @@ export default function MovementsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(50);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [data, setData] = useState<MovementListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -167,16 +169,37 @@ export default function MovementsPage() {
     year: "numeric",
   });
   const isEmpty = data !== null && data.days.length === 0;
+  const hasActiveFilters = Boolean(categoryId || productId || authorUserId || query);
+  const filterLabel = hasActiveFilters
+    ? t("finance.history.filtersActive")
+    : t("finance.history.filters");
 
   return (
     <Page
       title={t("finance.history.title")}
       subtitle={t("finance.history.subtitle")}
       actions={
-        <Button onClick={() => router.push("/movements/new")}>
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          {t("finance.new.title")}
-        </Button>
+        <>
+          <IconButton
+            label={filterLabel}
+            aria-expanded={filtersOpen}
+            aria-controls={filtersOpen ? "movement-filters" : undefined}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="relative"
+          >
+            <Filter aria-hidden="true" className="h-5 w-5" />
+            {hasActiveFilters && !filtersOpen ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary"
+              />
+            ) : null}
+          </IconButton>
+          <Button onClick={() => router.push("/movements/new")}>
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            {t("finance.new.title")}
+          </Button>
+        </>
       }
     >
       <MonthCloseBanner
@@ -199,13 +222,9 @@ export default function MovementsPage() {
               {t(syncing ? "finance.offline.syncRunning" : "finance.offline.pending")}: {pending}
             </Badge>
             {orphans > 0 ? (
-              <button
-                type="button"
-                className="min-h-10 text-body-small text-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onClick={() => router.push("/notifications")}
-              >
-                {t("finance.offline.orphanTitle")}
-              </button>
+              <Badge tone="warning">
+                {t("finance.offline.orphanTitle")}: {orphans}
+              </Badge>
             ) : null}
           </span>
         </InlineBanner>
@@ -230,54 +249,59 @@ export default function MovementsPage() {
           </Button>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Select
-            label={t("finance.history.filterCategory")}
-            value={categoryId}
-            options={categoryOptions}
-            onChange={(event) => {
-              setCategoryId(event.target.value);
-              setProductId("");
-              setLimit(50);
-            }}
-          />
-          <Select
-            label={t("finance.history.filterProduct")}
-            value={productId}
-            options={productOptions}
-            disabled={!categoryId}
-            hint={!categoryId ? t("finance.history.filterCategory") : undefined}
-            onChange={(event) => {
-              setProductId(event.target.value);
-              setLimit(50);
-            }}
-          />
-          {isAdmin ? (
+        {filtersOpen ? (
+          <div
+            id="movement-filters"
+            className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          >
             <Select
-              label={t("finance.history.filterAuthor")}
-              value={authorUserId}
-              options={authorOptions}
+              label={t("finance.history.filterCategory")}
+              value={categoryId}
+              options={categoryOptions}
               onChange={(event) => {
-                setAuthorUserId(event.target.value);
+                setCategoryId(event.target.value);
+                setProductId("");
                 setLimit(50);
               }}
             />
-          ) : null}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              setQuery(searchInput.trim());
-              setLimit(50);
-            }}
-          >
-            <SearchField
-              label={t("finance.history.search")}
-              placeholder={t("finance.history.search")}
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+            <Select
+              label={t("finance.history.filterProduct")}
+              value={productId}
+              options={productOptions}
+              disabled={!categoryId}
+              hint={!categoryId ? t("finance.history.filterCategory") : undefined}
+              onChange={(event) => {
+                setProductId(event.target.value);
+                setLimit(50);
+              }}
             />
-          </form>
-        </div>
+            {isAdmin ? (
+              <Select
+                label={t("finance.history.filterAuthor")}
+                value={authorUserId}
+                options={authorOptions}
+                onChange={(event) => {
+                  setAuthorUserId(event.target.value);
+                  setLimit(50);
+                }}
+              />
+            ) : null}
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setQuery(searchInput.trim());
+                setLimit(50);
+              }}
+            >
+              <SearchField
+                label={t("finance.history.search")}
+                placeholder={t("finance.history.search")}
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+              />
+            </form>
+          </div>
+        ) : null}
       </Card>
 
       <ErrorMessage

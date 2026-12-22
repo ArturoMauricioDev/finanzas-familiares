@@ -37,5 +37,36 @@ describe("mobile navigation", () => {
     );
 
     expect(profile).toContain('router.push("/settings")');
+    expect(profile).toContain("profile.tabs.notifications");
+    expect(profile).toContain("profile.tabs.profile");
+  });
+
+  it("shows the unread count badge on the Perfil tab and removes duplicate access points", () => {
+    const tabs = readFileSync(
+      path.resolve(__dirname, "..", "components", "navigation", "BottomTabs.tsx"),
+      "utf8",
+    );
+    const layout = readFileSync(
+      path.resolve(__dirname, "..", "app", "(app)", "_layout.tsx"),
+      "utf8",
+    );
+    const home = readFileSync(
+      path.resolve(__dirname, "..", "app", "(app)", "(tabs)", "index.tsx"),
+      "utf8",
+    );
+    const movements = readFileSync(
+      path.resolve(__dirname, "..", "app", "(app)", "(tabs)", "movements.tsx"),
+      "utf8",
+    );
+
+    expect(tabs).toContain("useNotificationUnread");
+    expect(tabs).toContain("finance.notifications.badge");
+    expect(tabs).toContain("tabBarBadge");
+    expect(layout).toContain('router.push("/profile?tab=notifications")');
+    expect(layout).not.toContain('"/notifications"');
+    expect(home).not.toContain('router.push("/notifications")');
+    expect(home).not.toContain("notificationsRow");
+    expect(movements).not.toContain('router.push("/notifications")');
+    expect(movements).not.toContain("nav.notifications");
   });
 });

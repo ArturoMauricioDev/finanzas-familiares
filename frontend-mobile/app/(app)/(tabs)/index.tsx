@@ -13,7 +13,6 @@ import { clearSession } from "../../../lib/session";
 import type { FamilyDetail, MovementSummaryResponse } from "../../../lib/types";
 import { useAuthGuard } from "../../../hooks/useAuthGuard";
 import { useFamilyRealtime } from "../../../hooks/useFamilyRealtime";
-import { useNotificationUnread } from "../../../hooks/useNotificationUnread";
 import type { FamilyRealtimeScope } from "../../../lib/realtime";
 import { motion, shape, spacing } from "../../../lib/generated/tokens";
 import { typeStyle } from "../../../lib/ui-styles";
@@ -38,7 +37,6 @@ export default function HomeScreen() {
   const [summary, setSummary] = useState<MovementSummaryResponse | null>(null);
   const [summaryError, setSummaryError] = useState<ErrorDescriptor | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
-  const notificationUnread = useNotificationUnread();
   const familyLoadedRef = useRef(false);
 
   const handleError = useCallback(
@@ -336,35 +334,6 @@ export default function HomeScreen() {
           onSeeAll={() => router.push("/movements")}
         />
       ) : null}
-
-      <Button
-        title={t("dashboard.membersCta")}
-        variant="tonal"
-        onPress={() => router.push("/family/members")}
-      />
-      <Button
-        title={t("dashboard.profileCta")}
-        variant="secondary"
-        onPress={() => router.push("/profile/edit")}
-      />
-      <Button
-        title={t("dashboard.settingsCta")}
-        variant="text"
-        onPress={() => router.push("/settings")}
-      />
-      <View style={styles.notificationsRow}>
-        <Button
-          title={t("nav.notifications")}
-          variant="text"
-          onPress={() => router.push("/notifications")}
-        />
-        {notificationUnread > 0 ? (
-          <Badge
-            label={t("finance.notifications.unread", { count: notificationUnread })}
-            tone="primary"
-          />
-        ) : null}
-      </View>
     </Page>
   );
 }
@@ -404,11 +373,5 @@ const styles = StyleSheet.create({
   },
   stepLabel: {
     flex: 1,
-  },
-  notificationsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing[2],
   },
 });

@@ -14,7 +14,6 @@ import { Menu } from "@/components/ui/Menu";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { clearSession } from "@/lib/session";
 import type { UserAuthInfo } from "@/lib/types";
-import { NotificationBell } from "./NotificationBell";
 import { navItems } from "./nav-items";
 
 function sectionTitle(pathname: string, translate: (key: string) => string): string {
@@ -47,7 +46,6 @@ export function TopAppBar({ user }: { user: UserAuthInfo }) {
             {sectionTitle(pathname, t)}
           </span>
           <div className="ml-auto flex items-center gap-1">
-            <NotificationBell />
             <IconButton
               label={t("a11y.themeToggle")}
               onClick={() => theme.setMode(theme.resolved === "dark" ? "light" : "dark")}

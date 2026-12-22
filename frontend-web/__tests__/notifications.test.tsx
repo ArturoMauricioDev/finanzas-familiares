@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { axe } from "jest-axe";
 
-import NotificationsPage from "../app/(app)/notifications/page";
+import { NotificationInbox } from "../components/finance/NotificationInbox";
 import { api } from "../lib/api";
 
 const push = jest.fn();
@@ -61,6 +61,13 @@ const serverItem = {
 };
 
 describe("web notifications inbox", () => {
+  it("does not mark notices as read just by opening the inbox", async () => {
+    render(<NotificationInbox />);
+    await screen.findByText(/Cierre de mes pendiente/);
+    expect(mockedApi.markNotificationRead).not.toHaveBeenCalled();
+    expect(mockedApi.markAllNotificationsRead).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     listEntries.mockReturnValue(localEntries);
@@ -70,7 +77,7 @@ describe("web notifications inbox", () => {
   });
 
   it("mixes server notices and local orphans, and opens the orphan toward the entry form", async () => {
-    const { container } = render(<NotificationsPage />);
+    const { container } = render(<NotificationInbox />);
 
     await screen.findByText(/Cierre de mes pendiente/);
     expect(screen.getByRole("button", { name: "Ver movimientos" })).toBeInTheDocument();
@@ -96,7 +103,7 @@ describe("web notifications inbox", () => {
       },
     ]);
 
-    render(<NotificationsPage />);
+    render(<NotificationInbox />);
 
     expect(await screen.findByText("Posible movimiento duplicado")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Guardar igual" }));
@@ -104,18 +111,22 @@ describe("web notifications inbox", () => {
   });
 
   it("marks every server notice as read", async () => {
-    render(<NotificationsPage />);
+    render(<NotificationInbox />);
     expect((await screen.findAllByText("2 sin leer")).length).toBeGreaterThan(0);
 
+    const changed = jest.fn();
+    window.addEventListener("kitho:notifications-changed", changed);
     fireEvent.click(screen.getByRole("button", { name: "Marcar todas como leídas" }));
     await waitFor(() => expect(mockedApi.markAllNotificationsRead).toHaveBeenCalledTimes(1));
+    expect(changed).toHaveBeenCalled();
+    window.removeEventListener("kitho:notifications-changed", changed);
   });
 
   it("shows the empty state when there is nothing to read", async () => {
     mockedApi.listNotifications.mockResolvedValue({ items: [], unread_count: 0 });
     listEntries.mockReturnValue([]);
 
-    render(<NotificationsPage />);
+    render(<NotificationInbox />);
 
     await screen.findByText("No tienes notificaciones.");
   });

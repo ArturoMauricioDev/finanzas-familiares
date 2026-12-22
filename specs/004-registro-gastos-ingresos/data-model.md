@@ -293,6 +293,25 @@ tipo, nombre, selector de icono, listado, acciones y cierre sigan siendo alcanza
 pequeñas o con el teclado abierto. Un miembro no ve los botones **Nueva categoría** ni **Ajustes** y,
 si entra a `/movements/categories`, ve el estado `adminOnly`.
 
+### Perfil, notificaciones y filtros (enmienda 2026-12-22)
+
+La enmienda **no añade entidades, columnas ni migraciones**. Las pestañas de Perfil, el contador del
+icono de Perfil y la sección plegable de filtros son estado de UI y navegación; la bandeja sigue
+leyendo `Notification` del servidor y los avisos locales de la cola offline.
+
+| Estado de UI | Tipo | Regla |
+|--------------|------|-------|
+| `profileTab` | `"notifications" \| "profile"` | Local a la pantalla Perfil. Las pestañas se muestran en orden **Perfil** y luego **Notificaciones**. Sin destino explícito arranca en `"notifications"` si hay no leídas (servidor + pendientes locales) y en `"profile"` si no hay ninguna; el orden visual no altera la selección inicial. `/notifications` o un toque push fijan `"notifications"`. |
+| `unreadCount` | número ≥ 0 | Derivado de la misma fuente que la bandeja: `serverUnread + pendientesLocales + huérfanos`. Se muestra en el icono de Perfil (nav web y pestaña móvil) solo si es `> 0`; baja al marcar como leídas y desaparece en cero. Un fallo de consulta no bloquea la navegación ni Perfil. |
+| `filtersOpen` | booleano | Local a Movimientos; `false` por defecto. El botón **Filtros** lo alterna y expone `expanded`/`aria-expanded`. |
+| `filters` / `search` | estado existente | Viven fuera de la sección plegable; ocultarla no los limpia y el historial sigue filtrado. |
+| `hasActiveFilters` | booleano | Derivado de los filtros/búsqueda aplicados; si `filtersOpen === false` y es verdadero, el botón muestra indicador visual y accesible de filtros activos. |
+| `markAllRead`/`markRead` | Acción | Solo se ejecutan por acción explícita del usuario (abrir un aviso o **Marcar todas como leídas**); abrir la pestaña **Notificaciones** no marca nada. |
+| `homeShortcuts` | UI (retirado) | Home (web y móvil) no renderiza los botones **Ver familia**, **Editar perfil** ni **Abrir ajustes** (`dashboard.membersCta`, `dashboard.profileCta`, `dashboard.settingsCta`); esos destinos quedan en la navegación principal y en la pestaña **Perfil**. No hay estado persistido ni cambios de API. |
+
+Los avisos de movimiento pendiente/huérfano siguen siendo locales al dispositivo y se mezclan en la
+bandeja y en el contador; no se persisten en `Notification`.
+
 ## Validation rules (from spec)
 
 - Monto `> 0` y `<= 9 999 999 999.99` por `NUMERIC(12,2)`; sin límite explícito adicional (FR-007,

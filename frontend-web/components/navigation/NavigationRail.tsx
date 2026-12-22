@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { cn } from "@/lib/cn";
 import { navItems } from "./nav-items";
+import { ProfileNavBadge } from "./ProfileNavBadge";
 
 export function NavigationRail() {
   const pathname = usePathname();
@@ -33,7 +34,12 @@ export function NavigationRail() {
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                 )}
               >
-                <Icon size={24} aria-hidden="true" />
+                <span className="relative inline-flex">
+                  <Icon size={24} aria-hidden="true" />
+                  {item.href === "/profile" ? (
+                    <ProfileNavBadge className="absolute -right-2 -top-2" />
+                  ) : null}
+                </span>
                 <span className="text-label-small leading-tight">{t(item.labelKey)}</span>
               </Link>
             </li>

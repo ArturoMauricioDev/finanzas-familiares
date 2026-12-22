@@ -99,7 +99,7 @@ Decisiones sobre el arranque rápido y el catálogo del wizard de movimiento en 
 - Q: Al pulsar la X para cancelar el wizard, ¿debe descartar de inmediato lo escrito o pedir confirmación si ya hay datos capturados? → A: Descartar de inmediato (la X cierra el wizard y vuelve al historial en cualquier paso, sin diálogo, igual que el actual Cancelar).
 - Q: ¿El cambio de «Volver» a «Atrás» debe aplicarse solo al botón del wizard de movimientos o al texto común de volver en toda la app? → A: Solo en el wizard (clave propia con «Atrás» / «Back»; el resto de la app conserva «Volver»).
 - Q: La X superior derecha, ¿sustituye al botón «Cancelar» que hoy aparece en el paso 1 o debe mantenerse también abajo? → A: Sustituir al Cancelar inferior (la X es la única acción de cancelar del wizard en todos los pasos).
-- Q: En la pantalla Movimientos, ¿qué debe dejar de mostrarse: solo el acceso al gestor «Categorías» o también el filtro de categorías del historial? → A: Solo el acceso «Categorías» en web y móvil; el filtro por categoría del historial se conserva.
+- Q: En la pantalla Movimientos, ¿qué debe dejar de mostrarse: solo el acceso al gestor «Categorías» o también el filtro de categorías del historial? → A: Solo el acceso «Categorías» en web y móvil; el filtro por categoría del historial se conserva (actualizado el 2026-12-22: los filtros y la búsqueda se agrupan en una sección plegable, oculta por defecto).
 - Q: Al retirar «Otros» del paso 1, ¿qué debe pasar con la categoría «Otros» de gastos e ingresos? → A: Retirarla del catálogo: las familias nuevas no la reciben y en las existentes se elimina lógicamente, conservando el nombre y los totales de los movimientos históricos. Actualizado el 2026-12-21: **Nueva categoría** deja de ser una casilla de la cuadrícula y pasa a ser un botón al final del listado, junto a **Ajustes**.
 - Q: ¿Quién debe ver los botones **Nueva categoría** y **Ajustes** en el paso 1? → A: Solo los administradores; los miembros no ven acciones de gestión y, si llegan al gestor por un enlace directo, se les explica que es del administrador.
 - Q: Al pulsar «Nueva categoría», ¿qué debe abrirse? → A: Actualizado el 2026-12-21: una pantalla dentro del wizard con la sección de tipo de movimiento y la tarjeta de nombre, icono y color, sin listado de categorías ni acciones de gestión; al crearla se actualiza la cuadrícula y se vuelve al paso 1 sin perder el borrador. El listado se abre con **Ajustes**.
@@ -118,9 +118,20 @@ Decisiones sobre la disposición en tarjetas de las categorías del paso 1 (sin 
 
 ### Session 2026-12-22
 
-Decisión sobre el ancho de los botones de gestión del catálogo en el paso 1 (sin cambios de contrato).
+Decisiones sobre el ancho de los botones de gestión del paso 1, la sección de filtros de Movimientos y las
+notificaciones en Perfil (sin cambios de contrato).
 
 - Q: ¿Cómo deben ocupar el ancho del contenedor los botones **Nueva categoría** y **Ajustes** en el paso 1? → A: Apilados y cada uno al 100 % del ancho del contenedor, en web y móvil; uno debajo del otro, con el texto completo visible y área táctil ≥ 44.
+- Q: ¿La sección de filtros que se muestra y oculta con el botón incluye también el campo de búsqueda o solo los filtros de categoría, producto e integrante? → A: Todos los filtros y la búsqueda: la sección plegable agrupa categoría, producto, integrante y búsqueda; al ocultarla desaparecen todos los controles de filtrado y la búsqueda.
+- Q: ¿Dónde debe quedar exactamente el botón de icono de filtros en la parte superior derecha de Movimientos? → A: En la fila superior de Movimientos, en la sección de acciones a la derecha, como botón de icono pequeño junto a las acciones existentes (en web junto a **Nuevo movimiento** y en móvil junto al `+`).
+- Q: Cuando la sección de filtros está oculta pero hay filtros aplicados, ¿el botón de filtros debe indicarlo? → A: Sí: el botón muestra un indicador visual y accesible de filtros activos; los filtros siguen aplicados al historial mientras la sección está oculta.
+- Q: ¿En qué plataformas debe aplicarse el cambio de notificaciones al perfil y el contador en el icono de perfil? → A: En móvil y web, en paridad: en ambas las notificaciones viven en el perfil y el icono de Perfil de la navegación muestra el contador; se retiran los accesos duplicados fuera del perfil.
+- Q: ¿Qué número debe mostrar el icono de Perfil cuando hay notificaciones? → A: Las no leídas (notificaciones sin leer del servidor más avisos locales pendientes de la cola offline); el número disminuye al marcarlas como leídas y desaparece al llegar a cero.
+- Q: Con las notificaciones en Perfil, ¿qué debe pasar con los demás accesos actuales (la fila de Notificaciones en Inicio móvil, la campana web, la ruta `/notifications` y el toque en una notificación push)? → A: Único acceso en Perfil: se retiran la fila de Notificaciones de Inicio y la campana web; `/notifications` y el toque en una notificación push llevan al Perfil con la pestaña Notificaciones abierta.
+- Q: Al abrir Perfil sin venir de un enlace de notificaciones, ¿qué pestaña debe quedar seleccionada inicialmente? → A: Se abre Notificaciones si hay notificaciones no leídas (incluidos los avisos locales pendientes) y Perfil si no hay ninguna.
+- Q: ¿Abrir la pestaña Notificaciones debe marcar automáticamente las notificaciones como leídas o conservar el marcado manual actual? → A: Conservar el marcado manual: abrir la pestaña no cambia el contador; cada aviso se marca al abrirse o con **Marcar todas como leídas**.
+- Q: ¿En qué plataformas debe dejar de mostrarse en la pantalla de inicio los botones **Ver familia**, **Editar perfil** y **Abrir ajustes**? → A: En web y móvil, en paridad; esos accesos siguen disponibles desde la navegación y desde **Perfil**.
+- Q: En la pantalla Perfil, ¿en qué orden deben aparecer las pestañas **Perfil** y **Notificaciones** y eso cambia la pestaña inicial? → A: Primero **Perfil** y luego **Notificaciones**; la selección inicial se conserva: **Notificaciones** si hay no leídas o se llega con `?tab=notifications`, y **Perfil** si no hay ninguna.
 
 ## Nota de gobierno (enmienda constitucional v1.2.0 aprobada)
 
@@ -214,8 +225,9 @@ filtrar o buscar, para entender en qué se fue el dinero.
 **Why this priority**: Da sentido al registro: el usuario ve el resultado de lo que anotó y detecta huecos.
 
 **Independent Test**: Con movimientos ya registrados, abrir Movimientos y verificar los totales del mes, el
-agrupado por día con subtotales, el filtro por categoría y la búsqueda por texto; comprobar que la pantalla
-no ofrece el acceso al gestor **Categorías**, pero conserva el filtro por categoría.
+agrupado por día con subtotales, que la sección de filtros está oculta por defecto y se muestra u oculta
+con el botón de icono de filtros, y que desde ella se filtra por categoría y se busca por texto; comprobar
+que la pantalla no ofrece el acceso al gestor **Categorías**, pero conserva el filtro por categoría.
 
 **Acceptance Scenarios**:
 
@@ -236,6 +248,12 @@ no ofrece el acceso al gestor **Categorías**, pero conserva el filtro por categ
 8. **Given** un administrador en Movimientos (web o móvil), **When** busca el acceso al gestor de categorías,
    **Then** no existe en la pantalla; la gestión se realiza desde el paso 1 del wizard. El filtro por
    categoría del historial sigue disponible.
+9. **Given** un usuario en Movimientos (web o móvil), **When** abre la pantalla, **Then** la sección de
+   filtros está oculta y ve en la fila superior, en la sección de acciones a la derecha, un botón de icono
+   **Filtros**; **When** pulsa el botón, **Then** se muestra la sección con categoría, producto, integrante
+   y búsqueda; **When** lo pulsa de nuevo, **Then** la sección se oculta y los filtros aplicados siguen
+   afectando al historial; si hay filtros activos con la sección oculta, el botón muestra un indicador
+   visual y accesible.
 
 ---
 
@@ -344,6 +362,9 @@ la promesa.
    reemplazada por el resumen y el texto de bienvenida/login deja de anunciar las finanzas como futuras.
 5. **Given** cualquier usuario, **When** navega en web, **Then** encuentra una entrada propia **Movimientos**;
    **When** navega en móvil, **Then** encuentra **Movimientos** como pestaña.
+6. **Given** cualquier usuario en Home (web o móvil), **When** abre la pantalla de inicio, **Then** no ve los
+   botones **Ver familia**, **Editar perfil** ni **Abrir ajustes**; esos accesos siguen disponibles desde la
+   navegación y desde **Perfil**.
 
 ---
 
@@ -384,19 +405,33 @@ no dejar el cierre a medias ni perder registros.
 **Why this priority**: Cierra el ciclo operativo del mes y da visibilidad a la sincronización pendiente.
 
 **Independent Test**: Durante los primeros 7 días de un mes, verificar el banner y la notificación push al
-administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de mes" silencia los recordatorios.
+administrador, que la pantalla Movimientos no muestra sección de notificaciones, que Perfil muestra las
+pestañas **Perfil** / **Notificaciones** con la bandeja en **Notificaciones**, que el icono de Perfil muestra
+el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios.
 
 **Acceptance Scenarios**:
 
 1. **Given** los primeros 7 días del mes, **When** un administrador abre la aplicación, **Then** ve un banner
    de cierre de mes en Movimientos y recibe una notificación push en el móvil.
 2. **Given** un integrante no administrador, **When** existen avisos de cierre de mes, **Then** no los recibe.
-3. **Given** notificaciones pendientes (movimientos huérfanos, cierre de mes), **When** el usuario abre su
-   bandeja, **Then** las ve con un contador de no leídas y puede actuar sobre cada una.
+3. **Given** notificaciones pendientes (movimientos huérfanos, cierre de mes), **When** el usuario abre
+   Perfil en la pestaña **Notificaciones**, **Then** las ve con un contador de no leídas y puede actuar sobre
+   cada una; abrir la pestaña no las marca como leídas.
 4. **Given** un movimiento huérfano pendiente, **When** el usuario toca su notificación, **Then** se abre la
    pantalla de edición de ese movimiento para elegir una categoría existente.
 5. **Given** un administrador, **When** pulsa **Cierre de mes**, **Then** el banner y los avisos push dejan de
    mostrarse para toda la familia.
+6. **Given** un usuario en Movimientos (web o móvil), **When** abre la pantalla, **Then** no ve la sección de
+   notificaciones; tampoco existe la fila de Notificaciones en Inicio móvil ni la campana en la barra superior
+   web. **When** navega a `/notifications` o toca una notificación push, **Then** llega a Perfil con la pestaña
+   **Notificaciones** abierta.
+7. **Given** un usuario en Perfil (web o móvil), **Then** ve primero el avatar, nombre, email y rol; debajo,
+   dos pestañas **Perfil** y **Notificaciones**, en ese orden. En **Perfil** están los botones **Editar perfil**,
+   **Editar avatar**, **Ajustes** y **Cerrar sesión**. Al abrir Perfil sin enlace explícito se selecciona
+   **Notificaciones** si hay no leídas (incluidos avisos locales pendientes) y **Perfil** si no hay ninguna.
+8. **Given** uno o más avisos no leídos o pendientes locales, **When** el usuario está en cualquier pantalla,
+   **Then** el icono de **Perfil** de la navegación (web y móvil) muestra un número con la cantidad; el número
+   disminuye al marcar avisos como leídos y desaparece al llegar a cero.
 
 ---
 
@@ -416,6 +451,23 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - **Sin casilla «Nueva categoría» en la cuadrícula**: las categorías ocupan la cuadrícula y, al final del
   listado, hay dos botones separados, **Nueva categoría** y **Ajustes**, apilados y cada uno al 100 % del
   ancho del contenedor.
+- **Sección de filtros en Movimientos**: al abrir la pantalla está oculta; el botón de icono **Filtros** de
+  la fila superior la muestra y la oculta. Si se aplica un filtro o búsqueda y se oculta la sección, el
+  historial mantiene el filtrado y el botón indica que hay filtros activos.
+- **Notificaciones fuera de Perfil**: Movimientos (web y móvil) no muestra sección ni acceso a notificaciones;
+  Inicio móvil no muestra la fila de Notificaciones y la barra superior web no muestra campana. La ruta
+  `/notifications` y el toque en una notificación push abren Perfil en la pestaña **Notificaciones**.
+- **Perfil sin destino explícito**: al abrir Perfil se selecciona **Notificaciones** si hay no leídas
+  (incluidos pendientes locales de la cola offline) y **Perfil** si no hay ninguna. Abrir la pestaña
+  **Notificaciones** no marca avisos como leídos; el contador baja al abrir un aviso o pulsar **Marcar todas
+  como leídas** y desaparece al llegar a cero.
+- **Contador en el icono de Perfil**: el número combina las no leídas del servidor con los avisos locales
+  pendientes; se actualiza al marcar como leídas y se oculta en cero, sin sustituirse por otro acceso fuera
+  de Perfil. Si falla la consulta del contador, la navegación y el Perfil siguen funcionando y el icono se
+  muestra sin número.
+- **Botones retirados de Inicio**: en Home (web y móvil) no aparecen **Ver familia**, **Editar perfil** ni
+  **Abrir ajustes**; la familia, el perfil y los ajustes siguen accesibles desde la navegación principal o
+  desde la pestaña **Perfil** de Perfil.
 - **Pantallas de Nueva categoría y Ajustes durante una edición**: abrir, crear, renombrar, eliminar, cerrar
   o volver no descarta el borrador del movimiento ni cambia el paso o el tipo activo.
 - **Pantallas de Nueva categoría y Ajustes en pantalla pequeña o con teclado abierto**: el contenido se
@@ -541,6 +593,13 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - **FR-017**: El historial DEBE permitir filtrar por categoría y por integrante autor (esta última solo para
   administradores).
 - **FR-018**: El historial DEBE permitir buscar por texto en la descripción y el producto.
+- **FR-060**: La pantalla Movimientos (web y móvil) DEBE mostrar en la fila superior, en la sección de
+  acciones a la derecha, un botón de icono de filtros con nombre accesible **Filtros** / **Filters**, área
+  táctil ≥ 44 y estado expandido expuesto. Por defecto la sección de filtros DEBE estar oculta; al pulsar
+  el botón DEBE mostrarse la sección con todos los controles de filtrado y búsqueda (categoría, producto,
+  integrante y búsqueda), y al pulsarlo de nuevo DEBE ocultarse. Ocultar la sección NO DEBE limpiar los
+  filtros aplicados: el historial sigue filtrado y, si hay filtros activos con la sección oculta, el botón
+  DEBE mostrar un indicador visual y accesible de filtros activos.
 - **FR-019**: Un integrante sin rol de administrador DEBE ver únicamente sus propios movimientos, con su
   subtotal propio, y los totales consolidados de la familia como dato separado.
 - **FR-020**: Un administrador DEBE ver los movimientos de toda la familia y poder filtrarlos por autor.
@@ -591,12 +650,29 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - **FR-042**: El sistema DEBE mostrar qué movimientos están pendientes de sincronizar.
 
 #### Resumen, navegación y avisos
-- **FR-043**: Home DEBE mostrar el balance del mes, el desglose por categoría y el último movimiento.
+- **FR-043**: Home DEBE mostrar el balance del mes, el desglose por categoría y el último movimiento. En Home
+  (web y móvil) NO DEBEN mostrarse los botones **Ver familia**, **Editar perfil** ni **Abrir ajustes**; esos
+  accesos permanecen en la navegación y en **Perfil**.
 - **FR-044**: El desglose por categoría DEBE respetar el rol: familiar para el administrador, propio para el
   miembro (con los totales consolidados aparte).
 - **FR-045**: Debe existir una entrada propia **Movimientos** en la navegación web y como pestaña en móvil.
-- **FR-046**: Debe existir una **bandeja de notificaciones** con contador de no leídas, que incluya avisos de
-  cierre de mes y de movimientos pendientes de sincronizar.
+- **FR-046**: Debe existir una **bandeja de notificaciones** en la pestaña **Notificaciones** de la pantalla
+  **Perfil** (web y móvil) con contador de no leídas, que incluya avisos de cierre de mes y de movimientos
+  pendientes de sincronizar, y conserve las acciones actuales sobre cada aviso y **Marcar todas como leídas**.
+  El icono de **Perfil** de la navegación en web y móvil DEBE mostrar el número de no leídas (notificaciones
+  sin leer del servidor más avisos locales pendientes de la cola offline); el número disminuye al marcarlas
+  como leídas y desaparece al llegar a cero, sin mostrar un valor cuando no hay pendientes. Abrir la pestaña
+  **Notificaciones** NO DEBE marcar avisos como leídos por sí solo.
+  NO DEBE existir otro acceso ni sección de notificaciones fuera del Perfil: Movimientos (web y móvil) no
+  muestra sección de notificaciones, se retiran la fila de Notificaciones de Inicio móvil y la campana de la
+  barra superior web, y la ruta `/notifications` y el toque en una notificación push DEBEN llevar al Perfil con
+  la pestaña **Notificaciones** abierta. Al abrir Perfil sin ese destino explícito, la pestaña inicial DEBE
+  ser **Notificaciones** si hay no leídas y **Perfil** si no hay ninguna.
+- **FR-061**: La pantalla **Perfil** (web y móvil) DEBE mantener en la parte superior el avatar, nombre, email
+  y rol del usuario y, debajo, mostrar dos pestañas en este orden: **Perfil** y **Notificaciones**, con estado
+  seleccionado accesible. En **Notificaciones** se muestra la bandeja completa descrita en FR-046; en
+  **Perfil** se muestran los botones actuales **Editar perfil**, **Editar avatar**, **Ajustes** y **Cerrar
+  sesión**.
 - **FR-047**: Los avisos de cierre de mes (banner y push) DEBEN mostrarse solo a administradores durante la
   ventana de gracia.
 - **FR-048**: Al activar esta funcionalidad, la bienvenida y el login DEBEN dejar de anunciar las finanzas como
@@ -666,6 +742,19 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   icono, título, cantidad de productos y botones de renombrar y eliminar; eliminar conserva movimientos
   históricos y retira la categoría del listado; ambas pantallas permanecen usables en pantallas pequeñas y
   con el teclado visible.
+- **SC-013**: En el **100 %** de las aperturas de Movimientos (web y móvil), la sección de filtros está
+  oculta por defecto; el botón de icono **Filtros** de la fila superior la muestra al primer clic y la
+  oculta al segundo; los filtros aplicados siguen filtrando el historial cuando la sección está oculta y el
+  botón indica visual y accesiblemente cuando hay filtros activos.
+- **SC-014**: En el **100 %** de las vistas (web y móvil), Movimientos no muestra sección de notificaciones y
+  no hay accesos a notificaciones fuera de Perfil; el Perfil muestra avatar, nombre, email y rol seguidos de
+  las pestañas **Perfil** y **Notificaciones**, en ese orden; el icono de **Perfil** de la navegación
+  muestra el número de no leídas (servidor + pendientes locales), que disminuye al marcar como leídas y
+  desaparece en cero; y la
+  pestaña inicial es **Notificaciones** cuando hay no leídas y **Perfil** cuando no hay ninguna.
+- **SC-015**: En el **100 %** de las vistas de Home (web y móvil), no aparecen los botones **Ver familia**,
+  **Editar perfil** ni **Abrir ajustes**, y esos accesos siguen siendo alcanzables desde la navegación o
+  desde **Perfil**.
 
 ## Assumptions
 
@@ -683,6 +772,8 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   (alta) y **Ajustes** (listado y gestión); Movimientos conserva el filtro por categoría del historial pero
   no muestra el acceso al gestor.
 - No hay conversión de moneda ni movimientos entre familias.
+- Las notificaciones y los avisos locales de la cola offline se consultan en la pestaña **Notificaciones** de
+  Perfil; el contador del icono de Perfil reutiliza esa misma fuente sin cambios de contrato con el backend.
 - Fuera de alcance: presupuesto, alerta de exceso y reajuste, recurrentes/plantillas, predicción de gasto
   frecuente y cualquier exportación.
 
@@ -708,8 +799,10 @@ Checklist completa en `specs/004-registro-gastos-ingresos/ux-checklist.md`.
   local, sin permiso (miembro ante el catálogo o movimientos ajenos), éxito local, offline/timeout diferenciado
   con pendientes de sincronizar.
 - **Accesibilidad**: foco visible, recorrido completo por teclado (incluida la calculadora), etiquetas
-  accesibles en controles sin texto, live regions en carga/éxito/error, estado seleccionado expuesto (pestañas y
-  filtros), contraste 4.5:1/3:1 con pares `on*`/`*Container`, touch ≥ 44, movimiento reducido respetado.
+  accesibles en controles sin texto, live regions en carga/éxito/error, estado seleccionado expuesto (pestañas
+  y filtros), estado expandido y filtros activos expuestos en el botón de filtros de Movimientos, contador de
+  no leídas expuesto con nombre accesible en el icono de Perfil (no solo por color), contraste 4.5:1/3:1 con
+  pares `on*`/`*Container`, touch ≥ 44, movimiento reducido respetado.
 - **Tokens**: cero valores visuales fuera de `design-tokens/tokens.json`; iconos del conjunto fijo; colores por
   rol semántico.
 - **Métricas**: entrada (abrir alta), éxito (movimiento guardado), abandono (salir sin guardar), sincronización

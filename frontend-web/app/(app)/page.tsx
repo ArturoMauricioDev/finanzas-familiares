@@ -279,18 +279,6 @@ export default function HomePage() {
       ) : null}
 
       {family ? <MonthSummary currency={family.family.moneda_local} /> : null}
-
-      <div className="flex flex-wrap gap-2">
-        <Button variant="tonal" onClick={() => router.push("/family/members")}>
-          {t("dashboard.membersCta")}
-        </Button>
-        <Button variant="secondary" onClick={() => router.push("/profile/edit")}>
-          {t("dashboard.profileCta")}
-        </Button>
-        <Button variant="text" onClick={() => router.push("/settings")}>
-          {t("dashboard.settingsCta")}
-        </Button>
-      </div>
     </Page>
   );
 }

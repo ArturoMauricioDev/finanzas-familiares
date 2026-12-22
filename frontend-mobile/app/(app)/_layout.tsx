@@ -17,8 +17,8 @@ export default function AppLayout() {
     if (!ready || !session) return;
     configureForegroundNotifications();
     void registerForPushNotifications();
-    return addNotificationTapListener((movementId) => {
-      router.push(movementId ? `/movements/${movementId}` : "/notifications");
+    return addNotificationTapListener(() => {
+      router.push("/profile?tab=notifications");
     });
   }, [ready, session, router]);
 

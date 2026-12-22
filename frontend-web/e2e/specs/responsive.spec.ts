@@ -48,15 +48,16 @@ test.describe("Navegación responsive", () => {
     });
   }
 
-  test("en móvil web hay tres pestañas y Ajustes no es una de ellas", async ({ openAs }) => {
+  test("en móvil web hay cuatro pestañas y Ajustes no es una de ellas", async ({ openAs }) => {
     const page = await openAs("admin", {
       path: "/family/members",
       context: { viewport: { width: 375, height: 812 } },
     });
     const bottom = primaryNavs(page).nth(2);
-    await expect(bottom.getByRole("link")).toHaveCount(3);
+    await expect(bottom.getByRole("link")).toHaveCount(4);
     await expect(bottom.getByRole("link", { name: "Ajustes" })).toHaveCount(0);
     await expect(bottom.getByRole("link", { name: "Inicio" })).toBeVisible();
+    await expect(bottom.getByRole("link", { name: "Movimientos" })).toBeVisible();
     await expect(bottom.getByRole("link", { name: "Familia" })).toBeVisible();
     await expect(bottom.getByRole("link", { name: "Perfil" })).toBeVisible();
   });
@@ -82,7 +83,7 @@ test.describe("Movimientos responsive", () => {
     { path: "/movements", heading: "Movimientos" },
     { path: "/movements/new", heading: "Nuevo movimiento" },
     { path: "/movements/categories", heading: "Categorías" },
-    { path: "/notifications", heading: "Notificaciones" },
+    { path: "/notifications", heading: "Perfil" },
   ];
 
   for (const width of [320, 375, 768, 1024, 1440]) {

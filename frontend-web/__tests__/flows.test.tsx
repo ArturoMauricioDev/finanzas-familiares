@@ -1445,6 +1445,19 @@ describe("web home", () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
+  it("does not show the removed family, profile or settings shortcuts on Home", async () => {
+    useSession(buildSession());
+    mockApi.getFamily.mockResolvedValue(detail);
+
+    render(<HomePage />);
+
+    expect(await screen.findByText("Familia Pérez")).toBeInTheDocument();
+    expect(screen.getByText("Agregar integrantes a tu familia")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver familia" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar perfil" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir ajustes" })).not.toBeInTheDocument();
+  });
+
   it("retries loading when the family request fails", async () => {
     useSession(buildSession());
     mockApi.getFamily

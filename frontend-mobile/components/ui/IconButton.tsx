@@ -12,6 +12,8 @@ export function IconButton({
   onPress,
   disabled,
   loading,
+  expanded,
+  selected,
   tone = "default",
   children,
 }: {
@@ -20,6 +22,8 @@ export function IconButton({
   onPress?: () => void;
   disabled?: boolean;
   loading?: boolean;
+  expanded?: boolean;
+  selected?: boolean;
   tone?: IconButtonTone;
   children: ReactNode;
 }) {
@@ -36,7 +40,12 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
+      accessibilityState={{
+        disabled: Boolean(disabled || loading),
+        busy: Boolean(loading),
+        ...(expanded === undefined ? {} : { expanded }),
+        ...(selected === undefined ? {} : { selected }),
+      }}
       onPress={onPress}
       disabled={disabled || loading}
       hitSlop={4}

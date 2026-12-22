@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/providers/LocaleProvider";
 import { cn } from "@/lib/cn";
 import { primaryNavItems } from "./nav-items";
+import { ProfileNavBadge } from "./ProfileNavBadge";
 
 export function BottomNavigation() {
   const pathname = usePathname();
@@ -36,7 +37,12 @@ export function BottomNavigation() {
                     active && "bg-secondary-container",
                   )}
                 >
-                  <Icon size={24} aria-hidden="true" />
+                  <span className="relative inline-flex">
+                    <Icon size={24} aria-hidden="true" />
+                    {item.href === "/profile" ? (
+                      <ProfileNavBadge className="absolute -right-2 -top-2" />
+                    ) : null}
+                  </span>
                 </span>
                 <span className="text-label-medium">{t(item.labelKey)}</span>
               </Link>
