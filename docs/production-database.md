@@ -29,7 +29,7 @@ Configuración en GitHub:
    revisores obligatorios.
 3. Ejecutar el workflow desde Actions → **Migrar base de producción**.
 4. Verificar en los logs que `alembic current` muestra
-   `012_archive_other_categories (head)`.
+   `012 (head)`.
 
 ## Primera migración manual
 

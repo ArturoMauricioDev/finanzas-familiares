@@ -66,4 +66,4 @@ jobs:
         run: |
           alembic upgrade head
           alembic current | tee /tmp/alembic-current.txt
-          grep -q "012_archive_other_categories" /tmp/alembic-current.txt
+          grep -Fq "012 (head)" /tmp/alembic-current.txt
