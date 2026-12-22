@@ -11,9 +11,11 @@ import { errorText } from "@/lib/errors";
 import { peekCategories, refreshCategories } from "@/lib/finance/context";
 import { enqueue, type QueuePayload } from "@/lib/finance/offline-queue";
 import { evaluateExpression, isAmountValid, toApiAmount } from "@/lib/finance/money";
+import { mark } from "@/lib/perf";
 import { getSession } from "@/lib/session";
 import type { Category, Movement, MovementInput, MovementType, Product } from "@/lib/types";
 
+import { CategoryManagerDialog } from "./CategoryManagerDialog";
 import { MovementStepAmount } from "./MovementStepAmount";
 import { MovementStepCategory } from "./MovementStepCategory";
 import { MovementStepDetails } from "./MovementStepDetails";
@@ -37,6 +39,11 @@ export interface MovementFormProps {
   initial?: Movement | null;
   draft?: MovementDraft | null;
   readOnly?: boolean;
+  /**
+   * Petición de catálogo ya iniciada por la pantalla que abre el wizard. Se
+   * consume una sola vez para no repetir `GET /categories` al montar.
+   */
+  prefetchedCategories?: Promise<Category[]> | null;
   onSaved?: (movement?: Movement) => void;
   onCancel?: () => void;
 }
@@ -66,6 +73,7 @@ export function MovementForm({
   initial = null,
   draft = null,
   readOnly = false,
+  prefetchedCategories = null,
   onSaved,
   onCancel,
 }: MovementFormProps) {
@@ -74,6 +82,7 @@ export function MovementForm({
   const [step, setStep] = useState<WizardStep>(1);
   const [tipo, setTipo] = useState<MovementType>(initial?.tipo ?? draft?.tipo ?? "expense");
   const [cachedCategories] = useState<Category[] | null>(readCachedCategories);
+  const initialCategoriesRequest = useRef<Promise<Category[]> | null>(prefetchedCategories);
   const [categories, setCategories] = useState<Category[]>(cachedCategories ?? []);
   const [loadingCategories, setLoadingCategories] = useState(!cachedCategories);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -93,10 +102,14 @@ export function MovementForm({
   const [amountError, setAmountError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [categoryScreen, setCategoryScreen] = useState<"create" | "settings" | null>(null);
+  const [categoryScreenTipo, setCategoryScreenTipo] = useState<MovementType>("expense");
   const trackedSave = useRef(false);
   const hasAmount = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const mounted = useRef(false);
+  const step1Marked = useRef(false);
   hasAmount.current = expression.length > 0;
 
   const loadCategories = useCallback(async () => {
@@ -109,8 +122,10 @@ export function MovementForm({
       setLoadingCategories(true);
     }
     setCategoriesError(null);
+    const request = initialCategoriesRequest.current ?? refreshCategories(userId);
+    initialCategoriesRequest.current = null;
     try {
-      const items = await refreshCategories(userId);
+      const items = await request;
       setCategories(items);
     } catch (error) {
       const authFailure = error instanceof ApiError && (error.status === 401 || error.status === 403);
@@ -128,6 +143,22 @@ export function MovementForm({
   useEffect(() => {
     void loadCategories();
   }, [loadCategories]);
+
+  useEffect(() => {
+    if (step !== 1 || loadingCategories || step1Marked.current) return;
+    step1Marked.current = true;
+    mark("kitho:wizard:step1-ready");
+  }, [step, loadingCategories]);
+
+  useEffect(() => {
+    setIsAdmin(getSession()?.user.role === "admin");
+  }, []);
+
+  const openCategoryScreen = (screen: "create" | "settings") => {
+    if (!isAdmin || readOnly) return;
+    setCategoryScreenTipo(tipo);
+    setCategoryScreen(screen);
+  };
 
   useEffect(() => {
     if (!mounted.current) {
@@ -355,6 +386,9 @@ export function MovementForm({
           selectedId={selectedCategoryId}
           readOnly={readOnly}
           showContinue={readOnly || Boolean(initial)}
+          isAdmin={isAdmin}
+          onCreateCategory={() => openCategoryScreen("create")}
+          onOpenSettings={() => openCategoryScreen("settings")}
           headingRef={headingRef}
           onTipoChange={handleTipoChange}
           onSelect={handleCategorySelect}
@@ -414,6 +448,14 @@ export function MovementForm({
           onDuplicateContinue={() => void submit(true)}
         />
       ) : null}
+
+      <CategoryManagerDialog
+        open={categoryScreen !== null}
+        mode={categoryScreen ?? "settings"}
+        tipo={categoryScreenTipo}
+        onClose={() => setCategoryScreen(null)}
+        onChanged={() => void loadCategories()}
+      />
     </div>
   );
 }

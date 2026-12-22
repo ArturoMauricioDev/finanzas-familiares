@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Text } from "react-native";
 
+import { CategoryManagerDialog } from "../components/finance/CategoryManagerDialog";
 import {
   Dialog,
   EmptyState,
@@ -9,6 +10,22 @@ import {
   Loading,
   SuccessMessage,
 } from "../components/ui";
+
+import { renderWithProviders } from "./helpers/renderWithProviders";
+
+jest.mock("../lib/api", () => {
+  const actual = jest.requireActual("../lib/api");
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      listCategories: jest.fn(async () => ({ items: [] })),
+      createCategory: jest.fn(),
+      updateCategory: jest.fn(),
+      archiveCategory: jest.fn(),
+    },
+  };
+});
 
 describe("mobile feedback states", () => {
   it("announces errors and success through banners", async () => {
@@ -56,5 +73,48 @@ describe("mobile feedback states", () => {
     expect(onClose).toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Dar de baja" }));
     expect(onConfirm).toHaveBeenCalled();
+  });
+
+  it("keeps long dialog content scrollable and tappable with the keyboard open", async () => {
+    await render(
+      <Dialog open title="Categorías" onClose={jest.fn()} closeLabel="Cerrar">
+        <Text>Formulario de categoría</Text>
+      </Dialog>,
+    );
+
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree).toContain("keyboardShouldPersistTaps");
+    expect(screen.getByText("Formulario de categoría")).toBeTruthy();
+  });
+
+  it("keeps both category screens inside the scrollable keyboard-safe dialog", async () => {
+    const first = await renderWithProviders(
+      <CategoryManagerDialog
+        open
+        mode="create"
+        tipo="expense"
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Guardar categoría")).toBeTruthy();
+    let tree = JSON.stringify(screen.toJSON());
+    expect(tree).toContain("keyboardShouldPersistTaps");
+    expect(tree).toContain("keyboardDismissMode");
+    first.unmount();
+
+    await renderWithProviders(
+      <CategoryManagerDialog
+        open
+        mode="settings"
+        tipo="expense"
+        onClose={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText("No hay categorías todavía.")).toBeTruthy());
+    tree = JSON.stringify(screen.toJSON());
+    expect(tree).toContain("keyboardShouldPersistTaps");
+    expect(tree).toContain("keyboardDismissMode");
   });
 });

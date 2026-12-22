@@ -58,6 +58,9 @@ node scripts/check-ui.mjs
 # E2E web de Movimientos, accesibilidad y responsive
 cd frontend-web && pnpm run test:e2e --grep "Movimientos \(e2e\)"
 cd frontend-web && pnpm run test:e2e --grep "Accesibilidad|Movimientos responsive"
+
+# Rendimiento del wizard web (T171; escribe e2e/.artifacts/perf-wizard.json)
+cd frontend-web && pnpm run test:e2e --grep "Rendimiento del wizard"
 ```
 
 Resultado esperado: todas las suites en verde, sin deriva de tokens ni claves i18n faltantes; el e2e
@@ -73,17 +76,24 @@ accesibilidad y responsive cubre `/movements`, `/movements/new`, `/movements/cat
 
 ### 1. Semilla de categorías (US4, FR-030)
 
-- **Familia existente**: tras `alembic upgrade head`, `GET /api/v1/categories` devuelve las 11
-  categorías de gasto y las 6 de ingreso.
-- **Familia nueva**: crear una familia con una cuenta nueva; el catálogo aparece poblado de inmediato.
-- **Seeder idempotente**: repetir la migración no duplica categorías (`seed_key` único).
+- **Familia existente**: tras `alembic upgrade head`, `GET /api/v1/categories` devuelve las 10
+  categorías de gasto y las 5 de ingreso activas; las categorías «Otros» existentes quedan eliminadas
+  lógicamente (`archived_at`, no se borran filas) y sus movimientos históricos conservan nombre y
+  totales.
+- **Familia nueva**: crear una familia con una cuenta nueva; el catálogo aparece poblado de inmediato
+  sin «Otros».
+- **Seeder idempotente**: repetir la migración no duplica categorías (`seed_key` único) ni reactiva
+  «Otros».
 
 ### 2. Alta rápida con wizard (US1, SC-001, FR-053)
 
 1. Abrir **Movimientos** → **+** (en móvil, botón circular relleno con etiqueta accesible
    **Registrar movimiento**).
-2. Paso 1: verificar las pestañas **Gastos** e **Ingresos** arriba de la cuadrícula y que tocar una
-   categoría avanza automáticamente al paso 2.
+2. Paso 1: verificar las pestañas **Gastos** e **Ingresos** arriba de la cuadrícula, que cada tarjeta
+   muestra **exactamente dos líneas centradas** (icono arriba y nombre abajo, truncado con elipsis si
+   no cabe y nombre completo accesible) y que tocar una categoría avanza automáticamente al paso 2. Al
+   final del listado aparecen, solo para administradores, dos botones separados: **Nueva categoría** y
+   **Ajustes**; «Otros» no aparece.
 3. Paso 2: comprobar el orden **Fecha → Producto → Descripción**. La fecha permite cualquier pasado y
    bloquea el futuro; el producto solo existe en Gastos; la descripción arranca **plegada** y la flecha
    la despliega y la pliega.
@@ -106,8 +116,10 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 ### 4. Historial y totales (US2, SC-007)
 
 - Abrir **Movimientos**: ver totales del mes de ingresos, gastos y balance.
+- Verificar que **no existe** el botón/entrada **Categorías** en la pantalla (web ni móvil).
 - Verificar agrupado por día con subtotal en cada encabezado.
-- Filtrar por categoría y por producto; buscar por texto en nota/producto.
+- Filtrar por categoría y por producto; buscar por texto en nota/producto. El filtro por categoría se
+  conserva aunque el acceso al gestor ya no esté en Movimientos.
 - **Miembro**: solo ve sus movimientos con su subtotal; los totales consolidados aparecen aparte.
 - **Admin**: ve toda la familia y puede filtrar por autor.
 - Mes sin movimientos: estado vacío con título, explicación y acción de registro.
@@ -129,10 +141,22 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 
 ### 6. Catálogo (US4)
 
-- Admin crea una categoría de gasto con nombre e icono del catálogo: disponible para toda la familia.
-- Admin la renombra: cambia el nombre visible sin alterar movimientos históricos.
-- Admin la archiva con movimientos: deja de ofrecerse en el alta; los movimientos siguen contando.
-- Miembro intenta gestionar el catálogo: acción inexistente con explicación.
+- Admin abre el wizard de alta y pulsa **Nueva categoría** al final del paso 1: se abre dentro del
+  wizard la pantalla de alta con tipo de movimiento y nombre/icono/color, sin listado de categorías ni
+  acciones de gestión. Al crear una categoría del tipo activo queda disponible para toda la familia,
+  vuelve al paso 1 conservando el borrador y el tipo activo, y aparece en la cuadrícula para
+  seleccionarla.
+- Admin pulsa **Ajustes** al final del paso 1: se abre dentro del wizard la pantalla con tipo de
+  movimiento y el listado de categorías activas de ese tipo. Cada fila muestra icono, título, cantidad
+  de productos y botones de icono **Renombrar** y **Eliminar**; no hay **Archivar** ni **Nueva
+  categoría** dentro del listado.
+- Admin renombra una categoría desde su fila: edición en la misma pantalla, cambia el nombre visible y
+  la cuadrícula sin alterar movimientos históricos.
+- Admin elimina lógicamente una categoría con movimientos: la confirmación nombra la categoría, deja
+  de ofrecerse en el alta y desaparece de **Ajustes** y del wizard; los movimientos históricos
+  conservan su nombre y siguen contando en los totales.
+- Miembro: no ve **Nueva categoría** ni **Ajustes**; si llega a `/movements/categories` por enlace
+  directo, se le explica que solo el administrador gestiona el catálogo.
 - Miembro escribe un producto nuevo: se sugieren existentes y no se crea duplicado por
   mayúsculas/acentos.
 - Filtrar historial por el producto creado.
@@ -150,8 +174,9 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
 - Con la red desactivada, registrar un gasto: queda pendiente y visible como tal.
 - Intentar editar/eliminar sin red: bloqueado con explicación.
 - Recuperar la red: se sincroniza solo y aparece en el historial.
-- Archivar la categoría de un pendiente desde otra cuenta antes de reconectar: al sincronizar aparece
-  la notificación de huérfano que abre la edición con categoría vacía; al reasignar, completa.
+- Eliminar lógicamente la categoría de un pendiente desde otra cuenta antes de reconectar: al
+  sincronizar aparece la notificación de huérfano que abre la edición con categoría vacía; al
+  reasignar, completa.
 - Pendiente con fecha de un mes ya cerrado: no sincroniza hasta ajustar fecha o categoría.
 
 ### 9. Notificaciones (US7)
@@ -183,16 +208,36 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
   las peticiones en vuelo: no se repiten `GET /family` ni `GET /categories` por navegar entre ambos.
 - En el paso 1, alternar **Gastos** / **Ingresos** varias veces: no se repite `GET /categories`; el
   catálogo completo se pidió una vez sin `tipo`.
-- Como administrador, crear/renombrar/archivar una categoría y volver a abrir el alta: el catálogo
-  revalida y refleja el cambio (la categoría archivada deja de ofrecerse; la nueva aparece).
+- Como administrador, crear, renombrar o eliminar lógicamente una categoría desde las pantallas del
+  paso 1 y volver a abrir el alta: el catálogo revalida y refleja el cambio (la categoría eliminada
+  deja de ofrecerse; la nueva aparece).
 - Con caché disponible y sin red: el paso 1 sigue mostrando el catálogo cacheado y el alta offline
   funciona según el escenario 8. Sin caché y con error de red: se mantiene el estado de error con
   reintento. Con sesión caducada (`401`/`403`): no se muestra la caché y aplica `useAuthGuard`.
 - Revisar que la caché de un usuario no aparece al iniciar sesión con otra cuenta en el mismo
   dispositivo.
-- Medición (pendiente T171): ejecutar con Playwright y con Maestro/`adb` en dispositivo o emulador,
-  registrar tiempos de apertura y número de peticiones antes/después en este apartado. En este entorno
-  no hay `adb`/Maestro ni Chromium operativo (`libnspr4`), por lo que no hay cifras registradas.
+- Medición (T171, 2026-12-18): Playwright en web y export web de la app móvil
+  (`frontend-mobile/scripts/measure-wizard-web.mjs`) como proxy del binario en un entorno sin
+  `adb`/emulador/Maestro. Mediana de 3 ejecuciones en local (backend E2E en Docker, Chromium 159
+  headless, 390×844 en móvil):
+
+  | Plataforma | Fría / línea base (sin caché, entrada directa) | Caliente / resultado (historial → alta) | GET /families/me | GET /categories | GET /categories al alternar pestañas |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | Web (Next producción) | 134 ms (208, 125, 134) | 76 ms (83, 76, 65) | 1 | 1 | 0 |
+  | Móvil (export web, proxy) | 851 ms (882, 851, 837) | 359 ms (359, 370, 356) | 1 | 1 | 0 |
+
+  - Web: `cd frontend-web && pnpm run test:e2e --grep "Rendimiento del wizard"` (escribe
+    `frontend-web/e2e/.artifacts/perf-wizard.json`).
+  - Móvil: exportar con `EXPO_PUBLIC_API_URL=http://localhost:8001 pnpm exec expo export --platform web --output-dir /tmp/kitho-mobile-web`,
+    levantar/sembrar el stack E2E (`docker-compose.e2e.yml`, puerto 8001) y ejecutar
+    `node scripts/measure-wizard-web.mjs` desde `frontend-mobile`.
+  - Marcas: `kitho:wizard:open`, `kitho:wizard:step1-ready` y `kitho:perf:start` en web y móvil.
+  - La medición nativa con Maestro/`adb` queda pendiente de un dispositivo o emulador: este entorno no
+    tiene `adb`, Java, emulador ni `/dev/kvm`. El export web ejecuta el mismo `MovementForm`, contexto
+    de finanzas y capa de red, por lo que sirve como proxy reproducible.
+  - La medición destapó y se corrigió un doble `GET /categories` al montar el wizard (la petición
+    prefetcheada se comparte con `MovementForm`) y una revalidación extra del historial móvil al
+    navegar (`useAuthGuard` reutiliza la sesión si no cambió y el historial depende de `userId`).
 
 Resultado esperado: apertura con caché sin bloqueo, ≤ 2 peticiones paralelas compartidas por apertura,
 una sola petición de catálogo por sesión de wizard y catálogo actualizado tras mutaciones.
@@ -212,12 +257,55 @@ una sola petición de catálogo por sesión de wizard y catálogo actualizado tr
 Resultado esperado: una única acción de cancelar (X) disponible en todo el wizard, descarte inmediato
 del borrador y copy **Atrás** solo en el wizard.
 
+### 13. Catálogo en el paso 1, pantallas Nueva categoría y Ajustes (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012)
+
+- **Admin en el paso 1 (tarjetas y botones)**: en Gastos e Ingresos la cuadrícula contiene solo
+  tarjetas de categoría; «Otros» no aparece y no hay tarjeta **Nueva categoría**. Cada tarjeta muestra
+  **exactamente dos líneas centradas**: icono en la línea 1 y nombre en la línea 2; con un nombre largo
+  (por ejemplo «Alimentación y bebidas fuera de casa») se trunca con elipsis y el nombre completo sigue
+  accesible (hover/`title` en web, lector de pantalla en móvil). Al final del listado, fuera de la
+  rejilla, hay dos botones separados: **Nueva categoría** (`Plus`) y **Ajustes** (`Settings`), ambos
+  alcanzables con teclado y touch ≥ 44.
+- **Pantalla Nueva categoría**: pulsar **Nueva categoría** abre dentro del wizard una pantalla titulada
+  **Nueva categoría** con la sección de tipo de movimiento (inicializada en el tipo activo) y la
+  tarjeta de nombre, icono y color con guardar/cancelar. No muestra listado de categorías ni acciones de
+  renombrar/eliminar/archivar. Crear actualiza la cuadrícula, vuelve al paso 1 con el borrador y el
+  tipo activo intactos y permite seleccionar la nueva categoría; cancelar/cerrar vuelve al paso 1 sin
+  cambios.
+- **Pantalla Ajustes**: pulsar **Ajustes** abre dentro del wizard una pantalla titulada **Ajustes** con
+  la sección de tipo de movimiento (inicializada en el tipo activo) y el listado de categorías activas
+  de ese tipo. Cada categoría ocupa una sola fila: icono, bloque de texto de dos líneas (título y
+  cantidad de productos) y botones de icono **Renombrar** (`Pencil`) y **Eliminar** (`Trash2`) con
+  nombre accesible, sin texto visible. No hay **Archivar** ni **Nueva categoría** dentro del listado.
+- **Renombrar**: pulsar **Renombrar** abre la edición en la misma pantalla; guardar actualiza la fila y
+  la cuadrícula sin alterar movimientos históricos. Cancelar no guarda.
+- **Eliminar = borrado lógico**: pulsar **Eliminar** pide confirmación nombrando la categoría y
+  explicando que el historial se conserva; al confirmar la categoría desaparece de **Ajustes** y de la
+  cuadrícula, pero los movimientos históricos mantienen su nombre y los totales del mes no cambian.
+- **Pantallas usables en pantalla pequeña / con teclado**: en móvil con teclado abierto o pantalla
+  reducida ambas pantallas permanecen abiertas y dentro de la pantalla; título y cierre siguen visibles
+  y el cuerpo se desplaza hasta tipo, campos, iconos, filas y acciones, que responden sin cerrar la
+  pantalla. En web ambas pantallas también desplazan su contenido y permanecen dentro del viewport.
+- **Borrador intacto**: en edición, abrir **Nueva categoría** o **Ajustes**, crear/renombrar/eliminar o
+  cerrarlas y volver no pierde los valores capturados, el paso ni el tipo activo del wizard.
+- **Miembro**: no ve **Nueva categoría** ni **Ajustes**; si abre `/movements/categories` directamente,
+  ve la explicación de que solo el administrador gestiona el catálogo.
+- **Movimientos**: no muestra el botón/entrada **Categorías**; el filtro por categoría sigue operativo.
+
+Resultado esperado: el catálogo se gestiona desde el paso 1 sin perder el borrador; **Nueva
+categoría** solo muestra el alta y **Ajustes** solo el listado en filas con icono, título, cantidad de
+productos y acciones de icono; **Eliminar** conserva el histórico y no existe **Archivar**; «Otros» deja
+de ofrecerse y los nombres largos no rompen las tarjetas ni las filas.
+
 ## Criterios de salida
 
 - `pytest` y las suites de web/móvil en verde.
 - `check-shared` y `check-ui` sin deriva.
-- Los 11 criterios de éxito de `spec.md` verificables: SC-001…SC-011.
+- Los 12 criterios de éxito de `spec.md` verificables: SC-001…SC-012.
 - Copy **Atrás** del wizard y cancelación con **X** en los tres pasos comprobados en web y móvil
   (FR-056, FR-057).
+- Catálogo en el paso 1 con botones **Nueva categoría** y **Ajustes** solo para admin, sin acceso
+  **Categorías** en Movimientos, tarjetas de dos líneas y **Ajustes** en filas con eliminación lógica
+  (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012).
 - Matriz de 8 estados cubierta en cada pantalla nueva (ver `ux-checklist.md`).
 - Accesibilidad AA sin violaciones en las pantallas nuevas.

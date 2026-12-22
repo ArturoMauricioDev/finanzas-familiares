@@ -12,17 +12,16 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
 - [x] Acciones secundarias: cambiar tipo (Gastos/Ingresos), **Atrás**, **X** de cancelar en la parte
   superior derecha (visible en los tres pasos y única acción de cancelar), cambiar fecha, añadir
   producto, desplegar la descripción, filtrar, buscar. Visualmente distintas de la primaria.
-- [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**; archivar
-  **esta categoría**; **Cierre de mes** de la familia (confirmación explícita e irreversible).
-- [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**; archivar
-  **esta categoría**; **Cierre de mes** de la familia (confirmación explícita e irreversible).
+- [x] Acciones destructivas (nombre del objeto en la confirmación): eliminar **este movimiento**;
+  eliminar **esta categoría** (borrado lógico, conservando historial y totales); **Cierre de mes** de
+  la familia (confirmación explícita e irreversible).
 
 ## 2. Estados
 
 | Estado | Cubierto | Nota |
 | --- | --- | --- |
 | Carga inicial | ☑ | Lista y resumen con indicador accesible; sin saltos de layout. En el wizard, si familia y catálogo están cacheados, el paso 1 se renderiza de inmediato y revalida en segundo plano (FR-055). |
-| Carga de acción (control, no pantalla) | ☑ | `✓` del teclado, archivar, cerrar mes muestran progreso local y se deshabilitan. |
+| Carga de acción (control, no pantalla) | ☑ | `✓` del teclado, eliminar, cerrar mes muestran progreso local y se deshabilitan. |
 | Vacío (con CTA) | ☑ | Mes sin movimientos: título, explicación y acción de registrar; catálogo vacío en el paso 1. |
 | Error de carga + reintentar | ☑ | Conserva lo último bueno; botón de reintento (paso 1 y lista). |
 | Error de acción local | ☑ | Mensaje junto al teclado o al control que lo originó (paso 2 fecha, sincronizar). |
@@ -53,6 +52,14 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
   se anuncia en texto con live regions; el silencio del dispositivo no oculta nada.
 - [x] Contraste 4.5:1 texto / 3:1 UI y foco, usando pares `on*`/`*Container`.
 - [x] Touch ≥ 44 y targets no solapados (el `+` móvil usa `touchTarget.min`).
+- [x] Pantallas de gestión dentro del wizard (**Nueva categoría** y **Ajustes**): el panel se limita a la
+  altura visible y el cuerpo se desplaza; en móvil se adapta al teclado para que tipo, nombre, selector de
+  icono, filas y cierre sigan siendo alcanzables, y no se duplica la acción **Nueva categoría** mientras
+  el alta está abierta. Los botones **Nueva categoría** y **Ajustes** del paso 1 se apilan y cada uno ocupa
+  el 100 % del ancho del contenedor en web y móvil, con el texto completo visible. Las filas de **Ajustes**
+  muestran icono, título truncado con nombre accesible,
+  cantidad de productos y botones de icono **Renombrar**/**Eliminar** con eliminación lógica confirmada
+  por el nombre de la categoría, sin **Archivar** ni alta en el listado (FR-059/SC-012).
 - [x] Reduced motion respetado: el cambio de paso no depende de animación.
 
 ## 5. Sistema visual
@@ -82,5 +89,11 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
   estados y se cubre con pruebas de render cacheado y petición única de catálogo. El copy **Atrás**
   acotado al wizard y la **X** de cancelar (FR-056, FR-057) son cambios de interfaz sin reglas nuevas
   de negocio; la X es la única acción de cancelar, con touch ≥ 44 y nombre accesible, y el descarte
-  inmediato del borrador local fue aprobado en la clarificación 2026-12-18.
+  inmediato del borrador local fue aprobado en la clarificación 2026-12-18. La gestión de categorías en
+  el paso 1 (FR-003, FR-030, FR-058, FR-059, SC-012) conserva los 8 estados, reutiliza `CategoryManager`
+  y tokens existentes; **Nueva categoría** (tipo + nombre/icono/color) y **Ajustes** (filas con icono,
+  título, cantidad de productos y acciones de icono) se abren dentro del wizard sin desmontarlo, acotan
+  su altura y se desplazan, se adaptan al teclado en móvil y comparten paridad web/móvil; sus botones de
+  acceso se apilan a todo el ancho del contenedor (clarificación 2026-12-22). **Eliminar**
+  realiza el borrado lógico conservando historial y totales, sin acción **Archivar** separada.
 - [ ] Rechazado: falta ___ (no pasar a `tasks`)

@@ -12,7 +12,6 @@ EXPENSE_COLOR_BY_SEED = {
     "shopping": "primary",
     "subscriptions": "secondary",
     "pets": "tertiary",
-    "other_expense": "secondary",
 }
 
 EXPENSE_SEED = [
@@ -26,7 +25,6 @@ EXPENSE_SEED = [
     ("shopping", "Compras", "shopping-bag"),
     ("subscriptions", "Suscripciones", "repeat"),
     ("pets", "Mascotas", "paw-print"),
-    ("other_expense", "Otros", "more-horizontal"),
 ]
 
 INCOME_SEED = [
@@ -35,7 +33,6 @@ INCOME_SEED = [
     ("sales", "Ventas", "tag"),
     ("refunds", "Reembolsos", "rotate-ccw"),
     ("gifts", "Regalos", "gift"),
-    ("other_income", "Otros", "more-horizontal"),
 ]
 
 CATEGORY_SEED = [

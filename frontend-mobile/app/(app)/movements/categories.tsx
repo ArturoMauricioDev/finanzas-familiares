@@ -21,7 +21,7 @@ export default function CategoriesScreen() {
       onBack={() => router.replace("/movements")}
     >
       {isAdmin ? (
-        <CategoryManager />
+        <CategoryManager mode="settings" />
       ) : (
         <EmptyState
           title={t("finance.categories.title")}

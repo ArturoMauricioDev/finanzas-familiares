@@ -19,8 +19,9 @@ provocaría retrabajo.
   presupuesto, alerta de exceso ni flujo de reajuste (se difieren a la spec de presupuesto).
 - **Plataformas**: web y móvil en paridad.
 - **Tipos**: gastos e ingresos con catálogos **separados**; los ingresos **no** tienen segundo nivel.
-- **Categorías**: semilla por defecto; el administrador crea, renombra, elige icono y archiva. Son de la
-  familia (compartidas). Dos niveles: **categoría > producto**.
+- **Categorías**: semilla por defecto; el administrador crea, renombra, elige icono y color y elimina
+  lógicamente (conservando los movimientos históricos). Son de la familia (compartidas). Dos niveles:
+  **categoría > producto**.
 - **Producto**: catálogo vivo, pertenece a una sola categoría, lo crean los integrantes al escribir con
   sugerencia anti-duplicados; es filtrable y reutilizable. No se archiva en esta spec.
 - **Campos del movimiento**: monto, tipo, categoría, fecha, descripción/nota y autor (automático). El producto
@@ -37,7 +38,8 @@ provocaría retrabajo.
 - **Visibilidad por rol**: el miembro ve sus movimientos + totales agregados y su **desglose propio**; el
   admin ve el detalle de toda la familia.
 - **Offline**: cola **solo de altas nuevas** (sin editar ni borrar) en web y móvil; sincronización automática
-  al detectar red; los movimientos cuya categoría fue archivada se reasignan desde una notificación.
+  al detectar red; los movimientos cuya categoría fue eliminada lógicamente se reasignan desde una
+  notificación.
 - **Recurrentes/plantillas**: fuera de esta spec.
 - **Exportación**: ninguna.
 - **Aviso de duplicado**: no bloqueante (mismo día, monto y categoría).
@@ -71,7 +73,7 @@ Decisiones sobre el registro de movimientos en móvil y web (botón `+`, sonidos
 
 ### Session 2026-12-18
 
-Decisiones sobre el arranque rápido del wizard de movimiento en web y móvil (sin cambios de contrato).
+Decisiones sobre el arranque rápido y el catálogo del wizard de movimiento en web y móvil (sin cambios de contrato).
 
 - **Contexto cacheado por usuario**: familia y catálogo se guardan por `user.id` en memoria y
   almacenamiento local (localStorage en web, AsyncStorage en móvil). Abrir el wizard con contexto
@@ -85,7 +87,7 @@ Decisiones sobre el arranque rápido del wizard de movimiento en web y móvil (s
 - **Precalentamiento**: en web, la lista de Movimientos precarga la ruta `/movements/new` y calienta el
   contexto compartido; en móvil, la pestaña de Movimientos calienta el mismo contexto antes de abrir el
   wizard.
-- **Invalidación**: crear, renombrar o archivar una categoría limpia la caché de categorías del usuario
+- **Invalidación**: crear, renombrar o eliminar una categoría limpia la caché de categorías del usuario
   para que la siguiente apertura revalide; la caché de familia se conserva.
 - **Fallos**: si la revalidación falla con datos cacheados disponibles, el wizard conserva el catálogo
   cacheado (comportamiento offline de la spec); si no hay caché, mantiene los estados de carga, error
@@ -97,6 +99,28 @@ Decisiones sobre el arranque rápido del wizard de movimiento en web y móvil (s
 - Q: Al pulsar la X para cancelar el wizard, ¿debe descartar de inmediato lo escrito o pedir confirmación si ya hay datos capturados? → A: Descartar de inmediato (la X cierra el wizard y vuelve al historial en cualquier paso, sin diálogo, igual que el actual Cancelar).
 - Q: ¿El cambio de «Volver» a «Atrás» debe aplicarse solo al botón del wizard de movimientos o al texto común de volver en toda la app? → A: Solo en el wizard (clave propia con «Atrás» / «Back»; el resto de la app conserva «Volver»).
 - Q: La X superior derecha, ¿sustituye al botón «Cancelar» que hoy aparece en el paso 1 o debe mantenerse también abajo? → A: Sustituir al Cancelar inferior (la X es la única acción de cancelar del wizard en todos los pasos).
+- Q: En la pantalla Movimientos, ¿qué debe dejar de mostrarse: solo el acceso al gestor «Categorías» o también el filtro de categorías del historial? → A: Solo el acceso «Categorías» en web y móvil; el filtro por categoría del historial se conserva.
+- Q: Al retirar «Otros» del paso 1, ¿qué debe pasar con la categoría «Otros» de gastos e ingresos? → A: Retirarla del catálogo: las familias nuevas no la reciben y en las existentes se elimina lógicamente, conservando el nombre y los totales de los movimientos históricos. Actualizado el 2026-12-21: **Nueva categoría** deja de ser una casilla de la cuadrícula y pasa a ser un botón al final del listado, junto a **Ajustes**.
+- Q: ¿Quién debe ver los botones **Nueva categoría** y **Ajustes** en el paso 1? → A: Solo los administradores; los miembros no ven acciones de gestión y, si llegan al gestor por un enlace directo, se les explica que es del administrador.
+- Q: Al pulsar «Nueva categoría», ¿qué debe abrirse? → A: Actualizado el 2026-12-21: una pantalla dentro del wizard con la sección de tipo de movimiento y la tarjeta de nombre, icono y color, sin listado de categorías ni acciones de gestión; al crearla se actualiza la cuadrícula y se vuelve al paso 1 sin perder el borrador. El listado se abre con **Ajustes**.
+- Q: ¿Cómo debe mostrarse el nombre de cada categoría en el paso 1? → A: Actualizado el 2026-12-21: en una tarjeta de dos líneas centradas, con el icono en la línea 1 y el nombre en la línea 2; si el nombre no cabe se trunca con elipsis y se conserva el nombre completo accesible.
+
+### Session 2026-12-21
+
+Decisiones sobre la disposición en tarjetas de las categorías del paso 1 (sin cambios de contrato).
+
+- Q: En el paso 1, ¿cómo se dispone el icono y el nombre en cada tarjeta de categoría? → A: En dos líneas exactas y centradas: icono en la línea 1 y nombre en la línea 2; la tarjeta no muestra más líneas ni contenido.
+- Q: ¿El layout de dos líneas se aplica también a la casilla «Nueva categoría»? → A: Actualizado el 2026-12-21: la casilla «Nueva categoría» se retira de la cuadrícula; el layout de dos líneas aplica solo a las tarjetas de categoría, mientras que **Nueva categoría** y **Ajustes** son botones al final del listado.
+- Q: ¿Cómo deben alinearse el icono y el texto dentro de la tarjeta? → A: Centrados horizontalmente, en web y móvil.
+- Q: ¿Qué debe ocurrir al pulsar eliminar en una categoría que ya tiene movimientos? → A: Se retira la acción **Archivar**; **Eliminar** hace el borrado lógico de la categoría conservando los movimientos históricos, su nombre y los totales, y la categoría deja de aparecer en el listado del wizard.
+- Q: ¿Qué debe mostrar la segunda línea de cada fila de categoría en **Ajustes**? → A: La cantidad de productos; cada categoría ocupa una sola fila con el icono, un bloque de texto de dos líneas (título y cantidad de productos) y los botones de renombrar y eliminar.
+- Q: ¿Dónde se abren las pantallas de agregar categoría y **Ajustes**? → A: Dentro del wizard, como vistas/diálogos de pantalla completa, sin perder el borrador ni el tipo activo; al cerrar o crear se vuelve al paso 1.
+
+### Session 2026-12-22
+
+Decisión sobre el ancho de los botones de gestión del catálogo en el paso 1 (sin cambios de contrato).
+
+- Q: ¿Cómo deben ocupar el ancho del contenedor los botones **Nueva categoría** y **Ajustes** en el paso 1? → A: Apilados y cada uno al 100 % del ancho del contenedor, en web y móvil; uno debajo del otro, con el texto completo visible y área táctil ≥ 44.
 
 ## Nota de gobierno (enmienda constitucional v1.2.0 aprobada)
 
@@ -124,14 +148,19 @@ sumar o restar, para no perder tiempo ni dejar el dato para después.
 **Independent Test**: Se prueba abriendo la sección Movimientos, pulsando **+**, eligiendo Gastos, tocando
 una categoría (avanza al paso 2), revisando fecha y campos opcionales, pulsando **Continuar**, escribiendo
 un monto con la calculadora y guardando con `✓`; el movimiento aparece en la lista del día con el total
-actualizado.
+actualizado. Como administrador se comprueba que al final del listado hay botones **Nueva categoría** y
+**Ajustes**, apilados a todo el ancho del contenedor, que abren sus pantallas dentro del wizard sin perder
+el borrador; como miembro se comprueba que
+esos botones no aparecen.
 
 **Acceptance Scenarios**:
 
 1. **Given** un integrante con familia, **When** abre Movimientos y pulsa **+**, **Then** entra al paso 1
    del wizard con dos pestañas: **Gastos** e **Ingresos**.
 2. **Given** la pestaña Gastos en el paso 1, **When** la selecciona, **Then** ve la rejilla de categorías
-   de gasto con su icono y su nombre.
+   de gasto en tarjetas de dos líneas centradas: icono en la línea 1 y nombre en la línea 2, sin más
+   líneas ni contenido; si un nombre no cabe, se trunca en esa línea con elipsis y el nombre completo
+   sigue siendo accesible.
 3. **Given** el paso 1 con categorías, **When** el usuario toca una categoría, **Then** se avanza
    automáticamente al paso 2, que muestra en orden fecha, producto y descripción.
 4. **Given** el paso 2, **When** el usuario pulsa **Continuar**, **Then** se habilita el paso 3 con un
@@ -157,6 +186,23 @@ actualizado.
 12. **Given** el botón `+` en Movimientos móvil, **When** el usuario lo pulsa, **Then** se reproduce un
     sonido breve de agregar (respetando el modo silencio) y se abre el wizard. Si el audio falla, el
     wizard se abre igualmente.
+13. **Given** un administrador en el paso 1 de cualquiera de las dos pestañas, **When** consulta el final
+    del listado de categorías, **Then** no existe una tarjeta **Nueva categoría** entre las categorías y ve
+    dos botones separados, **Nueva categoría** y **Ajustes**, apilados y cada uno al 100 % del ancho del
+    contenedor. **When** pulsa **Nueva categoría**, **Then**
+    se abre dentro del wizard la pantalla de alta con la sección de tipo de movimiento y la tarjeta de
+    nombre, icono y color, sin listado de categorías ni acciones de renombrar, archivar o eliminar; al
+    crearla, la cuadrícula se actualiza, la nueva categoría puede seleccionarse y se vuelve al paso 1 sin
+    perder el borrador del movimiento.
+14. **Given** un administrador en el paso 1, **When** pulsa **Ajustes**, **Then** se abre dentro del wizard
+    la pantalla con la sección de tipo de movimiento y luego el listado de categorías del tipo activo; cada
+    categoría ocupa una sola fila con el icono primero, un bloque de texto de dos líneas (título y cantidad
+    de productos) y al final los botones de renombrar y eliminar, sin acción de archivar. Al eliminar una
+    categoría con movimientos, estos conservan su nombre y totales y la categoría deja de aparecer en el
+    listado del wizard.
+15. **Given** un integrante no administrador en el paso 1, **When** consulta el final del listado, **Then**
+    no ve los botones **Nueva categoría** ni **Ajustes**; si llega al gestor de categorías por un enlace
+    directo, se le explica que solo el administrador administra el catálogo.
 
 ---
 
@@ -168,7 +214,8 @@ filtrar o buscar, para entender en qué se fue el dinero.
 **Why this priority**: Da sentido al registro: el usuario ve el resultado de lo que anotó y detecta huecos.
 
 **Independent Test**: Con movimientos ya registrados, abrir Movimientos y verificar los totales del mes, el
-agrupado por día con subtotales, el filtro por categoría y la búsqueda por texto.
+agrupado por día con subtotales, el filtro por categoría y la búsqueda por texto; comprobar que la pantalla
+no ofrece el acceso al gestor **Categorías**, pero conserva el filtro por categoría.
 
 **Acceptance Scenarios**:
 
@@ -186,6 +233,9 @@ agrupado por día con subtotales, el filtro por categoría y la búsqueda por te
    y puede filtrar por integrante autor.
 7. **Given** un mes sin movimientos, **When** el usuario abre Movimientos, **Then** ve un estado vacío con un
    título, una explicación y la acción de registrar.
+8. **Given** un administrador en Movimientos (web o móvil), **When** busca el acceso al gestor de categorías,
+   **Then** no existe en la pantalla; la gestión se realiza desde el paso 1 del wizard. El filtro por
+   categoría del historial sigue disponible.
 
 ---
 
@@ -232,26 +282,42 @@ familia use nombres claros y consistentes.
 **Why this priority**: El catálogo ordena el registro y los resúmenes; los productos habilitan filtrado y
 futuras mejoras.
 
-**Independent Test**: Como admin, crear, renombrar y archivar una categoría; verificar que la semilla existe
-en familias nuevas y existentes; verificar que un integrante puede crear un producto al vuelo con sugerencia
-anti-duplicados.
+**Independent Test**: Como admin, crear una categoría desde el botón **Nueva categoría** del paso 1 y
+gestionar el listado desde **Ajustes** (renombrar y eliminar lógicamente); comprobar que el alta no muestra
+el listado y que cada fila de **Ajustes** muestra icono, título, cantidad de productos, renombrar y
+eliminar; verificar que la semilla existe en familias nuevas y existentes sin «Otros»; verificar que un
+integrante puede crear un producto al vuelo con sugerencia anti-duplicados.
 
 **Acceptance Scenarios**:
 
 1. **Given** una familia nueva, **When** entra a la aplicación, **Then** encuentra categorías de gasto e
-   ingreso por defecto (semilla).
-2. **Given** un administrador, **When** crea una categoría de gasto con nombre e icono, **Then** queda
-   disponible para registrar en toda la familia.
-3. **Given** un administrador, **When** renombra una categoría, **Then** cambia el nombre visible sin alterar
+   ingreso por defecto (semilla) sin la categoría «Otros».
+2. **Given** una familia existente con la categoría «Otros», **When** se aplica esta versión, **Then**
+   «Otros» queda eliminada lógicamente y sus movimientos históricos conservan el nombre y siguen contando en
+   totales.
+3. **Given** un administrador en la pestaña Gastos o Ingresos del paso 1, **When** pulsa **Nueva categoría**
+   y crea una categoría con nombre, icono y color, **Then** la categoría queda disponible para registrar en
+   toda la familia y aparece en la cuadrícula del tipo activo; la pantalla de alta no muestra el listado de
+   categorías ni acciones de renombrar, archivar o eliminar.
+4. **Given** un administrador, **When** renombra una categoría, **Then** cambia el nombre visible sin alterar
    movimientos históricos.
-4. **Given** una categoría con movimientos, **When** el administrador la archiva, **Then** deja de ofrecerse
-   para nuevos registros y los movimientos conservan el nombre histórico.
-5. **Given** un integrante que se equivoca de categoría al registrar, **When** intenta gestionar el catálogo,
-   **Then** no puede y se le explica que solo el administrador administra categorías.
-6. **Given** un gasto en edición, **When** el usuario escribe un producto nuevo, **Then** se le sugieren
+5. **Given** una categoría con movimientos, **When** el administrador pulsa eliminar, **Then** la categoría
+   deja de ofrecerse para nuevos registros y de aparecer en el listado del wizard, mientras los movimientos
+   conservan el nombre histórico y los totales; no existe una acción separada de archivar.
+6. **Given** un integrante que se equivoca de categoría al registrar, **When** intenta gestionar el catálogo,
+   **Then** no ve los botones **Nueva categoría** ni **Ajustes** y, si llega al gestor por un enlace directo,
+   se le explica que solo el administrador administra categorías.
+7. **Given** un gasto en edición, **When** el usuario escribe un producto nuevo, **Then** se le sugieren
    productos existentes de esa categoría y se evita crear un duplicado (ignorando mayúsculas y acentos).
-7. **Given** un producto ya creado, **When** el usuario lo busca en el filtro, **Then** puede filtrar el
+8. **Given** un producto ya creado, **When** el usuario lo busca en el filtro, **Then** puede filtrar el
    historial por ese producto.
+9. **Given** un administrador con pantalla pequeña o teclado abierto en la pantalla de **Nueva categoría**,
+   **When** intenta escribir el nombre o elegir un icono, **Then** la pantalla permanece dentro del área
+   visible, su contenido se desplaza y el campo de nombre, el selector de icono y el cierre siguen siendo
+   accesibles.
+10. **Given** un administrador abre **Ajustes** en el paso 1, **When** revisa una categoría, **Then** la ve
+    en una sola fila con icono, título y cantidad de productos en dos líneas de texto, y al final los
+    botones de renombrar y eliminar; no existe botón de archivar.
 
 ---
 
@@ -300,9 +366,10 @@ comprobar que se sincronizan solos y aparecen en el historial.
    **Then** la acción se bloquea hasta recuperar la conexión y se explica.
 3. **Given** movimientos en cola, **When** el dispositivo recupera la red, **Then** los movimientos se envían
    automáticamente sin intervención del usuario.
-4. **Given** un movimiento en cola cuya categoría fue archivada por un administrador mientras estaba offline,
-   **When** se recupera la conexión, **Then** aparece una notificación del movimiento pendiente que lleva a la
-   edición, donde el usuario debe elegir una categoría existente antes de completar la sincronización.
+4. **Given** un movimiento en cola cuya categoría fue eliminada lógicamente por un administrador mientras
+   estaba offline, **When** se recupera la conexión, **Then** aparece una notificación del movimiento
+   pendiente que lleva a la edición, donde el usuario debe elegir una categoría existente antes de completar
+   la sincronización.
 5. **Given** la ventana de gracia vigente, **When** un movimiento en cola tiene fecha de un mes que fue
    cerrado antes de sincronizar, **Then** no se sincroniza como está y se pide ajustar la fecha o la
    categoría antes de guardarlo.
@@ -338,13 +405,35 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - **Monto cero o negativo**: el `+`/`-` encadenado no puede terminar en un resultado ≤ 0; no se guarda y se
   explica el motivo.
 - **Fecha futura**: el calendario no permite seleccionar días posteriores a hoy.
-- **Categoría sin movimientos**: se puede archivar directamente.
-- **Categoría archivada con movimientos**: los movimientos conservan su nombre histórico y no desaparecen del
-  historial ni de los totales.
+- **Categoría sin movimientos**: se puede eliminar directamente mediante borrado lógico.
+- **Categoría eliminada con movimientos**: los movimientos conservan su nombre histórico y no desaparecen
+  del historial ni de los totales; la categoría deja de aparecer en el listado del wizard.
+- **Categoría «Otros» retirada**: las familias nuevas no la reciben y en las familias existentes queda
+  eliminada lógicamente; sus movimientos históricos conservan nombre y totales y no se borran.
+- **Nombre de categoría largo en el paso 1**: la tarjeta de categoría mantiene exactamente dos líneas
+  centradas (icono en la línea 1 y nombre en la línea 2); si el nombre no cabe en la segunda línea se trunca
+  con elipsis y el nombre completo sigue disponible para accesibilidad.
+- **Sin casilla «Nueva categoría» en la cuadrícula**: las categorías ocupan la cuadrícula y, al final del
+  listado, hay dos botones separados, **Nueva categoría** y **Ajustes**, apilados y cada uno al 100 % del
+  ancho del contenedor.
+- **Pantallas de Nueva categoría y Ajustes durante una edición**: abrir, crear, renombrar, eliminar, cerrar
+  o volver no descarta el borrador del movimiento ni cambia el paso o el tipo activo.
+- **Pantallas de Nueva categoría y Ajustes en pantalla pequeña o con teclado abierto**: el contenido se
+  mantiene dentro del área visible con desplazamiento interno y se adapta al teclado; título, cierre y
+  acciones siguen siendo accesibles.
+- **Alta sin listado**: la pantalla de **Nueva categoría** solo muestra la sección de tipo de movimiento y
+  la tarjeta de nombre, icono y color; no incluye el listado de categorías ni acciones de renombrar,
+  archivar o eliminar.
+- **Listado de Ajustes**: cada categoría ocupa una sola fila con icono, bloque de texto de dos líneas
+  (título y cantidad de productos) y botones de renombrar y eliminar; no existe acción de archivar.
+- **Eliminar una categoría**: equivale al borrado lógico; los movimientos históricos se conservan y la
+  categoría desaparece del listado del wizard y de **Ajustes**.
 - **Producto duplicado**: al escribir se sugiere el existente; no se crea duplicado por diferencias de
   mayúsculas/acentos.
 - **Producto en ingresos**: los ingresos no tienen segundo nivel; el campo no se muestra.
-- **Miembro intenta gestionar el catálogo**: la acción no existe y se explica que es del administrador.
+- **Miembro intenta gestionar el catálogo**: no ve los botones **Nueva categoría** ni **Ajustes** en el
+  paso 1 y, si llega al gestor por un enlace directo, se le explica que solo el administrador administra
+  categorías.
 - **Miembro intenta editar un movimiento ajeno**: la acción no existe y se explica.
 - **Edición fuera de la ventana** (mes pasado sin gracia o mes cerrado): se rechaza en backend aunque la
   interfaz lo intentara.
@@ -378,8 +467,10 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - **FR-002**: El alta y la edición de movimientos DEBEN usar un wizard de 3 pasos en móvil y web:
   (1) Categorías, (2) Fecha, producto y descripción, (3) Monto. El paso 1 DEBE ofrecer dos pestañas,
   **Gastos** e **Ingresos**, con sus catálogos separados arriba de la cuadrícula de categorías.
-- **FR-003**: En el paso 1, el sistema DEBE mostrar las categorías correspondientes al tipo elegido con su
-  icono y su nombre. Al tocar una categoría, DEBE avanzar automáticamente al paso 2.
+- **FR-003**: En el paso 1, el sistema DEBE mostrar las categorías correspondientes al tipo elegido en
+  tarjetas de dos líneas exactas y centradas: icono en la línea 1 y nombre en la línea 2, sin más
+  líneas ni contenido; si el nombre no cabe en la segunda línea, DEBE truncarse con elipsis conservando
+  el nombre completo accesible. Al tocar una categoría, DEBE avanzar automáticamente al paso 2.
 - **FR-004**: El paso 2 DEBE mostrar los campos en orden: fecha, producto y descripción, y DEBE avanzar al
   paso 3 con el botón **Continuar** y permitir volver atrás. El paso 3 DEBE habilitar un teclado numérico
   tipo calculadora con dígitos, `+` y `-`.
@@ -415,7 +506,7 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   usuario para renderizar el paso 1 sin esperar a la red, revalidar en segundo plano con familia y
   catálogo solicitados en paralelo y peticiones en vuelo deduplicadas con el historial, obtener el
   catálogo completo una sola vez para las pestañas Gastos/Ingresos y refrescar la caché de categorías
-  tras crear, renombrar o archivar una categoría. La caché DEBE estar aislada por usuario y un error de
+  tras crear, renombrar o eliminar una categoría. La caché DEBE estar aislada por usuario y un error de
   autenticación no DEBE resolverse con datos cacheados.
 - **FR-056**: En el wizard de movimientos, el botón para retroceder DEBE mostrar **Atrás** / **Back**
   en lugar de «Volver»; el cambio DEBE limitarse al wizard y no alterar el copy común de otras
@@ -424,6 +515,25 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   los tres pasos, con nombre accesible **Cancelar** / **Cancel** y tamaño táctil ≥ 44. Al pulsarla
   DEBE descartar el borrador de inmediato y volver al historial sin diálogo de confirmación. La X
   sustituye al botón **Cancelar** inferior del paso 1, que DEBE retirarse.
+- **FR-058**: La pantalla Movimientos NO DEBE mostrar el acceso al gestor de categorías (**Categorías**) en
+  web ni en móvil; el filtro por categoría del historial DEBE conservarse. En el paso 1, la cuadrícula DEBE
+  mostrar solo tarjetas de categoría, sin una casilla **Nueva categoría** entre ellas; al final del listado
+  DEBEN aparecer dos botones separados, **Nueva categoría** y **Ajustes**, visibles solo para
+  administradores. Cada botón DEBE apilarse en su propia fila y ocupar el 100 % del ancho del contenedor,
+  en web y en móvil, con el texto completo visible y área táctil ≥ 44.
+- **FR-059**: Al pulsar **Nueva categoría**, el wizard DEBE abrir dentro del wizard una pantalla de alta con
+  la sección de tipo de movimiento (Gastos o Ingresos) y la tarjeta de nombre, icono y color, sin el listado
+  de categorías ni acciones de renombrar, archivar o eliminar; al crearla, la cuadrícula DEBE actualizarse,
+  la nueva categoría DEBE poder seleccionarse y se DEBE volver al paso 1 sin perder el borrador ni el tipo
+  activo. Al pulsar **Ajustes**, el wizard DEBE abrir dentro del wizard una pantalla con la sección de tipo
+  de movimiento y luego el listado de categorías del tipo activo; cada categoría DEBE ocupar una sola fila
+  con el icono primero, un bloque de texto de dos líneas (título y cantidad de productos) y al final los
+  botones de renombrar y eliminar. **Eliminar** DEBE realizar el borrado lógico de la categoría conservando
+  los movimientos históricos, su nombre y los totales, y la categoría DEBE dejar de aparecer en el listado
+  del wizard; NO DEBE existir una acción separada de archivar. Ambas pantallas DEBEN permanecer dentro del
+  área visible con desplazamiento interno y adaptarse al teclado para que campos, iconos y cierre sigan
+  siendo alcanzables en pantallas pequeñas. Un miembro que llegue al gestor por un enlace directo DEBE ver
+  la explicación de que solo el administrador gestiona el catálogo.
 
 #### Historial y totales
 - **FR-015**: El historial DEBE mostrar el mes completo agrupado por día, con subtotal en cada día.
@@ -454,11 +564,14 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 
 #### Catálogo de categorías y productos
 - **FR-030**: El sistema DEBE sembrar categorías por defecto de gasto e ingreso en familias nuevas y
-  existentes.
-- **FR-031**: Un administrador DEBE poder crear, renombrar, asignar icono y archivar categorías de su familia.
+  existentes, sin incluir la categoría «Otros». Las categorías «Otros» ya existentes DEBEN quedar
+  eliminadas lógicamente sin borrar movimientos ni alterar su nombre histórico y sus totales.
+- **FR-031**: Un administrador DEBE poder crear, renombrar, asignar icono y color y eliminar lógicamente
+  categorías de su familia.
 - **FR-032**: Las categorías DEBEN ser compartidas por toda la familia.
-- **FR-033**: Al archivar una categoría con movimientos, los movimientos DEBEN conservar el nombre histórico y
-  seguir contando en totales.
+- **FR-033**: Al eliminar una categoría con movimientos, la categoría DEBE dejar de ofrecerse y de aparecer
+  en el listado del wizard, y los movimientos DEBEN conservar el nombre histórico y seguir contando en
+  totales; NO DEBE existir una acción separada de archivar.
 - **FR-034**: El catálogo DEBE tener dos niveles: **categoría > producto**; un producto pertenece a una sola
   categoría.
 - **FR-035**: Cualquier integrante DEBE poder crear un producto al escribir, con sugerencia de productos
@@ -471,7 +584,7 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   móvil.
 - **FR-038**: Sin conexión, editar o eliminar DEBE bloquearse con explicación.
 - **FR-039**: Los movimientos en cola DEBEN sincronizarse automáticamente al detectar red.
-- **FR-040**: Un movimiento en cola cuya categoría fue archivada DEBE requerir reasignación a una categoría
+- **FR-040**: Un movimiento en cola cuya categoría fue eliminada lógicamente DEBE requerir reasignación a una categoría
   existente desde su notificación correspondiente antes de completar la sincronización.
 - **FR-041**: Un movimiento en cola con fecha de un mes ya cerrado NO DEBE sincronizarse sin ajustar fecha o
   categoría previamente.
@@ -505,7 +618,8 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   decimales, ≥ 0), categoría, producto (opcional, solo gastos), fecha (≤ hoy), descripción/nota, autor, fecha
   de creación, estado (activo|eliminado para papelera/deshacer). Pertenece a una familia.
 - **Categoría**: clasificación del catálogo de la familia. Atributos: id, tipo (gasto|ingreso), nombre, icono,
-  color semántico, orden, estado (activa|archivada). Compartida por la familia; la gestiona el administrador.
+  color semántico, orden, estado (activa|eliminada lógicamente). Compartida por la familia; la gestiona el
+  administrador.
 - **Producto**: segundo nivel del catálogo, dependiente de una categoría. Atributos: id, categoría, nombre
   (único por categoría ignorando mayúsculas/acentos), creador. Reutilizable y filtrable. No se archiva en esta
   spec.
@@ -540,8 +654,18 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
   automáticas de accesibilidad, y operan sin recorte a 200 % de zoom y con texto grande.
 - **SC-011**: Con contexto cacheado de un usuario, el **100 %** de las aperturas del wizard muestra el
   paso 1 sin indicador bloqueante y revalida sin duplicar peticiones; cambiar entre Gastos e Ingresos
-  no repite `GET /categories`; tras crear, renombrar o archivar una categoría, el siguiente listado
+  no repite `GET /categories`; tras crear, renombrar o eliminar una categoría, el siguiente listado
   revalida y refleja el cambio en el **100 %** de las comprobaciones.
+- **SC-012**: El **100 %** de las tarjetas de categoría del paso 1 muestra una tarjeta de dos líneas exactas
+  y centradas (icono en la línea 1 y nombre en la línea 2) sin desbordamiento y conserva el nombre completo
+  accesible; Movimientos no muestra el acceso al gestor de categorías; al final del listado solo los
+  administradores ven los botones **Nueva categoría** y **Ajustes**, apilados y cada uno al 100 % del ancho
+  del contenedor; **Nueva categoría** abre dentro del
+  wizard el alta con tipo de movimiento y nombre, icono y color sin listado, actualiza la cuadrícula y no
+  pierde el borrador; **Ajustes** abre dentro del wizard el tipo de movimiento y el listado en filas con
+  icono, título, cantidad de productos y botones de renombrar y eliminar; eliminar conserva movimientos
+  históricos y retira la categoría del listado; ambas pantallas permanecen usables en pantallas pequeñas y
+  con el teclado visible.
 
 ## Assumptions
 
@@ -553,7 +677,11 @@ administrador, la bandeja de notificaciones con badge y que pulsar "Cierre de me
 - "Producto" se limita a almacenar, sugerir al escribir, filtrar y reutilizar; la detección de gasto frecuente
   y la predicción llegan en una spec posterior.
 - El aviso de duplicado es informativo y no impide guardar.
-- La semilla de categorías se aplica a familias nuevas y existentes.
+- La semilla de categorías se aplica a familias nuevas y existentes; no incluye «Otros» y elimina
+  lógicamente las categorías «Otros» existentes sin borrar movimientos.
+- La gestión de categorías se realiza desde el paso 1 del wizard mediante los botones **Nueva categoría**
+  (alta) y **Ajustes** (listado y gestión); Movimientos conserva el filtro por categoría del historial pero
+  no muestra el acceso al gestor.
 - No hay conversión de moneda ni movimientos entre familias.
 - Fuera de alcance: presupuesto, alerta de exceso y reajuste, recurrentes/plantillas, predicción de gasto
   frecuente y cualquier exportación.

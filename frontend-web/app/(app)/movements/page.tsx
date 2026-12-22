@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Plus, Tags } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -173,18 +173,10 @@ export default function MovementsPage() {
       title={t("finance.history.title")}
       subtitle={t("finance.history.subtitle")}
       actions={
-        <>
-          {isAdmin ? (
-            <Button variant="text" onClick={() => router.push("/movements/categories")}>
-              <Tags aria-hidden="true" className="h-4 w-4" />
-              {t("finance.categories.title")}
-            </Button>
-          ) : null}
-          <Button onClick={() => router.push("/movements/new")}>
-            <Plus aria-hidden="true" className="h-4 w-4" />
-            {t("finance.new.title")}
-          </Button>
-        </>
+        <Button onClick={() => router.push("/movements/new")}>
+          <Plus aria-hidden="true" className="h-4 w-4" />
+          {t("finance.new.title")}
+        </Button>
       }
     >
       <MonthCloseBanner

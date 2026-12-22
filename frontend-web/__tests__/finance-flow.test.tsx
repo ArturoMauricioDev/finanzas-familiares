@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 
 import { MovementForm } from "../components/finance/MovementForm";
@@ -32,6 +32,9 @@ jest.mock("../lib/api", () => {
     ApiError: MockApiError,
     api: {
       listCategories: jest.fn(),
+      createCategory: jest.fn(),
+      updateCategory: jest.fn(),
+      archiveCategory: jest.fn(),
       createMovement: jest.fn(),
       createProduct: jest.fn(),
       updateMovement: jest.fn(),
@@ -41,6 +44,9 @@ jest.mock("../lib/api", () => {
 
 const mockedApi = api as unknown as {
   listCategories: jest.Mock;
+  createCategory: jest.Mock;
+  updateCategory: jest.Mock;
+  archiveCategory: jest.Mock;
   createMovement: jest.Mock;
   createProduct: jest.Mock;
   updateMovement: jest.Mock;
@@ -196,6 +202,15 @@ describe("web finance flow", () => {
     clearSession();
   });
 
+  it("uses a prefetched catalog request without fetching again", async () => {
+    render(
+      <MovementForm currency="MXN" prefetchedCategories={Promise.resolve(categories as never)} />,
+    );
+
+    await screen.findByRole("button", { name: /Alimentación/ });
+    expect(mockedApi.listCategories).not.toHaveBeenCalled();
+  });
+
   it("renders cached categories before the catalog request resolves", async () => {
     saveSession({
       access_token: "token",
@@ -217,6 +232,54 @@ describe("web finance flow", () => {
     expect(screen.getByRole("button", { name: /Alimentación/ })).toBeInTheDocument();
     resolveCatalog({ items: categories });
     await waitFor(() => expect(mockedApi.listCategories).toHaveBeenCalledTimes(1));
+    clearSession();
+  });
+
+  it("refreshes the catalog after creating a category without refetching on tab change", async () => {
+    saveSession({
+      access_token: "token",
+      refresh_token: "refresh",
+      user: { id: "user-1", role: "admin" } as never,
+      needs_profile_setup: false,
+      needs_family_setup: false,
+    });
+    const cafe = {
+      ...categories[0],
+      id: "cat-cafe",
+      nombre: "Café",
+      seed_key: null,
+      product_count: 0,
+    };
+    mockedApi.createCategory.mockResolvedValue(cafe);
+    mockedApi.listCategories
+      .mockResolvedValueOnce({ items: categories })
+      .mockResolvedValue({ items: [...categories, cafe] });
+
+    render(<MovementForm currency="MXN" />);
+    await screen.findByRole("button", { name: "Alimentación" });
+    fireEvent.click(screen.getByRole("button", { name: "Nueva categoría" }));
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    fireEvent.change(within(dialog).getByLabelText("Nombre"), { target: { value: "Café" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar categoría" }));
+
+    await waitFor(() =>
+      expect(mockedApi.createCategory).toHaveBeenCalledWith({
+        tipo: "expense",
+        nombre: "Café",
+        icono: "tag",
+        color_rol: "primary",
+      }),
+    );
+    await waitFor(() => expect(mockedApi.listCategories).toHaveBeenCalledTimes(2));
+    await screen.findByRole("button", { name: "Café" });
+    expect(screen.getByRole("tab", { name: "Gastos" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Ingresos" }));
+    await screen.findByRole("button", { name: "Salario" });
+    expect(mockedApi.listCategories).toHaveBeenCalledTimes(2);
     clearSession();
   });
 });

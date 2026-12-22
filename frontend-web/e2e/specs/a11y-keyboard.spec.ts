@@ -72,6 +72,36 @@ test.describe("Accesibilidad (teclado)", () => {
     await expect(cancel).toHaveAccessibleName("Cancelar");
   });
 
+  test("Nueva categoría y Ajustes se abren con teclado y Escape devuelve el foco", async ({
+    openAs,
+  }) => {
+    const page = await openAs("admin", { path: "/movements/new" });
+    const createTrigger = page.getByRole("button", { name: "Nueva categoría" });
+    await expect(createTrigger).toBeVisible();
+
+    await createTrigger.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Nueva categoría" })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Archivar" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(createTrigger).toBeFocused();
+
+    const settingsTrigger = page.getByRole("button", { name: "Ajustes" });
+    await settingsTrigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Ajustes" })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Archivar" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Renombrar" }).first()).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Eliminar" }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(settingsTrigger).toBeFocused();
+  });
+
   test("las flechas cambian el tema dentro del grupo de radios", async ({ openAs }) => {
     const page = await openAs("admin", { path: "/settings" });
 

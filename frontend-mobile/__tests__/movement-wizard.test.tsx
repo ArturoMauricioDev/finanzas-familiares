@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 
 import { MovementForm } from "../components/finance/MovementForm";
 import { api } from "../lib/api";
+import { clearSession, saveSession } from "../lib/session";
 import type { Category, Movement } from "../lib/types";
 
 import { renderWithProviders } from "./helpers/renderWithProviders";
@@ -18,6 +19,9 @@ jest.mock("../lib/api", () => {
     api: {
       ...actual.api,
       listCategories: jest.fn(),
+      createCategory: jest.fn(),
+      updateCategory: jest.fn(),
+      archiveCategory: jest.fn(),
       createMovement: jest.fn(),
       createProduct: jest.fn(),
       updateMovement: jest.fn(),
@@ -81,8 +85,12 @@ async function reachAmountStep() {
 }
 
 describe("mobile movement wizard", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await clearSession();
     mockedApi.listCategories.mockReset();
+    mockedApi.createCategory.mockReset();
+    mockedApi.updateCategory.mockReset();
+    mockedApi.archiveCategory.mockReset();
     mockedApi.createMovement.mockReset();
     mockedApi.createProduct.mockReset();
     mockedApi.updateMovement.mockReset();
@@ -93,9 +101,20 @@ describe("mobile movement wizard", () => {
     jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await clearSession();
     jest.restoreAllMocks();
   });
+
+  async function saveRole(role: "admin" | "member") {
+    await saveSession({
+      access_token: "token",
+      refresh_token: "refresh",
+      user: { id: "user-1", role } as never,
+      needs_profile_setup: false,
+      needs_family_setup: false,
+    });
+  }
 
   it("advances from categories to details and then to the amount step", async () => {
     await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
@@ -271,5 +290,131 @@ describe("mobile movement wizard", () => {
 
     await fireEvent.press(confirm);
     expect(mockedApi.updateMovement).not.toHaveBeenCalled();
+  });
+
+  it("shows Nueva categoría and Ajustes after the grid only to admins and truncates names", async () => {
+    await saveRole("admin");
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    const label = screen.getByText("Alimentación");
+    expect(label.props.numberOfLines).toBe(1);
+    expect(label.props.ellipsizeMode).toBe("tail");
+    expect(label.props.accessibilityLabel).toBe("Alimentación");
+    const createButton = screen.getByRole("button", { name: "Nueva categoría" });
+    const settingsButton = screen.getByRole("button", { name: "Ajustes" });
+    const createStyle = StyleSheet.flatten(createButton.props.style);
+    const settingsStyle = StyleSheet.flatten(settingsButton.props.style);
+    expect(createStyle).toMatchObject({ alignSelf: "stretch" });
+    expect(settingsStyle).toMatchObject({ alignSelf: "stretch" });
+    const actions = createButton.parent;
+    expect(actions).toBe(settingsButton.parent);
+    expect(StyleSheet.flatten(actions?.props.style)).toMatchObject({ flexDirection: "column" });
+    expect(screen.queryByRole("button", { name: "Otros" })).toBeNull();
+  });
+
+  it("hides Nueva categoría and Ajustes from members and in read-only mode", async () => {
+    await saveRole("member");
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: "Nueva categoría" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ajustes" })).toBeNull();
+
+    await saveRole("admin");
+    await renderWithProviders(
+      <MovementForm
+        currency="MXN"
+        locale="es-MX"
+        initial={{ ...savedMovement, fecha: "2026-11-20", monto: "250.00" }}
+        readOnly
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alimentación" })).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: "Nueva categoría" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ajustes" })).toBeNull();
+  });
+
+  it("opens the create screen without a list and keeps the draft", async () => {
+    await saveRole("admin");
+    const cafe: Category = {
+      ...expenseCategory,
+      id: "cat-cafe",
+      nombre: "Café",
+      seed_key: null,
+      product_count: 0,
+    };
+    mockedApi.createCategory.mockResolvedValue(cafe);
+    await renderWithProviders(
+      <MovementForm
+        currency="MXN"
+        locale="es-MX"
+        draft={{
+          tipo: "expense",
+          monto: "100",
+          fecha: "2026-12-01",
+          nota: "Borrador intacto",
+        }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Nueva categoría" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Nueva categoría" }));
+    expect(await screen.findByRole("header", { name: "Nueva categoría" })).toBeTruthy();
+    expect(screen.getAllByText("Alimentación")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Renombrar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archivar" })).toBeNull();
+    expect(screen.queryByText("Guardar categoría")).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText("Nombre"), "Café");
+    mockedApi.listCategories.mockResolvedValue({
+      items: [expenseCategory, incomeCategory, cafe],
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar categoría" }));
+
+    await waitFor(() =>
+      expect(mockedApi.createCategory).toHaveBeenCalledWith({
+        tipo: "expense",
+        nombre: "Café",
+        icono: "tag",
+        color_rol: "primary",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("Guardar categoría")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Café" })).toBeTruthy());
+    expect(screen.getByText("Paso 1 de 3")).toBeTruthy();
+
+    await pickCategory();
+    await fireEvent.press(await screen.findByRole("button", { name: "Mostrar descripción" }));
+    expect(screen.getByLabelText("Descripción (opcional)").props.value).toBe("Borrador intacto");
+  });
+
+  it("opens settings with product counts and icon actions, without Archivar", async () => {
+    await saveRole("admin");
+    mockedApi.listCategories.mockResolvedValue({
+      items: [{ ...expenseCategory, product_count: 4 }, incomeCategory],
+    });
+    await renderWithProviders(<MovementForm currency="MXN" locale="es-MX" />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Ajustes" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Ajustes" }));
+    expect(await screen.findByRole("header", { name: "Ajustes" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("4 productos")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Archivar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Renombrar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Eliminar" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Cerrar" }));
+    await waitFor(() => expect(screen.getByText("Paso 1 de 3")).toBeTruthy());
   });
 });

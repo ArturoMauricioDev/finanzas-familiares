@@ -1,5 +1,8 @@
+import importlib.util
 import uuid
+from pathlib import Path
 
+from app.core.period import today as app_today
 from app.models.category import Category, CategoryTypeEnum
 from app.models.membership import Membership, RoleEnum, StatusEnum
 from app.services.category_seed import seed_family_categories
@@ -24,9 +27,12 @@ def test_new_family_receives_expense_and_income_seed(client, db):
     expense = [c for c in categories if c.tipo == CategoryTypeEnum.expense]
     income = [c for c in categories if c.tipo == CategoryTypeEnum.income]
 
-    assert len(expense) == 11
-    assert len(income) == 6
-    assert {c.seed_key for c in categories} >= {"food", "salary", "other_expense"}
+    assert len(expense) == 10
+    assert len(income) == 5
+    seed_keys = {c.seed_key for c in categories}
+    assert {"food", "salary"} <= seed_keys
+    assert "other_expense" not in seed_keys
+    assert "other_income" not in seed_keys
 
 
 def test_seed_is_idempotent(client, db):
@@ -38,7 +44,90 @@ def test_seed_is_idempotent(client, db):
     db.commit()
 
     count = db.query(Category).filter(Category.family_id == family_id).count()
-    assert count == 17
+    assert count == 15
+
+
+def test_migration_012_archives_legacy_otros_without_deleting_history(client, db):
+    user = create_user(db)
+    family_id = _create_family(client, user)
+
+    other_expense = Category(
+        family_id=family_id,
+        tipo=CategoryTypeEnum.expense,
+        nombre="Otros",
+        nombre_normalizado="otros",
+        icono="more-horizontal",
+        color_rol="secondary",
+        orden=10,
+        seed_key="other_expense",
+    )
+    other_income = Category(
+        family_id=family_id,
+        tipo=CategoryTypeEnum.income,
+        nombre="Otros",
+        nombre_normalizado="otros",
+        icono="more-horizontal",
+        color_rol="success",
+        orden=5,
+        seed_key="other_income",
+    )
+    db.add_all([other_expense, other_income])
+    db.commit()
+    db.refresh(other_expense)
+    db.refresh(other_income)
+
+    movement = client.post(
+        "/api/v1/movements",
+        json={
+            "tipo": "expense",
+            "monto": "50.00",
+            "category_id": str(other_expense.id),
+            "fecha": app_today().isoformat(),
+        },
+        headers=auth_headers(user),
+    )
+    assert movement.status_code == 201
+    movement_id = movement.json()["id"]
+
+    migration_path = (
+        Path(__file__).resolve().parents[1]
+        / "alembic/versions/012_archive_other_categories.py"
+    )
+    spec = importlib.util.spec_from_file_location("migration_012", migration_path)
+    migration = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(migration)
+
+    class _FakeOp:
+        def execute(self, statement):
+            db.execute(statement)
+
+    migration.op = _FakeOp()
+    migration.upgrade()
+    migration.upgrade()
+    db.commit()
+    db.refresh(other_expense)
+    db.refresh(other_income)
+    assert other_expense.archived_at is not None
+    assert other_income.archived_at is not None
+    assert (
+        db.query(Category)
+        .filter(Category.family_id == family_id, Category.seed_key.in_(["other_expense", "other_income"]))
+        .count()
+        == 2
+    )
+
+    historical = client.get(f"/api/v1/movements/{movement_id}", headers=auth_headers(user))
+    assert historical.status_code == 200
+    assert historical.json()["category"]["nombre"] == "Otros"
+    assert historical.json()["monto"] == "50.00"
+
+    migration.downgrade()
+    db.commit()
+    db.refresh(other_expense)
+    db.refresh(other_income)
+    assert other_expense.archived_at is None
+    assert other_income.archived_at is None
 
 
 def test_list_categories_requires_family(client, db):
@@ -70,7 +159,7 @@ def test_list_categories_filters_by_type_and_excludes_archived(client, db):
     assert response.status_code == 200
     items = response.json()["items"]
     assert all(item["tipo"] == "expense" for item in items)
-    assert len(items) == 10
+    assert len(items) == 9
     assert all(item["seed_key"] != "leisure" for item in items)
 
 

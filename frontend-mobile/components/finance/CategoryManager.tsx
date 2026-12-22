@@ -1,16 +1,15 @@
-import { Check, Plus } from "lucide-react-native";
+import { Check, Pencil, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../providers/LocaleProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import {
-  Badge,
   Button,
   Card,
-  Dialog,
   ErrorMessage,
   Field,
+  IconButton,
   Loading,
   SuccessMessage,
   Tabs,
@@ -132,46 +131,70 @@ function ColorPicker({
   );
 }
 
-export function CategoryManager() {
+export interface CategoryManagerProps {
+  /** `create` only offers movement type + name/icon/color; `settings` lists active categories. */
+  mode?: "create" | "settings";
+  initialTipo?: MovementType;
+  onChanged?: () => void;
+  onDone?: () => void;
+  onClose?: () => void;
+}
+
+export function CategoryManager({
+  mode = "settings",
+  initialTipo = "expense",
+  onChanged,
+  onDone,
+  onClose,
+}: CategoryManagerProps = {}) {
   const { t } = useI18n();
   const { colors } = useTheme();
+  const isCreate = mode === "create";
 
-  const [tipo, setTipo] = useState<MovementType>("expense");
+  const [tipo, setTipo] = useState<MovementType>(initialTipo);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isCreate);
   const [error, setError] = useState<ErrorDescriptor | null>(null);
+  const [retryFn, setRetryFn] = useState<(() => void) | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newIcon, setNewIcon] = useState("tag");
   const [newColor, setNewColor] = useState("primary");
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const [renameTarget, setRenameTarget] = useState<Category | null>(null);
+  const [renameId, setRenameId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [savingRename, setSavingRename] = useState(false);
 
-  const [archiveTarget, setArchiveTarget] = useState<Category | null>(null);
-  const [archiving, setArchiving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const finish = () => {
+    if (onDone) onDone();
+    else onClose?.();
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setRetryFn(null);
     try {
-      const data = await api.listCategories({ includeArchived: true });
-      setCategories(data.items);
+      const data = await api.listCategories();
+      setCategories(data.items.filter((category) => category.archived_at === null));
     } catch (err) {
       setError(toErrorDescriptor(err));
+      setRetryFn(() => () => void load());
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (isCreate) return;
     void load();
-  }, [load]);
+  }, [isCreate, load]);
 
   const iconLabels = useMemo(
     () =>
@@ -189,12 +212,15 @@ export function CategoryManager() {
   );
 
   const visible = useMemo(
-    () =>
-      categories
-        .filter((category) => category.tipo === tipo)
-        .sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at))),
+    () => categories.filter((category) => category.tipo === tipo),
     [categories, tipo],
   );
+
+  const productCountLabel = (count: number) => {
+    if (count === 0) return t("finance.categories.productCountZero");
+    if (count === 1) return t("finance.categories.productCountOne");
+    return t("finance.categories.productCount", { count });
+  };
 
   const resetCreate = () => {
     setNewName("");
@@ -205,24 +231,28 @@ export function CategoryManager() {
 
   const create = async () => {
     setFormError(null);
-    if (!newName.trim()) {
+    const nombre = newName.trim();
+    if (!nombre) {
       setFormError(t("finance.new.validation.category"));
+      return;
+    }
+    if (!ICON_KEYS.includes(newIcon) || !COLOR_KEYS.includes(newColor)) {
+      setFormError(t("common.errorUnexpected"));
       return;
     }
     setCreating(true);
     try {
-      const created = await api.createCategory({
+      await api.createCategory({
         tipo,
-        nombre: newName.trim(),
+        nombre,
         icono: newIcon,
         color_rol: newColor,
       });
       const userId = (await getSession())?.user.id ?? null;
       await invalidateCategories(userId);
-      setCategories((current) => [...current, created]);
-      setCreateOpen(false);
       resetCreate();
-      setMessage(t("finance.categories.created"));
+      onChanged?.();
+      finish();
     } catch (err) {
       setFormError(errorDescriptorText(toErrorDescriptor(err), t, ""));
     } finally {
@@ -230,77 +260,151 @@ export function CategoryManager() {
     }
   };
 
-  const rename = async () => {
-    if (!renameTarget || !renameValue.trim()) return;
+  const rename = async (category: Category) => {
+    const nombre = renameValue.trim();
+    if (!nombre) return;
     setSavingRename(true);
     setError(null);
+    setRetryFn(null);
+    setMessage(null);
     try {
-      const updated = await api.updateCategory(renameTarget.id, { nombre: renameValue.trim() });
+      const updated = await api.updateCategory(category.id, { nombre });
       const userId = (await getSession())?.user.id ?? null;
       await invalidateCategories(userId);
       setCategories((current) =>
-        current.map((item) => (item.id === renameTarget.id ? { ...item, ...updated } : item)),
+        current.map((item) => (item.id === category.id ? { ...item, ...updated } : item)),
       );
-      setRenameTarget(null);
+      setRenameId(null);
       setMessage(t("finance.categories.updated"));
+      onChanged?.();
     } catch (err) {
       setError(toErrorDescriptor(err));
+      setRetryFn(() => () => void rename(category));
     } finally {
       setSavingRename(false);
     }
   };
 
-  const archive = async () => {
-    if (!archiveTarget) return;
-    setArchiving(true);
+  const remove = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleting(true);
     setError(null);
+    setRetryFn(null);
+    setMessage(null);
     try {
-      const updated = await api.archiveCategory(archiveTarget.id);
+      await api.archiveCategory(target.id);
       const userId = (await getSession())?.user.id ?? null;
       await invalidateCategories(userId);
-      setCategories((current) =>
-        current.map((item) => (item.id === archiveTarget.id ? { ...item, ...updated } : item)),
-      );
-      setArchiveTarget(null);
+      setCategories((current) => current.filter((item) => item.id !== target.id));
+      setDeleteTarget(null);
+      onChanged?.();
     } catch (err) {
       setError(toErrorDescriptor(err));
+      setRetryFn(() => () => void remove());
     } finally {
-      setArchiving(false);
+      setDeleting(false);
     }
   };
 
+  const typeTabs = (
+    <Tabs
+      items={[
+        { id: "expense", label: t("finance.categories.expense") },
+        { id: "income", label: t("finance.categories.income") },
+      ]}
+      value={tipo}
+      onChange={(id) => setTipo(id === "income" ? "income" : "expense")}
+    >
+      <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+        {t("finance.tabs.label")}
+      </Text>
+    </Tabs>
+  );
+
+  if (isCreate) {
+    return (
+      <View style={styles.root}>
+        <Card>{typeTabs}</Card>
+        <Card>
+          <Field
+            label={t("finance.categories.name")}
+            value={newName}
+            maxLength={40}
+            error={formError ?? undefined}
+            onChangeText={setNewName}
+          />
+          <IconPicker
+            value={newIcon}
+            onChange={setNewIcon}
+            label={t("finance.categories.icon")}
+            labels={iconLabels}
+            disabled={creating}
+          />
+          <ColorPicker
+            value={newColor}
+            onChange={setNewColor}
+            label={t("finance.categories.color")}
+            labels={colorLabels}
+            disabled={creating}
+          />
+          <Button
+            title={t("finance.categories.save")}
+            loading={creating}
+            disabled={creating}
+            onPress={() => void create()}
+          />
+          <Button
+            title={t("common.cancel")}
+            variant="text"
+            disabled={creating}
+            onPress={finish}
+          />
+        </Card>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
-      <Card>
-        <View style={styles.toolbar}>
-          <Tabs
-            items={[
-              { id: "expense", label: t("finance.categories.expense") },
-              { id: "income", label: t("finance.categories.income") },
-            ]}
-            value={tipo}
-            onChange={(id) => setTipo(id === "income" ? "income" : "expense")}
-          >
-            <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-              {t("finance.tabs.label")}
-            </Text>
-          </Tabs>
-          <Button
-            title={t("finance.categories.create")}
-            variant="tonal"
-            onPress={() => setCreateOpen(true)}
-          />
-        </View>
-      </Card>
+      <Card>{typeTabs}</Card>
 
       {error ? (
         <ErrorMessage
           message={errorDescriptorText(error, t, "")}
-          action={<Button title={t("common.retry")} variant="text" onPress={() => void load()} />}
+          action={
+            retryFn ? (
+              <Button title={t("common.retry")} variant="text" onPress={retryFn} />
+            ) : null
+          }
         />
       ) : null}
 
       <SuccessMessage message={message} />
+
+      {deleteTarget ? (
+        <Card>
+          <Text style={[typeStyle("titleMedium"), { color: colors.onSurface }]}>
+            {t("finance.categories.delete")}
+          </Text>
+          <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
+            {t("finance.categories.deleteConfirm", { name: deleteTarget.nombre })}
+          </Text>
+          <Button
+            title={t("finance.categories.delete")}
+            variant="danger"
+            loading={deleting}
+            disabled={deleting}
+            onPress={() => void remove()}
+          />
+          <Button
+            title={t("common.cancel")}
+            variant="text"
+            disabled={deleting}
+            onPress={() => setDeleteTarget(null)}
+          />
+        </Card>
+      ) : null}
 
       {loading ? <Loading message={t("app.loading")} /> : null}
 
@@ -316,127 +420,83 @@ export function CategoryManager() {
             {visible.map((category) => {
               const Icon = getCategoryIcon(category.icono);
               const role = getColorRoleTokens(category.color_rol);
-              const archived = Boolean(category.archived_at);
+              const renaming = renameId === category.id;
               return (
                 <View key={category.id} style={[styles.row, { borderColor: colors.outlineVariant }]}>
                   <View style={[styles.iconWrap, { backgroundColor: colors[role.background] }]}>
                     <Icon color={colors[role.foreground]} size={iconSize.sm} />
                   </View>
-                  <View style={styles.rowCopy}>
-                    <Text style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}>
-                      {category.nombre}
-                    </Text>
-                    <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-                      {t("finance.categories.products")}: {category.product_count}
-                    </Text>
-                    <View style={styles.badges}>
-                      {category.seed_key ? (
-                        <Badge label={t("finance.categories.seedBadge")} />
-                      ) : null}
-                      {archived ? (
-                        <Badge label={t("finance.categories.archived")} tone="warning" />
-                      ) : null}
-                    </View>
-                  </View>
-                  {!archived ? (
-                    <View style={styles.rowActions}>
-                      <Button
-                        title={t("finance.categories.rename")}
-                        variant="text"
-                        onPress={() => {
-                          setRenameTarget(category);
-                          setRenameValue(category.nombre);
-                        }}
+
+                  {renaming ? (
+                    <View style={styles.renameWrap}>
+                      <Field
+                        label={t("finance.categories.name")}
+                        value={renameValue}
+                        maxLength={40}
+                        onChangeText={setRenameValue}
                       />
-                      <Button
-                        title={t("finance.categories.archive")}
-                        variant="text"
-                        onPress={() => setArchiveTarget(category)}
-                      />
+                      <View style={styles.inlineActions}>
+                        <Button
+                          title={t("common.save")}
+                          loading={savingRename}
+                          disabled={savingRename || !renameValue.trim()}
+                          onPress={() => void rename(category)}
+                        />
+                        <Button
+                          title={t("common.cancel")}
+                          variant="text"
+                          disabled={savingRename}
+                          onPress={() => setRenameId(null)}
+                        />
+                      </View>
                     </View>
-                  ) : null}
+                  ) : (
+                    <>
+                      <View style={styles.rowCopy}>
+                        <Text
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                          accessibilityLabel={category.nombre}
+                          style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}
+                        >
+                          {category.nombre}
+                        </Text>
+                        <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                          {productCountLabel(category.product_count)}
+                        </Text>
+                      </View>
+                      <View style={styles.rowActions}>
+                        <IconButton
+                          label={t("finance.categories.rename")}
+                          onPress={() => {
+                            setRenameId(category.id);
+                            setRenameValue(category.nombre);
+                            setError(null);
+                            setRetryFn(null);
+                          }}
+                        >
+                          <Pencil color={colors.onSurfaceVariant} size={iconSize.md} />
+                        </IconButton>
+                        <IconButton
+                          label={t("finance.categories.delete")}
+                          tone="danger"
+                          onPress={() => {
+                            setDeleteTarget(category);
+                            setError(null);
+                            setRetryFn(null);
+                          }}
+                        >
+                          <Trash2 color={colors.error} size={iconSize.md} />
+                        </IconButton>
+                      </View>
+                    </>
+                  )}
                 </View>
               );
             })}
           </View>
         </Card>
       ) : null}
-
-      <Dialog
-        open={createOpen}
-        title={t("finance.categories.create")}
-        onClose={() => {
-          setCreateOpen(false);
-          resetCreate();
-        }}
-        closeLabel={t("common.cancel")}
-      >
-        <Field
-          label={t("finance.categories.name")}
-          value={newName}
-          maxLength={40}
-          error={formError ?? undefined}
-          onChangeText={setNewName}
-        />
-        <IconPicker
-          value={newIcon}
-          onChange={setNewIcon}
-          label={t("finance.categories.icon")}
-          labels={iconLabels}
-          disabled={creating}
-        />
-        <ColorPicker
-          value={newColor}
-          onChange={setNewColor}
-          label={t("finance.categories.color")}
-          labels={colorLabels}
-          disabled={creating}
-        />
-        <Button
-          title={t("finance.categories.save")}
-          loading={creating}
-          disabled={creating}
-          onPress={() => void create()}
-        />
-      </Dialog>
-
-      <Dialog
-        open={Boolean(renameTarget)}
-        title={t("finance.categories.rename")}
-        onClose={() => setRenameTarget(null)}
-        closeLabel={t("common.cancel")}
-      >
-        <Field
-          label={t("finance.categories.name")}
-          value={renameValue}
-          maxLength={40}
-          onChangeText={setRenameValue}
-        />
-        <Button
-          title={t("common.save")}
-          loading={savingRename}
-          disabled={savingRename || !renameValue.trim()}
-          onPress={() => void rename()}
-        />
-      </Dialog>
-
-      <Dialog
-        open={Boolean(archiveTarget)}
-        title={t("finance.categories.archive")}
-        onClose={() => setArchiveTarget(null)}
-        closeLabel={t("common.cancel")}
-      >
-        <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
-          {t("finance.categories.archiveConfirm", { name: archiveTarget?.nombre ?? "" })}
-        </Text>
-        <Button
-          title={t("finance.categories.archive")}
-          variant="danger"
-          loading={archiving}
-          disabled={archiving}
-          onPress={() => void archive()}
-        />
-      </Dialog>
     </View>
   );
 }
@@ -445,15 +505,11 @@ const styles = StyleSheet.create({
   root: {
     gap: spacing[4],
   },
-  toolbar: {
-    gap: spacing[3],
-  },
   list: {
     gap: spacing[1],
   },
   row: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: spacing[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -461,18 +517,23 @@ const styles = StyleSheet.create({
   },
   rowCopy: {
     flex: 1,
-    minWidth: "50%",
+    minWidth: 0,
     gap: spacing[0],
   },
   rowActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing[1],
+    flexShrink: 0,
   },
-  badges: {
+  renameWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: spacing[2],
+  },
+  inlineActions: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing[1],
+    gap: spacing[2],
   },
   iconWrap: {
     width: touchTarget.min,

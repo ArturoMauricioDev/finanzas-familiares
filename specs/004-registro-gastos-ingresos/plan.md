@@ -4,6 +4,24 @@
 
 **Input**: Feature specification from `/specs/004-registro-gastos-ingresos/spec.md`
 
+**Enmienda 2026-12-18 (categorías en el wizard; actualizada 2026-12-21)** (FR-003, FR-030, FR-031,
+FR-033, FR-058, FR-059, SC-012): la pantalla Movimientos deja de mostrar el acceso al gestor
+**Categorías** (web y móvil) y conserva el filtro por categoría del historial. El paso 1 muestra solo
+tarjetas de categoría —dos líneas centradas con icono arriba y nombre abajo, truncado con elipsis y
+nombre completo accesible— y, al final del listado, dos botones visibles solo para administradores:
+**Nueva categoría** y **Ajustes**. **Nueva categoría** abre dentro del wizard una pantalla con la
+sección de tipo de movimiento y la tarjeta de nombre, icono y color, sin listado de categorías ni
+acciones de gestión; **Ajustes** abre dentro del wizard la sección de tipo de movimiento y el listado
+en filas: icono, bloque de texto de dos líneas (título y cantidad de productos) y botones de icono para
+renombrar y eliminar. No existe una acción **Archivar**: **Eliminar** realiza el borrado lógico
+conservando movimientos, nombre y totales, y retira la categoría del listado del wizard y de
+**Ajustes**. Ambas pantallas viven dentro del wizard, conservan el borrador y el tipo activo, y son
+desplazables y accesibles con el teclado abierto. «Otros» se retira de la semilla y se elimina
+lógicamente en familias existentes mediante una migración idempotente. Sin cambios de API ni tokens.
+Ver las secciones **Enmienda 2026-12-18 — Categorías en el wizard y retiro de «Otros»** y **Enmienda
+2026-12-21 — Tarjetas de dos líneas, alta y Ajustes separados, gestión en filas**, y las decisiones
+R30–R40 en `research.md`.
+
 **Enmienda 2026-12-17** (FR-053, FR-054): el alta y la edición dejan de ser un formulario de una sola
 pantalla y pasan a un **wizard de 3 pasos** compartido por web y móvil — (1) Categorías, (2) Fecha,
 producto y descripción, (3) Monto — con avance automático al tocar una categoría, **Continuar** en el
@@ -27,12 +45,16 @@ La entrega se apoya en lo ya existente:
 
 - **Backend FastAPI + PostgreSQL**: se añaden `Category`, `Product`, `Movement`, `MonthlyClose`,
   `Notification` y `PushToken`, con validación de rol, pertenencia a la familia y ventana temporal en
-  el servidor. La seed de categorías se aplica a familias nuevas y existentes.
+  el servidor. La seed de categorías se aplica a familias nuevas y existentes **sin «Otros»**; en las
+  existentes «Otros» se elimina lógicamente con una migración idempotente conservando el histórico.
 - **Web Next.js 15**: rutas `/movements`, `/movements/new`, `/movements/[id]`,
   `/movements/categories` y `/notifications`; entrada propia en la navegación; Home reemplaza
-  "Finanzas en camino" por el resumen real.
+  "Finanzas en camino" por el resumen real. Movimientos no muestra el acceso **Categorías**; la
+  gestión vive en los botones **Nueva categoría** y **Ajustes** del paso 1 del wizard.
 - **Móvil Expo SDK 58**: pestaña **Movimientos**, pantallas equivalentes, cola offline en
-  AsyncStorage y push con `expo-notifications`.
+  AsyncStorage y push con `expo-notifications`. Movimientos tampoco muestra el acceso **Categorías**;
+  el paso 1 ofrece **Nueva categoría** y **Ajustes** (solo admin) con las mismas pantallas dentro del
+  wizard.
 - **Compartido**: claves i18n `finance.*` y `errors.details.*`, catálogo de iconos/colores permitidos
   y contratos de API/offline.
 
@@ -108,13 +130,26 @@ compartidos en `shared/` y `design-tokens/`.
 - Sonido (enmienda 2026-12-17, solo móvil): efectos cortos con `expo-audio`, en primer plano y
   respetando el modo silencio (`playsInSilentMode: false`); un fallo de audio nunca bloquea la
   navegación ni el guardado.
+- Categorías en el wizard (enmiendas 2026-12-18 y 2026-12-21): en el paso 1 no hay tarjeta **Nueva
+  categoría**; al final del listado hay dos botones solo para administradores, **Nueva categoría** y
+  **Ajustes**. **Nueva categoría** muestra tipo de movimiento + nombre/icono/color sin listado;
+  **Ajustes** muestra tipo de movimiento + filas de categorías (icono, título, cantidad de productos y
+  acciones de icono renombrar/eliminar). **Eliminar** es un borrado lógico que conserva el histórico y
+  retira la categoría de los listados; no existe acción **Archivar**. Las tarjetas del paso 1 tienen
+  dos líneas centradas (icono y nombre) con truncado y nombre accesible. La semilla excluye «Otros» y la
+  migración 012 elimina lógicamente las existentes sin borrar filas ni movimientos. La UI reutiliza los
+  endpoints existentes de categorías (sin cambios de API).
 
-**Scale/Scope**: 7 historias de usuario, 54 requisitos funcionales, 10 criterios de éxito. 6 tablas
+**Scale/Scope**: 7 historias de usuario, 59 requisitos funcionales, 12 criterios de éxito. 6 tablas
 nuevas (+1 de push tokens), ~14 endpoints, 5 pantallas nuevas por plataforma y 1 entrada de
 navegación. Familias de hasta 5 integrantes activos y 2 administradores (Constitución v1.3.0); hasta
 300 movimientos por mes como objetivo de rendimiento. La enmienda 2026-12-17 añade 3 pasos de wizard
 reutilizables, un campo multilínea plegable, un módulo de sonido y 2 sonidos cortos en móvil, sin
-tablas ni endpoints nuevos.
+tablas ni endpoints nuevos. La enmienda 2026-12-18 (categorías), actualizada el 2026-12-21, añade una migración de datos idempotente
+(012), retira el acceso al gestor desde Movimientos y añade dos pantallas dentro del wizard (alta y
+**Ajustes**) reutilizando `CategoryManager`, `CategoryGrid` y los endpoints existentes (`POST
+/categories`, `PATCH /categories/{id}` y `POST /categories/{id}/archive` como borrado lógico); sin
+endpoints, tablas ni dependencias nuevas.
 
 ## Constitution Check
 
@@ -145,6 +180,14 @@ ya recomendada por el SDK 58) para los dos sonidos breves, sin sustituir el stac
 tocar los No-Objetivos; el wizard de movimiento es solo de interfaz y no duplica reglas de negocio, así
 que el backend sigue siendo la autoridad de ventana, permisos y totales (Principios III y V).
 
+La enmienda 2026-12-18 (categorías), actualizada el 2026-12-21, también mantiene el gate en verde: la
+retirada de «Otros» y la acción **Eliminar** conservan el histórico mediante borrado lógico (III,
+FR-033), el backend sigue siendo la autoridad de permisos para crear/renombrar/eliminar (III y V), las
+pantallas de alta y **Ajustes** reutilizan componentes y endpoints existentes sin dependencias ni
+integraciones nuevas (II y IV), y cada cambio traza a FR-003/FR-030/FR-031/FR-033/FR-058/FR-059 y
+SC-012 (VI). No hay tokens nuevos: los iconos de acciones (`Plus`, `Settings`, `Pencil`, `Trash2`) ya
+pertenecen a Lucide y se usan con roles/tokens existentes (UX).
+
 ## Key Design Decisions
 
 | Área | Decisión | Motivo |
@@ -152,7 +195,7 @@ que el backend sigue siendo la autoridad de ventana, permisos y totales (Princip
 | Dinero | `NUMERIC(12,2)` + `Decimal`/`condecimal`; el tipo define el signo; monto siempre ≥ 0 | Constitución III y FR-007/FR-008; evita errores de coma flotante |
 | Período y gracia | `APP_TIMEZONE` (nueva setting, default `UTC`); período `YYYY-MM`; editable si es el mes corriente, o el anterior con `hoy <= día 7` y sin `MonthlyClose` | Resuelve la ventana sin añadir zona horaria a `Family`; el backend es la autoridad |
 | Cierre mensual | `MonthlyClose` por `(family_id, period)`. El cierre manual solo aplica al mes anterior dentro de la gracia y lo ejecuta un admin | FR-026–FR-029; el cierre automático se deriva por fecha |
-| Categorías | `archived_at` (no borrado físico). Seed con `seed_key` único por familia | FR-030–FR-033; conserva historial y permite migración idempotente |
+| Categorías | `archived_at` como marca de borrado lógico (no borrado físico); la UI lo presenta como **Eliminar** y no ofrece **Archivar**. Seed con `seed_key` único por familia | FR-030–FR-033; conserva historial y permite migración idempotente |
 | Productos | `nombre_normalizado` único por categoría (minúsculas, sin acentos, espacios colapsados). POST devuelve el existente (200) o crea (201) | FR-034–FR-036; evita duplicados y prepara frecuencia futura |
 | Movimientos | `deleted_at` para papelera; excluidos de totales. Restaurar permitido mientras el período siga editable | FR-025; el "deshacer" de la UI es una ventana corta sobre una operación reversible |
 | Offline | Cola local solo de altas; `client_id` UUID generado en el dispositivo con índice único `(family_id, client_id)` | FR-037–FR-042; reintentos idempotentes sin duplicar |
@@ -175,6 +218,14 @@ que el backend sigue siendo la autoridad de ventana, permisos y totales (Princip
 | Guardado en el teclado | `=` resuelve la operación pendiente y `✓` guarda; se elimina el botón de guardar separado. El aviso de duplicado y el error local siguen anclados al paso 3 | FR-005/FR-013; una sola acción de guardado y menos toques (SC-001) |
 | Sonidos móviles | `frontend-mobile/lib/finance/sounds.ts` con `expo-audio` (`createAudioPlayer` singletons), assets `assets/sounds/{add,confirm}.wav`, `setAudioModeAsync({ playsInSilentMode: false, shouldPlayInBackground: false, interruptionMode: "mixWithOthers" })` y guarda `AppState.currentState === "active"` | FR-054; respeta el modo silencio en iOS y Android (silencioso/vibración) y no suena en segundo plano |
 | Botón `+` móvil | Variante `filled` en `IconButton` (fondo `primary`, icono `onPrimary`, `touchTarget.min` ≥ 44) con etiqueta accesible `finance.history.register` | FR-053; reutiliza el componente `ui` en lugar de duplicar un botón ad hoc |
+| Acceso a categorías | Se retira el botón/entrada **Categorías** de Movimientos (web y móvil); se conservan el filtro por categoría (Select/chips) y el filtro por producto. La ruta `/movements/categories` queda para enlaces directos y explicación `adminOnly` | FR-058/FR-017/FR-036; la gestión se concentra en el paso 1 sin perder el filtrado del historial |
+| Botones al final del paso 1 | La cuadrícula solo contiene tarjetas de categoría (sin casilla **Nueva categoría** ni **Otros**). Al final, solo para admin y si no es `readOnly`, aparecen dos botones separados: **Nueva categoría** y **Ajustes** | FR-058/FR-059/SC-012; separa alta y gestión y mantiene la jerarquía de una acción primaria |
+| Pantalla **Nueva categoría** en el wizard | Pantalla/diálogo dentro del wizard con la sección de tipo de movimiento y la tarjeta de nombre, icono y color; sin listado ni acciones de renombrar/eliminar; al crear invalida y refresca el catálogo y vuelve al paso 1 sin perder borrador ni tipo activo | FR-059/FR-031/SC-012; reutiliza el formulario de `CategoryManager` y evita mezclar alta con gestión |
+| Pantalla **Ajustes** en el wizard | Pantalla/diálogo dentro del wizard con la sección de tipo de movimiento y el listado de categorías activas del tipo; cada categoría ocupa una fila: icono, bloque de dos líneas (título y cantidad de productos) y botones de icono para renombrar y eliminar; sin **Archivar** ni **Nueva categoría** dentro del listado | FR-059/FR-031/FR-033/SC-012; reutiliza `product_count` y endpoints existentes |
+| Eliminar = borrado lógico | La acción **Eliminar** (icono `Trash2`/equivalente, con confirmación que nombra la categoría) llama al borrado lógico existente (`archived_at` mediante `POST /categories/{id}/archive`); la categoría desaparece de **Ajustes** y de la rejilla del wizard; los movimientos históricos conservan nombre y totales | FR-031/FR-033/FR-059; quita **Archivar** de la UI sin cambiar API ni perder histórico |
+| Pantallas de categoría usables en pantalla pequeña | `Dialog` web limita altura y desplaza; `Dialog` móvil usa `KeyboardAvoidingView`, altura acotada con `useWindowDimensions` y `ScrollView` con `keyboardShouldPersistTaps="handled"`/`keyboardDismissMode="on-drag"`; título y cierre permanecen visibles | FR-059/SC-012; mantiene alcanzables tipo, nombre, iconos y listado en pantallas pequeñas |
+| Retiro de «Otros» | Se quitan `other_expense`/`other_income` de la semilla (`category_seed.py` y `shared/finance/category-catalog.json`); la migración `012_archive_other_categories.py` las marca con `archived_at` (eliminación lógica) sin borrar filas ni movimientos | FR-030/FR-033; conserva nombre y totales históricos y evita una categoría activa muerta |
+| Tarjeta de categoría en dos líneas | En `CategoryGrid` web cada tarjeta es una columna centrada (icono en línea 1, nombre en línea 2); en móvil `alignItems/textAlign: center`; el nombre usa una sola línea con truncado y `title`/`accessibilityLabel`; no muestra más contenido | FR-003/SC-012; layout uniforme en tarjetas estrechas y nombre completo accesible |
 
 ## Project Structure
 
@@ -217,7 +268,7 @@ backend/
 │   │   ├── month.py
 │   │   └── notification.py
 │   ├── services/
-│   │   ├── category_service.py          # seed, CRUD, archivo, productos
+│   │   ├── category_service.py          # seed, CRUD, borrado lógico, productos
 │   │   ├── movement_service.py          # alta, edición, papelera, totales
 │   │   ├── month_service.py             # ventana, cierre, estado
 │   │   └── notification_service.py      # bandeja, push tokens, recordatorios
@@ -229,7 +280,8 @@ backend/
 │       ├── months.py
 │       └── notifications.py
 ├── alembic/versions/
-│   └── 008_finance_catalog_movements.py
+│   ├── 008_finance_catalog_movements.py
+│   └── 012_archive_other_categories.py  # retiro de «Otros» (enmienda 2026-12-18)
 └── tests/
     ├── test_categories.py
     ├── test_products.py
@@ -259,7 +311,8 @@ frontend-web/
 │   │   ├── MovementStepAmount.tsx      # paso 3: teclado (resuelve/guarda)
 │   │   ├── MonthTotals.tsx
 │   │   ├── MonthCloseBanner.tsx
-│   │   ├── CategoryManager.tsx
+│   │   ├── CategoryManager.tsx         # formulario de alta + listado de Ajustes en filas
+│   │   ├── CategoryManagerDialog.tsx   # pantallas Nueva categoría / Ajustes dentro del wizard
 │   │   └── ProductField.tsx
 │   ├── ui/TextField.tsx                # + soporte multilínea (descripción)
 │   └── navigation/nav-items.ts          # + Movimientos
@@ -333,20 +386,29 @@ con nombres equivalentes, y comparten catálogo de iconos, i18n y contratos. No 
 nuevos ni se mueven rutas existentes. La enmienda 2026-12-17 no añade rutas ni paquetes: reparte el
 formulario existente en tres pasos dentro de `components/finance/` en ambas apps, amplía dos componentes
 `ui` (multilínea y variante rellena) y añade un módulo de sonido más dos assets cortos solo en móvil.
+La enmienda 2026-12-18 (categorías), actualizada el 2026-12-21, añade una migración de datos (`012`),
+retira el enlace **Categorías** de las pantallas de Movimientos y añade un `CategoryManagerDialog` por
+plataforma con dos modos (alta y **Ajustes**) dentro del wizard, apoyado en `CategoryGrid` y
+`CategoryManager`; no crea rutas, paquetes ni endpoints nuevos. Las pantallas de alta y **Ajustes**
+limitan su altura con desplazamiento interno y se adaptan al teclado en web y móvil, sin introducir
+dependencias nuevas.
 
 ## Phase 0 / Phase 1 Outputs
 
 - `research.md`: decisiones sobre dinero, zona horaria de período, cierre, seed, productos, offline,
   conflictos, duplicados, notificaciones, push, scheduler, cálculo de totales, catálogo visual,
-  i18n y pruebas.
-- `data-model.md`: entidades, columnas, índices, transiciones de estado, reglas de validación y
-  matriz de permisos.
+  i18n y pruebas; enmiendas R18–R40 (wizard, sonidos, caché, copy, categorías, retiro de «Otros»,
+  tarjetas de dos líneas, alta/Ajustes separados, gestión en filas y eliminación lógica).
+- `data-model.md`: entidades, columnas, índices, transiciones de estado, reglas de validación, matriz
+  de permisos y migración 012 de retiro de «Otros».
 - `contracts/openapi.yaml`: endpoints, payloads, respuestas y códigos de error.
 - `contracts/offline-sync.md`: formato de la cola, idempotencia, orden de envío y resolución de
   conflictos.
 - `contracts/movement-wizard.md`: contrato de UI del wizard de alta/edición (pasos, navegación,
-  validación por paso, guardado con `=`, `✓` y matriz de sonidos).
-- `quickstart.md`: setup, migración y escenarios de validación end-to-end.
+  validación por paso, guardado con `=`, `✓`, matriz de sonidos, catálogo en el paso 1 y pantalla
+  Movimientos sin acceso al gestor).
+- `quickstart.md`: setup, migración y escenarios de validación end-to-end (incluye el escenario 13 de
+  catálogo, permisos, tarjetas de dos líneas, pantallas de alta/Ajustes y gestión en filas).
 
 ## Implementation Strategy
 
@@ -361,7 +423,7 @@ formulario existente en tres pasos dentro de `components/finance/` en ambas apps
 
 ### Fase B — Servicios y API
 
-1. `category_service`: listar, crear/renombrar/archivar (admin), validar catálogo de iconos/colores y
+1. `category_service`: listar, crear/renombrar/eliminar lógicamente (admin), validar catálogo de iconos/colores y
    `seed_key`. Productos: listar/sugerir y crear con normalización anti-duplicados.
 2. `movement_service`: alta idempotente (`client_id`), edición, papelera/restaurar, detección de
    duplicado, validación de monto/fecha/período y permisos por rol.
@@ -434,10 +496,11 @@ formulario existente en tres pasos dentro de `components/finance/` en ambas apps
    en ambas apps; una única petición de categorías completas por apertura.
 3. Precalentamiento desde Movimientos: `router.prefetch("/movements/new")` y contexto compartido en web;
    contexto compartido en móvil.
-4. Invalidación de categorías tras crear/renombrar/archivar en `CategoryManager` de web y móvil.
+4. Invalidación de categorías tras crear/renombrar/eliminar en `CategoryManager` de web y móvil.
 5. Pruebas de render con caché y petición única de categorías; `lint`, `typecheck`, `test` y build.
-6. Medición de rendimiento en web (Playwright) y móvil (Maestro/`performance.mark`) pendiente de un
-   entorno con navegador y dispositivo/emulador operativos.
+6. Medición de rendimiento registrada en `quickstart.md` (escenario 11): web con Playwright y
+   `performance.mark`; móvil con `performance.mark` sobre el export web como proxy reproducible,
+   pendiente de la medición nativa con Maestro en un dispositivo/emulador.
 
 ### Fase I — Enmienda 2026-12-18 (copy Atrás y cancelar con X)
 
@@ -450,6 +513,32 @@ formulario existente en tres pasos dentro de `components/finance/` en ambas apps
 4. Actualizar pruebas de flujo/wizard/e2e de web y móvil: copy **Atrás**, X visible en pasos 1–3,
    cancelación inmediata y ausencia de Cancelar inferior.
 5. `node scripts/generate-shared.mjs`, `check-shared`, `check-ui`, `lint`, `typecheck` y tests.
+
+### Fase J — Enmienda 2026-12-18 (categorías en el wizard y retiro de «Otros»; actualizada 2026-12-21)
+
+1. Backend: retirar `other_expense`/`other_income` de `backend/app/services/category_seed.py` y
+   `shared/finance/category-catalog.json`; añadir la migración `012_archive_other_categories.py` que
+   marca `archived_at` (eliminación lógica) en las categorías existentes con esos `seed_key` sin borrar
+   filas ni movimientos; actualizar pruebas de semilla, migración idempotente e histórico. No se
+   añaden endpoints ni columnas.
+2. Web y móvil: retirar el acceso **Categorías** de la pantalla Movimientos (cabecera web y enlaces
+   móvil) y conservar el filtro por categoría y producto; la ruta `/movements/categories` sigue para
+   enlaces directos y el estado `adminOnly` del miembro.
+3. Paso 1 y rejilla: retirar **Otros** y cualquier tarjeta **Nueva categoría** de la cuadrícula;
+   renderizar tarjetas de dos líneas centradas (icono en línea 1, nombre en línea 2) con truncado y
+   nombre completo accesible; añadir al final dos botones solo-admin, **Nueva categoría** y **Ajustes**,
+   ocultos en `readOnly`.
+4. Pantallas del wizard: `CategoryManagerDialog` por plataforma con modos **Nueva categoría** (tipo de
+   movimiento + tarjeta nombre/icono/color, sin listado) y **Ajustes** (tipo + listado en filas con
+   icono, título, cantidad de productos y acciones de icono renombrar/eliminar, sin **Archivar** ni alta).
+   **Eliminar** reutiliza el borrado lógico (`archived_at`) con confirmación que nombra la categoría y
+   conserva movimientos históricos; al crear/renombrar/eliminar se invalida la caché y se refresca la
+   cuadrícula sin perder borrador, paso ni tipo activo. Ambas pantallas limitan altura, desplazan y se
+   adaptan al teclado (web y móvil).
+5. Pruebas web/móvil/e2e/a11y y guardas: permisos admin/miembro, botones al final, tarjetas de dos
+   líneas, alta sin listado, **Ajustes** en filas con dos líneas de texto y acciones de icono, eliminación
+   lógica sin **Archivar**, borrador intacto en edición, filtro de historial, migración 012 y ausencia de
+   regresiones; `check-shared`, `check-ui`, `check-contrast`, `lint`, `typecheck`, suites y e2e.
 
 ## Enmienda 2026-12-17 — Wizard de 3 pasos y feedback sonoro
 
@@ -620,8 +709,9 @@ Movimientos de ambas apps, y a `CategoryManager` para invalidar el catálogo.
    wizard reutiliza la petición en vuelo o el contexto ya resuelto.
 4. **Catálogo completo una vez**: `MovementForm` móvil pide `GET /categories` sin `tipo`, filtra por
    pestaña en cliente y no vuelve a pedir al cambiar Gastos/Ingresos. Web ya pedía el catálogo completo.
-5. **Invalidación**: `CategoryManager` (web y móvil) llama a `invalidateCategories` tras crear,
-   renombrar o archivar; incrementa la versión, borra memoria y ejecuta `clearCategoriesCache` para
+5. **Invalidación**: `CategoryManager`/`MovementForm` (web y móvil) llama a `invalidateCategories`
+   tras crear, renombrar o eliminar lógicamente; incrementa la versión, borra memoria y ejecuta
+   `clearCategoriesCache` para
    que la siguiente apertura revalide. La caché de familia no se toca.
 6. **Estados y accesibilidad**: sin cambios en la matriz de estados; con caché no aparece un spinner
    bloqueante sobre contenido ya disponible, y sin caché se mantienen carga accesible, error con
@@ -654,8 +744,9 @@ specs/004-registro-gastos-ingresos/
   la petición se revalida una sola vez y el contexto se reinicia entre pruebas.
 - **Móvil (Jest)**: mismos escenarios de render inmediato con caché; cambiar Gastos/Ingresos mantiene
   una sola llamada `listCategories()` sin `tipo`.
-- **Medición**: pendiente de ejecutar Playwright con Chromium operativo y Maestro/`adb` con
-  dispositivo o emulador; registrar tiempos y peticiones en `quickstart.md`/T170.
+- **Medición**: web medida con Playwright y `performance.mark`; móvil medida con el export web como
+  proxy reproducible y las mismas marcas (resultados y comandos en `quickstart.md`, escenario 11). La
+  medición del binario nativo con Maestro/`adb` queda pendiente de un dispositivo o emulador operativo.
 
 ### Constitution Check (enmienda)
 
@@ -766,6 +857,242 @@ componente de botón icono, tokens y accesibilidad existentes; no hay valores vi
 sin traducir (UX). La cancelación inmediata es una decisión explícita de la spec y no requiere
 confirmación destructiva porque el borrador local no persiste.
 
+## Enmienda 2026-12-18 — Categorías en el wizard y retiro de «Otros» (actualizada 2026-12-21)
+
+**Alcance**: FR-003, FR-030, FR-031, FR-033, FR-058, FR-059 y SC-012. Retira el acceso **Categorías**
+de Movimientos (web y móvil) conservando el filtro por categoría y producto; lleva la gestión al paso 1
+del wizard, donde solo los administradores ven al final del listado los botones **Nueva categoría** y
+**Ajustes**; retira «Otros» de la semilla y lo elimina lógicamente en familias existentes mediante una
+migración idempotente, conservando movimientos, nombre y totales. La disposición vigente del paso 1,
+las pantallas y el listado de **Ajustes** se detallan en la **Enmienda 2026-12-21** siguiente. No
+cambia `contracts/openapi.yaml` ni `contracts/offline-sync.md`, ni entidades, tokens o dependencias.
+
+### Technical Context (delta)
+
+- **Dependencias**: ninguna nueva. Se reutilizan `Dialog` (web), `Modal`/`Dialog`, `ScrollView`,
+  `KeyboardAvoidingView` y `useWindowDimensions` (móvil), `CategoryManager`, `CategoryGrid`, `Tabs`,
+  `Button`/`IconButton` y los iconos Lucide existentes (`Plus`, `Settings`, `Pencil`, `Trash2`).
+- **Contrato**: sin cambios de API. `POST /categories`, `PATCH /categories/{id}` y
+  `POST /categories/{id}/archive` ya existen y siguen siendo la autoridad de permisos; la UI llama a
+  este último como borrado lógico de la acción **Eliminar**, sin ofrecer **Archivar**.
+  `contracts/movement-wizard.md` documenta el paso 1, las dos pantallas y Movimientos (§1–§2/§11–§12).
+- **Datos**: nueva migración `alembic/versions/012_archive_other_categories.py` que marca
+  `archived_at = now()` en `other_expense`/`other_income` existentes si aún está vacío (eliminación
+  lógica), sin borrar filas ni movimientos. `category_seed.py` y
+  `shared/finance/category-catalog.json` dejan de sembrarlas; `GET /categories` devuelve por defecto
+  solo las activas e incluye `product_count` para las filas de **Ajustes**.
+- **i18n**: se añaden claves para **Ajustes**, **Eliminar** y confirmación de borrado lógico, y para la
+  cantidad de productos; se retiran de la UI las claves de **Archivar**. No hay copy nuevo de backend.
+
+### Diseño
+
+1. **Retiro de «Otros»**: se eliminan las dos entradas de la semilla y del catálogo compartido; la
+   migración 012 marca `archived_at` en las categorías existentes de forma idempotente y reversible en
+   datos. Los movimientos históricos conservan `category_id`, nombre y totales (FR-030/FR-033). El
+   backend no cambia endpoints ni reglas de permiso.
+2. **Movimientos sin acceso al gestor**: en web se retira el `Button` **Categorías** de las acciones de
+   `app/(app)/movements/page.tsx`; en móvil se retira el equivalente de
+   `app/(app)/(tabs)/movements.tsx`. Se conservan el `Select` de categoría (web), los chips de categoría
+   (móvil), el filtro por producto y la ruta `/movements/categories` (para enlaces directos y el estado
+   `adminOnly` del miembro) (FR-058/FR-017). La ruta directa del admin reutiliza el listado de
+   **Ajustes** actualizado.
+3. **Gestión solo en el paso 1**: no existe tarjeta ni casilla **Nueva categoría** dentro de la
+   cuadrícula ni «Otros». Al final del listado hay dos botones separados, **Nueva categoría** y
+   **Ajustes**, visibles solo para administradores y ocultos en `readOnly`. Un miembro no ve ninguno y,
+   si abre la ruta directa del gestor, ve `adminOnly` (FR-058/FR-059/FR-031).
+4. **Tarjetas del paso 1**: cada categoría ocupa una tarjeta de exactamente dos líneas centradas —
+   icono en la línea 1 y nombre en la línea 2— con truncado con elipsis y nombre completo accesible;
+   ver la enmienda 2026-12-21 para el detalle.
+5. **Pantallas del wizard**: detalle en la enmienda 2026-12-21. El estado local de `MovementForm` no se
+   desmonta al abrir/cerrar; cualquier mutación invalida y refresca el catálogo sin perder borrador ni
+   tipo activo.
+
+### Archivos
+
+```text
+backend/
+├── app/services/category_seed.py                  # sin other_expense/other_income
+├── alembic/versions/012_archive_other_categories.py  # elimina lógicamente «Otros» (idempotente)
+└── tests/test_categories.py                       # semilla/migración/histórico
+
+frontend-web/
+├── app/(app)/movements/page.tsx                   # sin botón Categorías; conserva filtros
+├── app/(app)/movements/categories/page.tsx        # enlace directo + adminOnly; lista de Ajustes
+├── components/finance/CategoryGrid.tsx            # tarjetas de dos líneas centradas (icono/nombre)
+├── components/finance/MovementStepCategory.tsx    # rejilla + botones Nueva categoría/Ajustes (admin)
+├── components/finance/MovementForm.tsx            # pantalla activa (alta/Ajustes), refresco, borrador
+├── components/finance/CategoryManager.tsx         # formulario nombre/icono/color + listado de Ajustes
+├── components/finance/CategoryManagerDialog.tsx   # pantalla Nueva categoría / Ajustes en el wizard
+└── __tests__/{finance-flow,movement-wizard,category-manager}.test.tsx
+
+frontend-mobile/
+├── app/(app)/(tabs)/movements.tsx                 # sin enlace Categorías; conserva filtros/chips
+├── app/(app)/movements/categories.tsx             # enlace directo + adminOnly; lista de Ajustes
+├── components/finance/CategoryGrid.tsx            # tarjetas de dos líneas centradas (icono/nombre)
+├── components/finance/MovementStepCategory.tsx    # rejilla + botones Nueva categoría/Ajustes (admin)
+├── components/finance/MovementForm.tsx            # pantalla activa (alta/Ajustes), refresco, borrador
+├── components/finance/CategoryManager.tsx         # formulario nombre/icono/color + listado de Ajustes
+├── components/finance/CategoryManagerDialog.tsx   # pantalla Nueva categoría / Ajustes en el wizard
+├── components/ui/Dialog.tsx                       # panel limitado + ScrollView/KeyboardAvoidingView
+├── __tests__/{finance-flow,movement-wizard,category-manager}.test.tsx
+└── __tests__/feedback.test.tsx                    # regresión de dialog desplazable
+
+shared/finance/category-catalog.json               # seed sin «Otros»; conserva iconos de catálogo
+specs/004-registro-gastos-ingresos/
+├── spec.md, plan.md, research.md, data-model.md, quickstart.md
+└── contracts/movement-wizard.md
+```
+
+### Pruebas base
+
+- **Backend**: semilla de familia nueva sin `other_expense`/`other_income`; migración 012 marca
+  «Otros» existentes una sola vez (idempotente); movimientos históricos de «Otros» siguen en historial y
+  totales; no se borran filas; permisos de miembro siguen devolviendo `403 admin_only`.
+- **Web/Móvil/e2e**: permisos admin/miembro, Movimientos sin botón **Categorías**, filtro de categoría
+  operativo, migración 012 y ausencia de «Otros»; el detalle de las pruebas de layout y pantallas está
+  en la enmienda 2026-12-21.
+
+### Constitution Check (enmienda)
+
+Sin violaciones. La eliminación lógica de «Otros» conserva el histórico y la integridad de datos (I,
+III); no se añaden dependencias, servicios, endpoints ni integraciones (II, IV); el backend sigue siendo
+la autoridad de permisos y mutaciones (III, V); las pantallas reutilizan componentes, tokens y el
+catálogo cerrado de iconos, sin valores visuales nuevos (UX); todo traza a
+FR-003/FR-030/FR-031/FR-033/FR-058/FR-059 y SC-012 (VI).
+
+## Enmienda 2026-12-21 — Tarjetas de dos líneas, alta y Ajustes separados, gestión en filas
+
+**Alcance**: FR-003, FR-031, FR-033, FR-059 y SC-012 (clarificaciones de la sesión 2026-12-21). Define
+la disposición del paso 1, la pantalla **Nueva categoría**, la pantalla **Ajustes**, el reemplazo de
+**Archivar** por **Eliminar** (borrado lógico con histórico) y las pruebas de paridad web/móvil. Sin
+cambios de API, esquema, tokens, dependencias ni rutas.
+
+### Technical Context (delta)
+
+- **Contrato**: sin cambios en `contracts/openapi.yaml` ni `offline-sync.md`. Se reutilizan
+  `POST /categories`, `PATCH /categories/{id}` y `POST /categories/{id}/archive` como operación de
+  borrado lógico detrás del botón **Eliminar**. El campo `archived_at` sigue siendo la marca de
+  eliminación lógica en `Category`; no existe acción de UI **Archivar**.
+- **Datos**: sin migración nueva. `product_count` ya viene en `GET /categories` y alimenta la segunda
+  línea de cada fila de **Ajustes**. La migración `012_archive_other_categories.py` mantiene su nombre
+  histórico y su efecto de eliminación lógica de «Otros».
+- **UI**: `CategoryGrid` elimina la tarjeta de acción; `MovementStepCategory` añade dos botones al final
+  del listado. `CategoryManagerDialog` admite dos modos/pantallas (`create` y `settings`) dentro de
+  `Dialog`/`Modal`; se reutilizan `Tabs`, `Card`, `Button`, `IconButton`, `TextField`/`Field`,
+  `ErrorMessage`, `SuccessMessage`, `ScrollView` y `KeyboardAvoidingView`.
+- **i18n**: nuevas claves `finance.categories.settings`, `finance.categories.delete`,
+  `finance.categories.deleteConfirm` (nombre de la categoría y conservación del histórico) y
+  `finance.categories.productCount` (con plural/cero); se dejan de usar `archive`, `archived`,
+  `archiveConfirm` y `seedBadge` en la UI de gestión. Copy es/en completo.
+
+### Diseño
+
+1. **Paso 1 — solo categorías en la cuadrícula**: `CategoryGrid` deja de aceptar una acción/tarjeta
+   **Nueva categoría** y renderiza únicamente tarjetas de categoría. Cada tarjeta tiene **exactamente
+   dos líneas centradas**: línea 1 = icono (en su círculo de color/estado seleccionado), línea 2 =
+   nombre en una sola línea con truncado por elipsis (`truncate`/`whitespace-nowrap` en web;
+   `numberOfLines={1}` + `ellipsizeMode="tail"` en móvil) y nombre completo accesible (`title` en web;
+   `accessibilityLabel` en móvil). Sin contador, insignias ni texto adicional. El estado seleccionado se
+   conserva (`aria-pressed` / `selected`).
+2. **Paso 1 — botones al final**: `MovementStepCategory` renderiza al final, fuera de la rejilla y solo
+   para administradores (`isAdmin`) cuando no es `readOnly`, dos botones separados: **Nueva categoría**
+   (`finance.categories.create`, icono `Plus`) y **Ajustes** (`finance.categories.settings`, icono
+   `Settings`). En vacío siguen disponibles para admin; para miembro no se renderizan. Ambos tienen
+   touch ≥ 44, foco visible, etiqueta accesible y no se confunden con una categoría (quedan fuera del
+   `role="group"` de la cuadrícula). El botón **Nueva categoría** no sustituye a ninguna tarjeta y
+   «Otros» no aparece.
+3. **Pantalla Nueva categoría dentro del wizard** (`mode="create"`): al pulsar **Nueva categoría** se
+   abre un `Dialog`/`Modal` dentro del wizard (sin navegar ni desmontar `MovementForm`) titulado
+   **Nueva categoría**. Contiene solo dos secciones: (a) sección de **tipo de movimiento** con pestañas
+   Gastos/Ingresos, inicializada en el tipo activo del wizard; (b) tarjeta con **Nombre, Icono y Color**
+   y las acciones de guardar/cancelar/cerrar. No muestra listado de categorías, ni acciones de
+   renombrar/eliminar/archivar, ni un segundo **Nueva categoría**. Al guardar (solo nombre no vacío y
+   selección de icono/color del catálogo permitido): llama a `POST /categories` con el tipo elegido en
+   la pantalla, invalida la caché (`invalidateCategories`), refresca el catálogo del wizard, cierra la
+   pantalla y vuelve al paso 1 conservando el borrador y el tipo activo del wizard; la categoría creada
+   queda en el catálogo y puede seleccionarse (si se creó para el otro tipo, aparece al cambiar a esa
+   pestaña). Cancelar/cerrar vuelve al paso 1 sin cambios.
+4. **Pantalla Ajustes dentro del wizard** (`mode="settings"`): al pulsar **Ajustes** se abre otra
+   pantalla dentro del wizard titulada **Ajustes**, sin perder borrador ni tipo activo. Contiene: (a)
+   sección de **tipo de movimiento** (Gastos/Ingresos), inicializada en el tipo activo; (b) listado de
+   categorías **activas** de ese tipo (se filtra `archived_at === null`; las eliminadas no se muestran).
+   Cada categoría ocupa **una sola fila** en una tarjeta/lista: primero el icono en su círculo de color;
+   a continuación un bloque de texto de **dos líneas** —línea 1 título/nombre (truncado si no cabe,
+   nombre completo accesible) y línea 2 cantidad de productos (`product_count` con copy localizado)—; al
+   final, botones de **icono** para **Renombrar** (`Pencil`) y **Eliminar** (`Trash2`), con nombre
+   accesible, touch ≥ 44, foco visible y sin texto visible. No hay botón **Archivar** ni **Nueva
+   categoría** dentro de esta pantalla, ni insignias que añadan líneas. La fila no se envuelve en varias
+   filas de contenido: el bloque central se trunca y las acciones permanecen a la derecha.
+5. **Renombrar y Eliminar en Ajustes**:
+   - **Renombrar** abre una edición dentro de la misma pantalla (campo de nombre + Guardar/Cancelar, sin
+     diálogo anidado), llama a `PATCH /categories/{id}`, invalida/refresca el catálogo y actualiza la
+     fila y la cuadrícula; conserva movimientos históricos.
+   - **Eliminar** pide confirmación dentro de la misma pantalla nombrando la categoría y explicando que
+     dejará de ofrecerse pero su histórico se conserva; al confirmar llama a
+     `POST /categories/{id}/archive` como borrado lógico (`archived_at`), invalida/refresca el catálogo,
+     retira la fila de **Ajustes** y la categoría de la rejilla del wizard, y conserva nombre y totales
+     de movimientos históricos. No existe acción **Archivar** separada. Error de red/permiso se muestra
+     en la pantalla con reintento y conserva el borrador del movimiento.
+   - Al cerrar **Ajustes** se vuelve al paso 1 con borrador y tipo activo intactos.
+6. **Pantalla pequeña y teclado**: ambas pantallas usan `Dialog` web con altura máxima y scroll vertical;
+   en móvil `Dialog` con `KeyboardAvoidingView`, panel acotado con `useWindowDimensions` y cuerpo
+   `ScrollView` (`keyboardShouldPersistTaps="handled"`, `keyboardDismissMode="on-drag"`), manteniendo
+   título y cierre fuera del scroll. En **Nueva categoría** deben alcanzarse tipo, nombre, icono, color y
+   guardar; en **Ajustes** tipo y todas las filas/acciones; el teclado no cierra la pantalla ni deja
+   controles inaccesibles.
+7. **Estado y caché**: `MovementForm` mantiene `categoryScreen` (`create`/`settings`/`null`),
+   `categoryScreenTipo` local y `categories`; el tipo activo del wizard no se modifica al abrir/cerrar.
+   Toda mutación (crear, renombrar, eliminar lógicamente) invalida la caché de categorías del usuario y
+   refresca la cuadrícula; no se repite `GET /categories` al alternar Gastos/Ingresos.
+8. **Accesibilidad y copy**: encabezados de pantalla con foco al abrir; botones de icono con
+   `aria-label`/`accessibilityLabel` (**Renombrar**, **Eliminar**); estados de carga/error/éxito en live
+   regions; textos es/en completos y sin jerga de modelo; sin valores visuales fuera de tokens.
+
+### Matriz de estados
+
+| Estado | Comportamiento |
+| --- | --- |
+| Carga inicial | La cuadrícula muestra lo cacheado; los botones **Nueva categoría** y **Ajustes** aparecen al final solo para admin |
+| Vacío | Sin categorías activas se muestra el vacío; para admin los botones **Nueva categoría** y **Ajustes** siguen disponibles |
+| Error de carga | Se conserva el error con reintento; las pantallas no se abren con catálogo inválido; admin puede reintentar |
+| Sin permiso (miembro) | No ve **Nueva categoría** ni **Ajustes**; en la ruta directa `/movements/categories` ve la explicación `adminOnly` |
+| Creación | Al guardar se invalida/refresca el catálogo, se cierra la pantalla y la nueva categoría aparece en la pestaña de su tipo; borrador y tipo activo del wizard intactos |
+| Renombrar | Se actualiza la fila y la cuadrícula tras refrescar; movimientos históricos sin cambios |
+| Eliminar | Confirmación nombra la categoría; tras el borrado lógico desaparece de **Ajustes** y de la cuadrícula; movimientos históricos conservan nombre y totales; no hay **Archivar** |
+| Edición de movimiento | Abrir/cerrar cualquiera de las dos pantallas o mutar categorías no cambia el paso ni pierde valores del borrador |
+| Solo lectura | En mes cerrado/offline no se muestran los botones **Nueva categoría** ni **Ajustes** |
+| Nombre largo | Tarjeta del paso 1: dos líneas centradas con nombre truncado en la línea 2 y nombre completo accesible; fila de **Ajustes**: título truncado en línea 1 y cantidad de productos en línea 2 |
+| Pantalla pequeña / teclado | Ambas pantallas permanecen dentro de la ventana, con título y cierre visibles; el cuerpo se desplaza para alcanzar todos los controles sin cerrarse |
+| Offline / error de red | La pantalla muestra el error de la mutación con reintento; el borrador del movimiento sigue intacto |
+
+### Pruebas
+
+- **Web (Jest/RTL + `jest-axe`)**: admin ve los botones **Nueva categoría** y **Ajustes** al final y
+  miembro no; la cuadrícula no contiene tarjeta **Nueva categoría** ni «Otros»; cada tarjeta tiene icono
+  en línea 1 y nombre en línea 2 con `title` y estilos de truncado; **Nueva categoría** abre la pantalla
+  con tipo + nombre/icono/color y sin listado ni acciones de gestión; al crear refresca y vuelve al paso
+  1 sin perder borrador; **Ajustes** muestra filas con icono, título, cantidad de productos y acciones
+  de icono renombrar/eliminar (sin **Archivar**); eliminar confirma con el nombre, llama al borrado
+  lógico, retira la fila y conserva el borrador; `jest-axe` sin violaciones; Movimientos sin botón
+  **Categorías** y filtro operativo.
+- **Móvil (Jest/RNTL)**: paridad de los casos web; `numberOfLines={1}`/`ellipsizeMode="tail"` y
+  `accessibilityLabel` completo en tarjetas y filas; acciones de icono con touch ≥ 44 y nombres
+  accesibles; `Dialog` conserva `keyboardShouldPersistTaps="handled"` y scroll para ambas pantallas
+  (`feedback.test.tsx`); permiso miembro y ruta directa `adminOnly`.
+- **e2e web (Playwright)**: actualizar `finance.spec.ts`/`responsive.spec.ts`/`a11y-keyboard.spec.ts`
+  para: Movimientos sin **Categorías**; paso 1 con tarjetas de dos líneas y botones al final; crear
+  categoría desde **Nueva categoría** sin listado y sin perder borrador; abrir **Ajustes**, verificar
+  filas de una sola fila con título + cantidad de productos, renombrar y eliminar lógicamente sin
+  **Archivar**; nombre largo truncado en línea 2 con nombre accesible; verificar que «Otros» no aparece.
+- **Manual**: `quickstart.md` escenarios 1, 2, 4, 6 y 13.
+
+### Constitution Check (enmienda)
+
+Sin violaciones. La eliminación lógica reemplaza a **Archivar** sin borrar datos ni cambiar la
+autoridad del backend (I, III); no se añaden dependencias, servicios, endpoints ni integraciones (II,
+IV); las pantallas reutilizan componentes, tokens y el catálogo cerrado de iconos (UX); todo traza a
+FR-003/FR-031/FR-033/FR-059 y SC-012 (VI).
+
 ## Requirements Coverage
 
 | Requirements | Dónde se resuelve |
@@ -773,25 +1100,27 @@ confirmación destructiva porque el borrador local no persiste.
 | FR-001–FR-014 | `data-model.md` (`Movement`), `movement_service`, `AmountKeypad`, `MovementForm`, `contracts/openapi.yaml` |
 | FR-015–FR-021 | `movement_service` (totales/filtros), `/movements`, `MovementList`, `MonthTotals` |
 | FR-022–FR-029 | `month_service`, `MonthlyClose`, `/months`, `MonthCloseBanner`, reglas de edición |
-| FR-030–FR-036 | `category_service`, `Category`/`Product`, seed, `CategoryManager`, `ProductField` |
+| FR-030–FR-036 | `category_service`, `Category`/`Product`, seed sin «Otros» y migración `012` (eliminación lógica), `CategoryManager`, `ProductField` |
 | FR-037–FR-042 | `offline-queue.ts` (web/móvil), `client_id`, `contracts/offline-sync.md` |
 | FR-043–FR-048 | Home web/móvil, `nav-items`, `notifications`, copy de entrada |
 | FR-049–FR-052 | `Constitution Check`, i18n, `ux-checklist.md`, pruebas de accesibilidad |
 | FR-053–FR-054 | wizard `MovementForm`/`MovementStep*` (web y móvil), `IconButton` `filled`, `app/(app)/(tabs)/movements.tsx`, `lib/finance/sounds.ts`, `contracts/movement-wizard.md` |
 | FR-055 | `lib/finance/{context,cache}.ts`, `MovementForm`, `app/(app)/movements/new` y Movimientos (web y móvil), `CategoryManager`, `contracts/movement-wizard.md` §10 |
 | FR-056–FR-057 | `MovementForm` y `MovementStep*` (web y móvil), `shared/i18n/{es,en}.json`, `contracts/movement-wizard.md` §1–§3/§9 |
-| SC-001–SC-011 | Testing and Quality Gates + `quickstart.md` |
+| FR-003, FR-031, FR-033, FR-058–FR-059 | `CategoryGrid`, `MovementStepCategory`, `MovementForm`, `CategoryManager`, `CategoryManagerDialog` (web y móvil), Movimientos sin acceso Categorías, `contracts/movement-wizard.md` §1–§2/§11–§12 |
+| SC-001–SC-012 | Testing and Quality Gates + `quickstart.md` |
 
 ## Testing and Quality Gates
 
 - **Backend**: `docker compose exec backend pytest`. Cubre:
-  - seed de familias nuevas y existentes;
+  - seed de familias nuevas y existentes sin «Otros», migración `012` idempotente y conservación de
+    movimientos/totales históricos de «Otros»;
   - montos `0`, negativos, dos decimales y fecha futura;
   - permisos de miembro/admin y aislamiento por familia;
   - ventana de gracia (día 7 editable, día 8 no), cierre manual y automático;
   - duplicados, papelera/restauración e idempotencia de `client_id`;
   - totales y desglose por rol;
-  - categoría archivada, producto duplicado y producto en ingresos.
+  - categoría eliminada lógicamente, producto duplicado y producto en ingresos.
 - **Web**: `pnpm run lint && pnpm run typecheck && pnpm test`; `jest-axe` en alta, historial y
   catálogo; e2e de alta, filtro, cierre y offline con `page.route`. El e2e de alta recorre los tres
   pasos del wizard y guarda con `✓`.
@@ -807,8 +1136,17 @@ confirmación destructiva porque el borrador local no persiste.
   cancelación inmediata vía `onCancel` y ausencia del botón **Cancelar** inferior del paso 1; e2e y
   `jest-axe` actualizados.
 - **Carga del wizard**: pruebas de web y móvil del render inmediato con contexto cacheado y de la
-  petición única de categorías al alternar pestañas; la medición temporal en Playwright/dispositivo se
-  registra como pendiente hasta contar con navegador y `adb`/Maestro operativos.
+  petición única de categorías al alternar pestañas; la medición web (Playwright) y móvil (export web
+  como proxy) está registrada en `quickstart.md` (escenario 11); la medición nativa con Maestro queda
+  pendiente de dispositivo/emulador.
+- **Catálogo en el paso 1 (FR-003, FR-031, FR-033, FR-058–FR-059, SC-012)**: en web y móvil, la
+  cuadrícula no contiene tarjeta **Nueva categoría** ni «Otros»; al final aparecen **Nueva categoría** y
+  **Ajustes** solo a administradores; las tarjetas tienen dos líneas centradas (icono y nombre con
+  truncado/nombre accesible); **Nueva categoría** muestra solo tipo + nombre/icono/color sin listado;
+  **Ajustes** muestra filas con icono, título, cantidad de productos y acciones de icono renombrar y
+  eliminar (sin **Archivar**); eliminar conserva movimientos históricos y retira la categoría del
+  listado; refresca la cuadrícula y conserva el borrador; Movimientos no muestra el acceso **Categorías**
+  pero su filtro por categoría sigue operativo; e2e, `jest-axe` y migración cubiertos.
 - **Tokens/UI**: `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs` sin deriva ni
   literales visuales nuevos.
 - **i18n**: paridad `es`/`en` y ausencia de claves sin traducir; `node scripts/generate-shared.mjs`
@@ -822,7 +1160,7 @@ confirmación destructiva porque el borrador local no persiste.
 | La zona horaria del período no coincide con la del usuario y cierra el mes antes/después | Medio | `APP_TIMEZONE` explícita, documentada y usada por backend y scheduler; el cliente muestra fechas locales y el backend decide |
 | Cierre manual irreversible ejecutado por error | Alto | Solo admin, confirmación que nombra el mes/familia, endpoint idempotente y registro en `MonthlyClose` |
 | Cola offline duplica movimientos al reintentar | Alto | `client_id` único por familia + respuesta idempotente; pruebas de reintento y doble envío |
-| Categoría archivada durante la cola offline | Medio | `409 category_not_available`; el alta queda huérfana y se reasigna desde la notificación |
+| Categoría eliminada lógicamente durante la cola offline | Medio | `409 category_not_available`; el alta queda huérfana y se reasigna desde la notificación |
 | Push no llega o el permiso se deniega | Medio | Banner in-app siempre; push es una mejora, no la única vía; el token se registra solo si hay permiso |
 | Duplicados reales bloquean el alta | Bajo | El 409 es un aviso y el usuario reintenta con `allow_duplicate=true` |
 | Totales inconsistentes por concurrencia | Medio | Cálculo en SQL dentro de la misma transacción y restricciones de período |
@@ -835,11 +1173,20 @@ confirmación destructiva porque el borrador local no persiste.
 | El sonido molesta o falla en dispositivos | Bajo | Dos efectos muy cortos, solo en primer plano y con el modo silencio respetado; `expo-audio` envuelto en `try/catch` y mockeado en pruebas: nunca bloquea navegación ni guardado |
 | El sonido suena en errores o duplicados | Medio | El sonido de confirmación se dispara únicamente en la rama de guardado exitoso (red o cola); pruebas negativas para validación, red y duplicado |
 | `expo-audio` exige build nativo nuevo | Bajo | La app ya usa `expo-dev-client`; validar con `expo-doctor` y confirmar que el fallo de audio no afecta al flujo |
-| Catálogo cacheado obsoleto tras mutar categorías | Medio | `CategoryManager` invalida la caché de categorías (memoria, almacenamiento y versión en vuelo) tras crear, renombrar o archivar; pruebas de flujo y tarea de verificación |
+| Catálogo cacheado obsoleto tras mutar categorías | Medio | `CategoryManager`/`MovementForm` invalidan la caché de categorías (memoria, almacenamiento y versión en vuelo) tras crear, renombrar o eliminar lógicamente; pruebas de flujo y tarea de verificación |
 | Caché compartida entre usuarios o usada tras `401`/`403` | Alto | Claves y mapas en memoria por `user.id`; un fallo de autenticación no cae a la caché y sigue `useAuthGuard`; `resetFinanceContextForTests` aísla las pruebas |
-| Medición de rendimiento no ejecutada en este entorno | Bajo | Tareas T160–T169 cubren pruebas funcionales; T170 queda pendiente para Playwright con Chromium y Maestro/`adb` en dispositivo o emulador |
+| Medición de rendimiento del wizard | Bajo | Medición web y móvil (export web) registrada en `quickstart.md` (T171); la medición del binario nativo con Maestro/`adb` queda pendiente de un dispositivo o emulador |
 | Pérdida accidental de un borrador al pulsar X | Medio | Decisión explícita de la spec: cancelar descarta de inmediato como el actual Cancelar; la X está separada de las acciones primarias y deshabilitada mientras se guarda; pruebas cubren cancelación desde los tres pasos |
 | Duplicidad entre X y el Cancelar inferior del paso 1 | Bajo | Tarea explícita de retirar el botón **Cancelar** inferior en web y móvil; pruebas verifican que solo queda la X |
+| Migración de retiro de «Otros» afecta familias existentes | Medio | Actualización solo de `archived_at` (sin borrado), idempotente, con backup previo y pruebas de que movimientos y totales históricos se conservan; la semilla nueva omite las claves |
+| Retirar el acceso «Categorías» de Movimientos deja sin gestor | Medio | Los botones **Nueva categoría** y **Ajustes** del paso 1 abren sus pantallas dentro del wizard (crear; renombrar/eliminar lógicamente); la ruta `/movements/categories` sigue disponible para enlaces directos y el estado `adminOnly` |
+| Las pantallas de categorías pierden el borrador del movimiento | Alto | Viven dentro del wizard y no desmontan `MovementForm`; pruebas de edición abren/cierran las pantallas y crean/renombran/eliminan conservando paso, tipo y valores |
+| Las pantallas de categorías desbordan o quedan inaccesibles con teclado abierto | Alto | `Dialog` acota altura y desplaza el cuerpo (`ScrollView`/`KeyboardAvoidingView` en móvil); pruebas RNTL y e2e web de ambas pantallas; la pantalla de alta no incluye listado y **Ajustes** no incluye alta |
+| Eliminar una categoría con movimientos pierde histórico | Alto | **Eliminar** es borrado lógico (`archived_at`) con confirmación que nombra la categoría; se conservan movimientos, nombre y totales; prueba backend y de flujo que verifica que desaparece de listados sin borrar filas |
+| «Nueva categoría» sigue mostrando el listado o acciones de gestión | Medio | Prueba de componente/e2e que verifica ausencia de lista y de botones renombrar/eliminar/archivar en esa pantalla; **Ajustes** es la única que lista categorías |
+| Miembro ve o usa la gestión de categorías | Medio | Los botones solo se renderizan para admin; el backend sigue devolviendo `403 admin_only`; la ruta directa muestra la explicación `adminOnly`; pruebas de permisos en web/móvil |
+| Nombres largos se truncan y ocultan información | Bajo | Truncado con elipsis más nombre completo accesible (`title` web / `accessibilityLabel` móvil) en tarjetas y filas; prueba con nombre largo; revisión a 200 % de zoom |
+| Semilla/migración y frontend desincronizados al desplegar | Medio | Desplegar primero backend + migración `012` (idempotente) y luego web/móvil; la UI oculta «Otros» por catálogo activo y no depende de que el cliente lo borre |
 
 ## Post-Design Constitution Check
 
@@ -873,6 +1220,13 @@ En la enmienda 2026-12-18 (copy Atrás y cancelar con X) se mantiene el veredict
 etiqueta del retroceso del wizard y se añade un control de cancelación en el encabezado (I, VI); sin
 dependencias, servicios ni cambios de datos (II, IV); el borrador local se descarta por `onCancel`
 sin reglas de negocio nuevas (III, V); la X reutiliza tokens y accesibilidad existentes (UX).
+
+En la enmienda 2026-12-18 (categorías en el wizard), actualizada el 2026-12-21, se mantiene el
+veredicto: el retiro de «Otros» y la acción **Eliminar** aplican borrado lógico sin borrar y conservan
+el histórico (I, III); no añade dependencias, endpoints ni servicios (II, IV); la autoridad de permisos
+y mutaciones sigue en FastAPI (III, V); las pantallas reutilizan `CategoryManager`, `CategoryGrid`, el
+catálogo cerrado de iconos y tokens existentes (UX); cada punto traza a
+FR-003/FR-030/FR-031/FR-033/FR-058/FR-059 y SC-012 (VI).
 
 ## Complexity Tracking
 

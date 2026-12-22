@@ -1,16 +1,14 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { Check, Pencil, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
 import {
-  Badge,
   Button,
   Card,
-  ConfirmDialog,
-  Dialog,
   ErrorMessage,
+  IconButton,
   Loading,
   Tabs,
   TextField,
@@ -92,7 +90,7 @@ function ColorPicker({
               type="button"
               aria-pressed={selected}
               onClick={() => onChange(color)}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-sm border px-3 text-label-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`inline-flex min-h-11 items-center gap-2 rounded-sm border px-3 text-label-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 selected ? "border-primary" : "border-outline-variant"
               }`}
             >
@@ -110,45 +108,69 @@ function ColorPicker({
   );
 }
 
-export function CategoryManager() {
+export interface CategoryManagerProps {
+  /** `create` only offers movement type + name/icon/color; `settings` lists active categories. */
+  mode?: "create" | "settings";
+  initialTipo?: MovementType;
+  onChanged?: () => void;
+  onDone?: () => void;
+  onClose?: () => void;
+}
+
+export function CategoryManager({
+  mode = "settings",
+  initialTipo = "expense",
+  onChanged,
+  onDone,
+  onClose,
+}: CategoryManagerProps = {}) {
   const { t } = useI18n();
+  const isCreate = mode === "create";
 
-  const [tipo, setTipo] = useState<MovementType>("expense");
+  const [tipo, setTipo] = useState<MovementType>(initialTipo);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isCreate);
   const [error, setError] = useState<string | null>(null);
+  const [retryFn, setRetryFn] = useState<(() => void) | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
-  const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newIcon, setNewIcon] = useState("tag");
   const [newColor, setNewColor] = useState("primary");
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [savingRename, setSavingRename] = useState(false);
 
-  const [archiveTarget, setArchiveTarget] = useState<Category | null>(null);
-  const [archiving, setArchiving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const finish = () => {
+    if (onDone) onDone();
+    else onClose?.();
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setRetryFn(null);
     try {
-      const data = await api.listCategories({ includeArchived: true });
-      setCategories(data.items);
+      const data = await api.listCategories();
+      setCategories(data.items.filter((category) => category.archived_at === null));
     } catch (err) {
       setError(errorText(err, t, t("common.errorUnexpected")));
+      setRetryFn(() => () => void load());
     } finally {
       setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
+    if (isCreate) return;
     void load();
-  }, [load]);
+  }, [isCreate, load]);
 
   const iconLabels = useMemo(
     () =>
@@ -167,12 +189,15 @@ export function CategoryManager() {
   );
 
   const visible = useMemo(
-    () =>
-      categories
-        .filter((category) => category.tipo === tipo)
-        .sort((a, b) => Number(Boolean(a.archived_at)) - Number(Boolean(b.archived_at))),
+    () => categories.filter((category) => category.tipo === tipo),
     [categories, tipo],
   );
+
+  const productCountLabel = (count: number) => {
+    if (count === 0) return t("finance.categories.productCountZero");
+    if (count === 1) return t("finance.categories.productCountOne");
+    return t("finance.categories.productCount", { count });
+  };
 
   const resetCreate = () => {
     setNewName("");
@@ -183,23 +208,27 @@ export function CategoryManager() {
 
   const create = async () => {
     setFormError(null);
-    if (!newName.trim()) {
+    const nombre = newName.trim();
+    if (!nombre) {
       setFormError(t("finance.new.validation.category"));
+      return;
+    }
+    if (!ICON_KEYS.includes(newIcon) || !COLOR_KEYS.includes(newColor)) {
+      setFormError(t("common.errorUnexpected"));
       return;
     }
     setCreating(true);
     try {
-      const created = await api.createCategory({
+      await api.createCategory({
         tipo,
-        nombre: newName.trim(),
+        nombre,
         icono: newIcon,
         color_rol: newColor,
       });
       invalidateCategories(getSession()?.user.id ?? null);
-      setCategories((current) => [...current, created]);
-      setCreateOpen(false);
       resetCreate();
-      setMessage(t("finance.categories.created"));
+      onChanged?.();
+      finish();
     } catch (err) {
       setFormError(errorText(err, t, t("common.errorUnexpected")));
     } finally {
@@ -208,68 +237,113 @@ export function CategoryManager() {
   };
 
   const rename = async (category: Category) => {
-    if (!renameValue.trim()) return;
+    const nombre = renameValue.trim();
+    if (!nombre) return;
     setSavingRename(true);
     setError(null);
+    setRetryFn(null);
+    setMessage(null);
     try {
-      const updated = await api.updateCategory(category.id, { nombre: renameValue.trim() });
+      const updated = await api.updateCategory(category.id, { nombre });
       invalidateCategories(getSession()?.user.id ?? null);
       setCategories((current) =>
         current.map((item) => (item.id === category.id ? { ...item, ...updated } : item)),
       );
       setRenameId(null);
       setMessage(t("finance.categories.updated"));
+      onChanged?.();
     } catch (err) {
       setError(errorText(err, t, t("common.errorUnexpected")));
+      setRetryFn(() => () => void rename(category));
     } finally {
       setSavingRename(false);
     }
   };
 
-  const archive = async () => {
-    if (!archiveTarget) return;
-    setArchiving(true);
+  const remove = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleting(true);
     setError(null);
+    setRetryFn(null);
+    setMessage(null);
     try {
-      const updated = await api.archiveCategory(archiveTarget.id);
+      await api.archiveCategory(target.id);
       invalidateCategories(getSession()?.user.id ?? null);
-      setCategories((current) =>
-        current.map((item) => (item.id === archiveTarget.id ? { ...item, ...updated } : item)),
-      );
-      setArchiveTarget(null);
+      setCategories((current) => current.filter((item) => item.id !== target.id));
+      setDeleteTarget(null);
+      onChanged?.();
     } catch (err) {
       setError(errorText(err, t, t("common.errorUnexpected")));
+      setRetryFn(() => () => void remove());
     } finally {
-      setArchiving(false);
+      setDeleting(false);
     }
   };
 
+  const typeTabs = (
+    <Tabs
+      items={[
+        { id: "expense", label: t("finance.categories.expense") },
+        { id: "income", label: t("finance.categories.income") },
+      ]}
+      activeId={tipo}
+      onChange={(id) => setTipo(id === "income" ? "income" : "expense")}
+      label={t("finance.tabs.label")}
+    />
+  );
+
+  if (isCreate) {
+    return (
+      <div className="space-y-4">
+        <Card>{typeTabs}</Card>
+        <Card>
+          <div className="space-y-4">
+            <TextField
+              label={t("finance.categories.name")}
+              value={newName}
+              maxLength={40}
+              error={formError ?? undefined}
+              onChange={(event) => setNewName(event.target.value)}
+            />
+            <IconPicker
+              value={newIcon}
+              onChange={setNewIcon}
+              label={t("finance.categories.icon")}
+              labels={iconLabels}
+            />
+            <ColorPicker
+              value={newColor}
+              onChange={setNewColor}
+              label={t("finance.categories.color")}
+              labels={colorLabels}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="text" disabled={creating} onClick={finish}>
+                {t("common.cancel")}
+              </Button>
+              <Button loading={creating} onClick={() => void create()}>
+                {t("finance.categories.save")}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Tabs
-            items={[
-              { id: "expense", label: t("finance.categories.expense") },
-              { id: "income", label: t("finance.categories.income") },
-            ]}
-            activeId={tipo}
-            onChange={(id) => setTipo(id === "income" ? "income" : "expense")}
-            label={t("finance.tabs.label")}
-          />
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus aria-hidden="true" className="h-4 w-4" />
-            {t("finance.categories.create")}
-          </Button>
-        </div>
-      </Card>
+      <Card>{typeTabs}</Card>
 
       <ErrorMessage
         message={error}
         action={
-          <Button size="sm" variant="text" onClick={() => void load()}>
-            {t("common.retry")}
-          </Button>
+          retryFn ? (
+            <Button size="sm" variant="text" onClick={retryFn}>
+              {t("common.retry")}
+            </Button>
+          ) : null
         }
       />
 
@@ -277,6 +351,22 @@ export function CategoryManager() {
         <p role="status" className="text-body-medium text-success">
           {message}
         </p>
+      ) : null}
+
+      {deleteTarget ? (
+        <Card>
+          <p className="mb-4 text-body-medium text-on-surface-variant">
+            {t("finance.categories.deleteConfirm", { name: deleteTarget.nombre })}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="text" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="danger" loading={deleting} onClick={() => void remove()}>
+              {t("finance.categories.delete")}
+            </Button>
+          </div>
+        </Card>
       ) : null}
 
       {loading ? <Loading message={t("app.loading")} /> : null}
@@ -292,10 +382,9 @@ export function CategoryManager() {
           <ul className="divide-y divide-outline-variant">
             {visible.map((category) => {
               const Icon = getCategoryIcon(category.icono);
-              const archived = Boolean(category.archived_at);
               const renaming = renameId === category.id;
               return (
-                <li key={category.id} className="flex flex-wrap items-center gap-3 py-3">
+                <li key={category.id} className="flex items-center gap-3 py-3">
                   <span
                     aria-hidden="true"
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
@@ -313,7 +402,7 @@ export function CategoryManager() {
                         void rename(category);
                       }}
                     >
-                      <div className="min-w-48 flex-1">
+                      <div className="min-w-0 flex-1">
                         <TextField
                           label={t("finance.categories.name")}
                           value={renameValue}
@@ -330,43 +419,41 @@ export function CategoryManager() {
                     </form>
                   ) : (
                     <>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body-large text-on-surface">
+                      <div className="min-w-0 flex-1">
+                        <span
+                          title={category.nombre}
+                          className="block truncate text-body-large text-on-surface"
+                        >
                           {category.nombre}
                         </span>
                         <span className="block text-body-small text-on-surface-variant">
-                          {t("finance.categories.products")}: {category.product_count}
+                          {productCountLabel(category.product_count)}
                         </span>
-                      </span>
-
-                      {category.seed_key ? (
-                        <Badge tone="neutral">{t("finance.categories.seedBadge")}</Badge>
-                      ) : null}
-                      {archived ? (
-                        <Badge tone="warning">{t("finance.categories.archived")}</Badge>
-                      ) : null}
-
-                      {!archived ? (
-                        <span className="flex gap-1">
-                          <Button
-                            size="sm"
-                            variant="text"
-                            onClick={() => {
-                              setRenameId(category.id);
-                              setRenameValue(category.nombre);
-                            }}
-                          >
-                            {t("finance.categories.rename")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="text"
-                            onClick={() => setArchiveTarget(category)}
-                          >
-                            {t("finance.categories.archive")}
-                          </Button>
-                        </span>
-                      ) : null}
+                      </div>
+                      <div className="flex shrink-0 items-center">
+                        <IconButton
+                          label={t("finance.categories.rename")}
+                          onClick={() => {
+                            setRenameId(category.id);
+                            setRenameValue(category.nombre);
+                            setError(null);
+                            setRetryFn(null);
+                          }}
+                        >
+                          <Pencil aria-hidden="true" className="h-5 w-5" />
+                        </IconButton>
+                        <IconButton
+                          label={t("finance.categories.delete")}
+                          tone="danger"
+                          onClick={() => {
+                            setDeleteTarget(category);
+                            setError(null);
+                            setRetryFn(null);
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" className="h-5 w-5" />
+                        </IconButton>
+                      </div>
                     </>
                   )}
                 </li>
@@ -375,59 +462,6 @@ export function CategoryManager() {
           </ul>
         </Card>
       ) : null}
-
-      <Dialog
-        open={createOpen}
-        title={t("finance.categories.create")}
-        onClose={() => {
-          setCreateOpen(false);
-          resetCreate();
-        }}
-      >
-        <div className="space-y-4">
-          <TextField
-            label={t("finance.categories.name")}
-            value={newName}
-            maxLength={40}
-            error={formError ?? undefined}
-            onChange={(event) => setNewName(event.target.value)}
-          />
-          <IconPicker
-            value={newIcon}
-            onChange={setNewIcon}
-            label={t("finance.categories.icon")}
-            labels={iconLabels}
-          />
-          <ColorPicker
-            value={newColor}
-            onChange={setNewColor}
-            label={t("finance.categories.color")}
-            labels={colorLabels}
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="text" onClick={() => setCreateOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button loading={creating} onClick={() => void create()}>
-              {t("finance.categories.save")}
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-
-      <ConfirmDialog
-        open={Boolean(archiveTarget)}
-        title={t("finance.categories.archive")}
-        description={t("finance.categories.archiveConfirm", {
-          name: archiveTarget?.nombre ?? "",
-        })}
-        confirmLabel={t("finance.categories.archive")}
-        cancelLabel={t("common.cancel")}
-        destructive
-        loading={archiving}
-        onConfirm={() => void archive()}
-        onCancel={() => setArchiveTarget(null)}
-      />
     </div>
   );
 }

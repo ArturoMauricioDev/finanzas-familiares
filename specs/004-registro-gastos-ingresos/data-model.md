@@ -37,7 +37,7 @@ Clasificación del catálogo familiar.
 | color_rol | String(30) | not null, default `primary` | Rol semántico de `tokens.json` |
 | orden | Integer | not null, default 0 | Orden en la rejilla |
 | seed_key | String(40) | nullable | Clave de semilla; única por familia |
-| archived_at | DateTime(tz) | nullable | Archivo lógico; nunca se borra |
+| archived_at | DateTime(tz) | nullable | Marca de eliminación lógica (la UI la presenta como **Eliminar**); nunca se borra la fila |
 | created_at | DateTime(tz) | not null, default now | |
 | updated_at | DateTime(tz) | not null, default now, on update now | |
 
@@ -46,18 +46,21 @@ Clasificación del catálogo familiar.
 - `UNIQUE (family_id, tipo, nombre_normalizado)` para evitar duplicados por mayúsculas/acentos.
 - Índice `(family_id, tipo, archived_at)` para listar el catálogo activo.
 - `icono` y `color_rol` se validan contra `shared/finance/category-catalog.json`.
-- Las categorías archivadas no se ofrecen para nuevas altas, pero siguen existiendo para los
-  movimientos históricos.
+- Las categorías eliminadas lógicamente (`archived_at` no nulo) no se ofrecen para nuevas altas ni
+  aparecen en **Ajustes**, pero siguen existiendo para los movimientos históricos. No existe una acción
+  de UI **Archivar** separada: **Eliminar** aplica este borrado lógico.
 
 **Seed** (`seed_key`):
 - Gastos: `food` (Alimentación, `utensils`), `home` (Hogar, `home`), `transport` (Transporte, `car`),
   `health` (Salud, `heart-pulse`), `education` (Educación, `book-open`), `leisure` (Ocio,
   `gamepad-2`), `services` (Servicios, `zap`), `shopping` (Compras, `shopping-bag`),
-  `subscriptions` (Suscripciones, `repeat`), `pets` (Mascotas, `paw-print`), `other_expense` (Otros,
-  `more-horizontal`).
+  `subscriptions` (Suscripciones, `repeat`), `pets` (Mascotas, `paw-print`).
 - Ingresos: `salary` (Salario, `briefcase`), `freelance` (Freelance/Extra, `sparkles`), `sales`
-  (Ventas, `tag`), `refunds` (Reembolsos, `rotate-ccw`), `gifts` (Regalos, `gift`),
-  `other_income` (Otros, `more-horizontal`).
+  (Ventas, `tag`), `refunds` (Reembolsos, `rotate-ccw`), `gifts` (Regalos, `gift`).
+
+La semilla nueva **no incluye «Otros»** (`other_expense`/`other_income`). Las categorías «Otros» de
+familias existentes se eliminan lógicamente (`archived_at`) mediante la migración 012; no se borran
+filas ni movimientos y los movimientos históricos conservan su `category_id`, nombre y totales.
 
 ### Product
 
@@ -197,7 +200,7 @@ can_close(period) =
 | Crear movimiento | ✅ | ✅ |
 | Editar/borrar movimiento propio | ✅ | ✅ (si el período es editable) |
 | Editar/borrar movimiento ajeno | ✅ | ❌ |
-| Crear/renombrar/archivar categoría | ✅ | ❌ |
+| Crear/renombrar/eliminar lógicamente categoría | ✅ | ❌ |
 | Crear producto al vuelo | ✅ | ✅ |
 | Cerrar mes | ✅ | ❌ |
 | Recibir avisos de cierre / push | ✅ | ❌ |
@@ -218,11 +221,14 @@ can_close(period) =
 ### Category
 
 ```text
-active ──archive──> archived
+active ──delete (logical, archived_at)──> deleted
 ```
 
-- `archived` no se ofrece en el alta; los movimientos existentes la conservan.
-- No hay desarchivado en esta spec (se puede añadir después sin migración).
+- `deleted` (`archived_at` no nulo) no se ofrece en el alta ni aparece en **Ajustes**; los movimientos
+  existentes la conservan con nombre y totales.
+- La UI llama **Eliminar** a esta transición (no existe **Archivar** en la UI); el backend reutiliza
+  `POST /categories/{id}/archive` como operación de borrado lógico.
+- No hay restauración/desarchivado en esta spec (se puede añadir después sin migración).
 
 ### MonthlyClose
 
@@ -266,6 +272,27 @@ step 1 (categorías) ──tap categoría──> step 2 (fecha · producto · de
 - Los sonidos (FR-054) no forman parte del modelo: son efectos de interfaz con guarda de primer plano y
   modo silencio.
 
+### Catálogo en el paso 1, Nueva categoría y Ajustes (enmiendas 2026-12-18 y 2026-12-21)
+
+| Estado de UI | Tipo | Regla |
+|--------------|------|-------|
+| `categoryScreen` | `"create" \| "settings" \| null` | Local; abre la pantalla de alta o **Ajustes** dentro del wizard sin cambiar `step` ni el borrador. |
+| `categoryScreenTipo` | `expense \| income` | Tipo local de la pantalla abierta; se inicializa con el `tipo` activo del paso 1. Cambiarlo dentro de la pantalla no altera el `tipo` activo del wizard al cerrar. |
+| `categories` | `Category[]` | Revalidada tras crear/renombrar/eliminar lógicamente con `invalidateCategories(userId)` y `refreshCategories`; incluye solo activas o se filtra `archived_at === null` para **Ajustes**. |
+| `categoryGrid` | UI | Cada tarjeta muestra exactamente dos líneas centradas: icono en línea 1 y nombre en línea 2; el nombre se trunca con elipsis en esa línea y conserva el nombre completo accesible (`title`/`accessibilityLabel`). Sin más contenido. |
+| Botones del paso 1 | UI | Al final del listado, fuera de la rejilla, **Nueva categoría** y **Ajustes**; visibles solo para administradores y ocultos en `readOnly`. No existe tarjeta **Nueva categoría** ni «Otros» dentro de la rejilla. |
+| Pantalla `Nueva categoría` | UI | Contiene solo la sección de tipo de movimiento y la tarjeta de nombre, icono y color con guardar/cancelar/cerrar; sin listado ni acciones de renombrar/eliminar/archivar ni alta duplicada. Al crear: `POST /categories`, refresco, cierre y vuelta al paso 1 con borrador y tipo activos intactos. |
+| Pantalla `Ajustes` | UI | Contiene la sección de tipo de movimiento y el listado de categorías activas de ese tipo. Cada categoría ocupa una fila: icono, bloque de texto de dos líneas (título y cantidad de productos desde `product_count`) y botones de icono **Renombrar** (`Pencil`) y **Eliminar** (`Trash2`). Sin **Archivar** ni **Nueva categoría** en el listado. |
+| `Eliminar` | Acción | Confirmación dentro de la pantalla que nombra la categoría y explica que el histórico se conserva; llama al borrado lógico existente (`POST /categories/{id}/archive` → `archived_at`), invalida/refresca el catálogo y retira la categoría de **Ajustes** y del wizard. |
+| `categoryScreen` contenedor | UI | Panel modal limitado a la altura visible con cuerpo desplazable y adaptación al teclado (web: `max-height` + scroll; móvil: `KeyboardAvoidingView` + `ScrollView`); título y cierre permanecen visibles. Aplica a ambas pantallas. |
+
+Las pantallas reutilizan `CategoryManager`/`CategoryManagerDialog` y las operaciones existentes
+`POST /categories`, `PATCH /categories/{id}` y `POST /categories/{id}/archive` (como borrado lógico);
+no añaden estado persistido ni endpoints. El panel acota su altura y desplaza el contenido para que
+tipo, nombre, selector de icono, listado, acciones y cierre sigan siendo alcanzables en pantallas
+pequeñas o con el teclado abierto. Un miembro no ve los botones **Nueva categoría** ni **Ajustes** y,
+si entra a `/movements/categories`, ve el estado `adminOnly`.
+
 ## Validation rules (from spec)
 
 - Monto `> 0` y `<= 9 999 999 999.99` por `NUMERIC(12,2)`; sin límite explícito adicional (FR-007,
@@ -274,10 +301,21 @@ step 1 (categorías) ──tap categoría──> step 2 (fecha · producto · de
 - Categoría activa y del mismo `tipo` que el movimiento (FR-003, FR-032).
 - Producto de la misma categoría y solo en gastos (FR-010, FR-034).
 - Nota `<= 280` caracteres (límite de UI/almacenamiento, no de la spec).
-- Semilla idempotente por `seed_key` (FR-030).
+- Semilla idempotente por `seed_key`, sin `other_expense`/`other_income` (FR-030); «Otros» existentes
+  se eliminan lógicamente (`archived_at`) y conservan histórico.
 - Producto normalizado único por categoría (FR-035).
 - Un miembro solo opera sobre sus movimientos (FR-024).
-- Solo admin gestiona el catálogo y el cierre (FR-031, FR-027).
+- Solo admin gestiona el catálogo y el cierre (FR-031, FR-027); los botones **Nueva categoría** y
+  **Ajustes** solo aparecen a administradores (FR-058/FR-059).
+- Cada tarjeta de categoría del paso 1 tiene exactamente dos líneas centradas (icono y nombre); el
+  nombre se trunca en la segunda línea conservando el nombre completo accesible (FR-003/SC-012).
+- La pantalla de **Nueva categoría** solo muestra tipo, nombre, icono y color, sin listado (FR-059).
+- **Ajustes** muestra solo categorías activas, una por fila, con icono, título y cantidad de productos
+  en dos líneas de texto y botones de icono **Renombrar**/**Eliminar** (FR-031/FR-059/SC-012).
+- **Eliminar** aplica borrado lógico y retira la categoría del wizard y de **Ajustes** conservando
+  movimientos históricos, nombre y totales; no existe acción **Archivar** (FR-031/FR-033/FR-059).
+- Ambas pantallas permanecen dentro del área visible con desplazamiento interno y se adaptan al teclado
+  (FR-059/SC-012).
 - Las escrituras fuera de la ventana se rechazan aunque no vengan de la UI (FR-026).
 
 ## Indexes summary
@@ -309,3 +347,17 @@ transacción que crea la familia y la membresía admin.
 
 La enmienda 2026-12-17 (wizard y sonidos) **no requiere migración**: no hay columnas, tablas ni
 constraints nuevas; todo su estado es de cliente.
+
+### Migración de retiro de «Otros» (enmienda 2026-12-18)
+
+`alembic/versions/012_archive_other_categories.py`:
+
+1. `UPDATE categories SET archived_at = now() WHERE seed_key IN ('other_expense', 'other_income') AND archived_at IS NULL`.
+2. No borra filas ni movimientos; los movimientos históricos conservan su categoría y totales.
+3. Es idempotente: si ya está marcada con `archived_at` no cambia la fecha.
+4. `downgrade`: devuelve `archived_at = NULL` para esas claves (operación de datos reversible,
+   documentada; no afecta a movimientos).
+
+La migración 008 permanece inmutable y sigue sembrando esas claves en instalaciones nuevas; la
+migración 012 las elimina lógicamente inmediatamente después. La semilla de familias nuevas
+(`family_service.create_family`, `category_seed.py`) ya no inserta esas dos claves.

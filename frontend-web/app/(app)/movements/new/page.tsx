@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { MovementForm } from "@/components/finance/MovementForm";
 import { useI18n } from "@/components/providers/LocaleProvider";
@@ -10,7 +10,9 @@ import { ApiError } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { peekFamily, refreshCategories, refreshFamily } from "@/lib/finance/context";
 import { listEntries, removeEntry, type QueueEntry } from "@/lib/finance/offline-queue";
+import { mark } from "@/lib/perf";
 import { getSession } from "@/lib/session";
+import type { Category } from "@/lib/types";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 
 export default function NewMovementPage() {
@@ -23,6 +25,12 @@ export default function NewMovementPage() {
   const [loading, setLoading] = useState(true);
   const [orphan, setOrphan] = useState<QueueEntry | null>(null);
   const [orphanReady, setOrphanReady] = useState(false);
+  const [categoriesRequest, setCategoriesRequest] = useState<Promise<Category[]> | null>(null);
+  const categoriesUser = useRef<string | null>(null);
+
+  useEffect(() => {
+    mark("kitho:wizard:open");
+  }, []);
 
   const loadFamily = useCallback(async () => {
     const userId = getSession()?.user.id ?? null;
@@ -59,8 +67,14 @@ export default function NewMovementPage() {
       setLoading(false);
     }
     // Start the catalog request in parallel with the family so the first step
-    // never waits for a second round trip.
-    void refreshCategories(userId).catch(() => {});
+    // never waits for a second round trip. The same promise is handed to the
+    // form so mounting it does not issue a second GET /categories.
+    if (categoriesUser.current !== userId) {
+      categoriesUser.current = userId;
+      const request = refreshCategories(userId);
+      void request.catch(() => {});
+      setCategoriesRequest(request);
+    }
     void loadFamily();
   }, [ready, session, loadFamily]);
 
@@ -106,6 +120,7 @@ export default function NewMovementPage() {
       {!loading && currency && orphanReady ? (
         <MovementForm
           currency={currency}
+          prefetchedCategories={categoriesRequest}
           draft={
             orphan
               ? {

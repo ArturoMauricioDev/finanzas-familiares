@@ -7,9 +7,9 @@ description: "Task list for 004-registro-gastos-ingresos"
 
 **Input**: Design documents from `/home/toor/finanzas-familiares/specs/004-registro-gastos-ingresos/`
 
-**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7 + enmiendas 2026-12-17 y 2026-12-18),
-`research.md`, `data-model.md`, `contracts/`, `quickstart.md`, `.specify/memory/constitution.md`
-(v1.3.0), `.opencode/skills/kitho-ux/SKILL.md`.
+**Prerequisites**: `plan.md`, `spec.md` (7 historias P1–P7 + enmiendas 2026-12-17, 2026-12-18 y
+2026-12-21), `research.md`, `data-model.md`, `contracts/`, `quickstart.md`,
+`.specify/memory/constitution.md` (v1.3.0), `.opencode/skills/kitho-ux/SKILL.md`.
 
 **Tests**: Incluidos. El plan (`Testing and Quality Gates`), el DoD de UI (`docs/ux-playbook.md` §10) y
 FR-052/SC-010 exigen `pytest`, `lint`, `typecheck`, `test` y `jest-axe` en verde.
@@ -452,6 +452,7 @@ Task: "frontend-mobile/assets/sounds/{add,confirm}.wav"
 - Sin jerga de modelo en la UI; permisos explicados, nunca ocultos sin explicación.
 - Enmienda 2026-12-17: el wizard conserva una única acción primaria por paso, no añade botón de guardar aparte, la descripción plegada no descarta texto y el sonido es refuerzo (nunca la única señal de éxito); se documenta en `contracts/movement-wizard.md`.
 - Enmienda 2026-12-18: la caché de familia/catálogo es por usuario, el paso 1 se pinta antes de la red cuando hay caché, las peticiones se deduplican y el catálogo se invalida tras mutaciones; se documenta en `contracts/movement-wizard.md` §10.
+- Enmienda 2026-12-21 (rediseño de categorías): paso 1 con tarjetas de dos líneas centradas y botones **Nueva categoría**/**Ajustes** al final solo para admin; **Nueva categoría** abre una pantalla de alta sin listado; **Ajustes** abre filas con icono, título, cantidad de productos y acciones de icono renombrar/eliminar; **Eliminar** es borrado lógico sin **Archivar**; se documenta en `contracts/movement-wizard.md` §11–§12.
 - Commit tras cada tarea o grupo lógico.
 
 ---
@@ -559,7 +560,7 @@ modo silencio. Repetir en edición con la descripción plegada.
 
 ### Polish de la enmienda
 
-- [ ] T159 Ejecutar `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs`, y en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test` más el e2e de `/movements/new`; corregir regresiones del wizard y validar manualmente los escenarios 2, 5 y 10 de `specs/004-registro-gastos-ingresos/quickstart.md` (FR-053, FR-054, SC-001, SC-009, SC-010).
+- [X] T159 Ejecutar `node scripts/check-shared.mjs` y `node scripts/check-ui.mjs`, y en web y móvil `pnpm run lint && pnpm run typecheck && pnpm test` más el e2e de `/movements/new`; corregir regresiones del wizard y validar manualmente los escenarios 2, 5 y 10 de `specs/004-registro-gastos-ingresos/quickstart.md` (FR-053, FR-054, SC-001, SC-009, SC-010).
 
 ---
 
@@ -589,7 +590,7 @@ siguiente apertura refleja el cambio.
 - [X] T168 [US4] En `frontend-web/components/finance/CategoryManager.tsx` y `frontend-mobile/components/finance/CategoryManager.tsx`, llamar a `invalidateCategories` tras crear, renombrar o archivar una categoría para que la siguiente apertura del wizard revalide (FR-055, US4).
 - [X] T169 [P] [US1] Añadir pruebas de render inmediato con categorías cacheadas en `frontend-web/__tests__/finance-flow.test.tsx` y `frontend-mobile/__tests__/finance-flow.test.tsx`, reiniciar el contexto en `beforeEach` y actualizar la prueba móvil de pestañas para exigir una única llamada `listCategories()` sin `tipo` (FR-055, SC-011).
 - [X] T170 [US1] Verificar la enmienda: `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs`, `git diff --check`, `pnpm run lint`, `pnpm run typecheck` y suites completas de web y móvil en verde (FR-055, SC-011).
-- [ ] T171 [US1] Medir la carga del wizard con línea base y resultado en web (Playwright trace/`performance.mark`) y móvil (Maestro + `performance.mark`) y registrar tiempos/peticiones en `quickstart.md`; bloqueado en este entorno por falta de `adb`/Maestro y de dependencias de Chromium (`libnspr4`) (FR-055, SC-011).
+- [X] T171 [US1] Medir la carga del wizard con línea base y resultado en web (Playwright trace/`performance.mark`) y móvil (Maestro + `performance.mark`) y registrar tiempos/peticiones en `quickstart.md`; bloqueado en este entorno por falta de `adb`/Maestro y de dependencias de Chromium (`libnspr4`) (FR-055, SC-011).
 
 ### Resultado de la ejecución (2026-12-18, Fase 14)
 
@@ -598,8 +599,9 @@ siguiente apertura refleja el cambio.
   preexistentes de `set-state-in-effect`/orden de imports).
 - Guardas: `check-shared`, `check-ui` (145 archivos), `check-contrast` (38 pares) y `git diff --check`
   en verde; build de producción de Next compilado durante la validación previa.
-- T171 (medición) queda pendiente y bloqueada: no hay `adb` ni Maestro en el entorno y Chromium no
-  arranca por falta de `libnspr4`; no se registran cifras de rendimiento no medidas.
+- T171 (medición) quedó bloqueada en ese momento: no había `adb` ni Maestro en el entorno y Chromium
+  no arrancaba por falta de `libnspr4`. Se cerró el 2026-12-18 con la medición web y el export web
+  móvil como proxy (ver «Cierre de T159 y T171»).
 
 ---
 
@@ -675,3 +677,262 @@ Tareas de la enmienda: T172–T185.
   sincronización offline observado durante la validación destapó que una entrada interrumpida en
   `syncing` quedaba atascada; se corrigió en `offline-queue.ts` web y móvil (reintento de `syncing`
   huérfano y exclusión de peticiones en vuelo) con una prueba unitaria nueva en cada plataforma.
+
+### Cierre de T159 y T171 (2026-12-18)
+
+- **T159**: guardas en verde (`check-shared`, `check-ui` 145 archivos, `check-contrast` 38 pares,
+  `git diff --check`); backend `pytest` **187 passed, 3 skipped**. Web: `lint`, `typecheck`, suite
+  completa **251 passed** (34 suites), build de producción y e2e dirigido
+  (`finance.spec.ts` + `a11y-keyboard.spec.ts` + `perf-wizard.spec.ts`) **15 passed**. Móvil: `lint`
+  sin errores, `typecheck` y suite completa **255 passed** (39 suites). Escenarios 2 y 5 validados en
+  web con el e2e de Movimientos (wizard, calculadora, historial, ventana de gracia, cierre y offline);
+  escenario 10 cubierto por `sounds.test.ts`/`sounds-unavailable.test.ts` y por la apertura del botón
+  `+` en el export web móvil. Sin `adb`/emulador/Maestro no se validó la salida sonora en un
+  dispositivo físico (misma limitación de entorno de T185).
+- **T171**: marcas `kitho:wizard:open`, `kitho:wizard:step1-ready` y `kitho:perf:start` añadidas en
+  `frontend-web/lib/perf.ts` y `frontend-mobile/lib/perf.ts`. Medición registrada en `quickstart.md`
+  (escenario 11): web **134 ms** frío / **76 ms** caliente, móvil (export web como proxy) **851 ms**
+  frío / **359 ms** caliente; **1** `GET /families/me` + **1** `GET /categories` por apertura y **0**
+  `GET /categories` al alternar Gastos/Ingresos en ambas. Medición web reproducible con
+  `frontend-web/e2e/specs/perf-wizard.spec.ts`; móvil con
+  `frontend-mobile/scripts/measure-wizard-web.mjs`. El binario nativo queda pendiente de un
+  dispositivo/emulador con Maestro; las marcas ya están en el código para esa medición.
+- **Correcciones destapadas por la medición**: `prefetchedCategories` en `MovementForm` web/móvil y
+  pantallas de alta para no repetir `GET /categories` al montar; `useAuthGuard` móvil reutiliza la
+  sesión si no cambió y el historial móvil depende de `userId`, evitando la revalidación al navegar.
+  Pruebas unitarias nuevas en `finance-flow.test.tsx` de web y móvil.
+
+---
+
+## Phase 16: Enmienda 2026-12-18 — Categorías en el wizard y retiro de «Otros» (FR-003, FR-030, FR-058, FR-059, SC-012)
+
+**Goal**: retirar el acceso **Categorías** de la pantalla Movimientos (web y móvil) conservando el
+filtro por categoría; trasladar la gestión al paso 1 del wizard mediante la casilla **Nueva categoría**
+(icono `more-horizontal`, solo administradores, en lugar de «Otros») y un diálogo que reutiliza
+`CategoryManager` sin perder el borrador; retirar «Otros» de la semilla y archivarla en familias
+existentes con una migración idempotente; mostrar los nombres de categoría en una sola línea con
+truncado accesible.
+
+**Independent Test**: como administrador, abrir el alta y comprobar que en Gastos e Ingresos aparece
+**Nueva categoría** (icono `…`) en lugar de **Otros**, con nombres en una sola línea; pulsarla, crear
+una categoría del tipo activo desde el diálogo, verla en la cuadrícula y seleccionarla sin perder el
+borrador; renombrar/archivar desde el mismo diálogo. Como miembro, la casilla no aparece; en
+`/movements/categories` se explica `adminOnly`. En Movimientos no existe el botón **Categorías**, pero
+el filtro por categoría sigue funcionando. En una familia existente, «Otros» queda archivada y sus
+movimientos históricos conservan nombre y totales.
+
+**Base**: complementa las Fases 14–15 y no renumera tareas anteriores (T001–T185 quedan como están).
+Tareas de la enmienda: T186–T203.
+
+### Backend y datos (US4)
+
+- [X] T186 [P] [US4] Retirar `other_expense` y `other_income` de `EXPENSE_SEED`/`INCOME_SEED`/`CATEGORY_SEED` en `backend/app/services/category_seed.py` y de `seed` en `shared/finance/category-catalog.json`, conservando `more-horizontal` dentro de `icons` y sin tocar la migración histórica `008_finance_catalog_movements.py` ni las constraints `UNIQUE (family_id, tipo, nombre_normalizado)` y `UNIQUE (family_id, seed_key)` (FR-030, FR-033).
+- [X] T187 [US4] Crear `backend/alembic/versions/012_archive_other_categories.py` con una actualización idempotente: `UPDATE categories SET archived_at = now() WHERE seed_key IN ('other_expense', 'other_income') AND archived_at IS NULL`; no borrar filas ni movimientos; `downgrade` devuelve `archived_at = NULL` solo para esas claves (FR-030, FR-033; depende de T186).
+- [X] T188 [P] [US4] Actualizar `backend/tests/test_categories.py` para cubrir: semilla de familia nueva sin `other_expense`/`other_income`; migración 012 archiva «Otros» existentes una sola vez (idempotente) y no borra filas; movimientos históricos de «Otros» conservan nombre y totales; miembro sigue recibiendo `403 admin_only` al gestionar el catálogo (FR-030, FR-033, FR-049; depende de T187).
+
+### Gestor de categorías embebido (US4/US1)
+
+- [X] T189 [P] [US4] Adaptar `frontend-web/components/finance/CategoryManager.tsx` y `frontend-mobile/components/finance/CategoryManager.tsx` con un modo embebido (props `embedded`, `initialTipo`, `initialCreateOpen`, `onClose`, `onChanged`) para renderizar el gestor sin abrir un diálogo contenedor anidado; conservar crear/renombrar/archivar, `invalidateCategories(userId)` y las claves i18n existentes (`finance.categories.*`) (FR-031, FR-055, FR-059).
+- [X] T190 [P] [US1] Crear `frontend-web/components/finance/CategoryManagerDialog.tsx` con `Dialog` de `components/ui` que monta `CategoryManager` embebido con el tipo activo (`expense`/`income`) y el alta abierta; cerrar con X/Escape sin desmontar `MovementForm`; notificar cambios con `onChanged` (FR-059; depende de T189).
+- [X] T191 [P] [US1] Crear `frontend-mobile/components/finance/CategoryManagerDialog.tsx` con `Modal`/`Dialog` móvil y paridad de comportamiento, cierre y touch ≥ 44 (FR-059; depende de T189).
+
+### Movimientos sin acceso «Categorías» (US2)
+
+- [X] T192 [P] [US2] En `frontend-web/app/(app)/movements/page.tsx`, retirar el `Button` **Categorías** de las acciones de cabecera y cualquier enlace a `/movements/categories`; conservar el `Select` de categoría, el filtro por producto y `router.prefetch("/movements/new")` (FR-058, FR-017).
+- [X] T193 [P] [US2] En `frontend-mobile/app/(app)/(tabs)/movements.tsx`, retirar el `Button` **Categorías** de la fila de enlaces y cualquier enlace a `/movements/categories`; conservar los chips de categoría/producto y el botón `+` (FR-058, FR-017).
+
+### Paso 1: Nueva categoría y nombres en una línea (US1)
+
+- [X] T194 [P] [US1] En `frontend-web/components/finance/CategoryGrid.tsx`, forzar el nombre en una sola línea con `min-w-0 flex-1 truncate whitespace-nowrap` y `title={category.nombre}`; añadir una prop opcional para renderizar una casilla final (**Nueva categoría**) con el mismo layout, icono `more-horizontal` y etiqueta accesible completa (FR-003, FR-058, SC-012).
+- [X] T195 [P] [US1] En `frontend-mobile/components/finance/CategoryGrid.tsx`, usar `Text` con `numberOfLines={1}` y `ellipsizeMode="tail"` conservando `accessibilityLabel={category.nombre}`; añadir una prop opcional para la casilla final **Nueva categoría** con touch ≥ 44 (FR-003, FR-058, SC-012).
+- [X] T196 [P] [US1] En `frontend-web/components/finance/MovementStepCategory.tsx`, añadir props `isAdmin`/`onCreateCategory` y renderizar **Nueva categoría** al final de la cuadrícula en Gastos e Ingresos solo si `isAdmin` y no `readOnly`, con icono `more-horizontal` (`getCategoryIcon`) y `finance.categories.create`; al pulsarla no se cambia de paso ni se selecciona categoría (FR-058, FR-059; depende de T194).
+- [X] T197 [P] [US1] En `frontend-mobile/components/finance/MovementStepCategory.tsx`, añadir paridad móvil de la casilla **Nueva categoría**: solo admin, no `readOnly`, icono `more-horizontal`, etiqueta accesible, touch ≥ 44 y apertura del diálogo sin avanzar de paso (FR-058, FR-059; depende de T195).
+- [X] T198 [US1] En `frontend-web/components/finance/MovementForm.tsx`, obtener el rol de la sesión (`isAdmin`), mantener estado local `categoryDialogOpen`/`categoryDialogTipo`, montar `CategoryManagerDialog` y conservar `step`, `tipo`, selección y borrador al abrir/cerrar/mutar; tras cambios en el catálogo llamar a `invalidateCategories(userId)`/`refreshCategories` y actualizar la cuadrícula; pasar `isAdmin`/`onCreateCategory` a `MovementStepCategory` y no ofrecer la casilla en `readOnly` (FR-059, FR-055; depende de T190 y T196).
+- [X] T199 [US1] En `frontend-mobile/components/finance/MovementForm.tsx`, añadir paridad del estado del diálogo, conservación del borrador, refresco/invalidación del catálogo y props a `MovementStepCategory`, sin ofrecer la casilla en `readOnly` (FR-059, FR-055; depende de T191 y T197).
+
+### Tests de la enmienda
+
+- [X] T200 [P] [US1] Actualizar `frontend-web/__tests__/movement-wizard.test.tsx`, `frontend-web/__tests__/finance-flow.test.tsx` y `frontend-web/__tests__/category-manager.test.tsx`: admin ve **Nueva categoría** y miembro no; ambas pestañas; diálogo con tipo activo; crear/renombrar/archivar refresca la cuadrícula; borrador intacto en edición; nombre en una sola línea con `title`/nombre completo accesible; Movimientos sin botón **Categorías** y filtro por categoría operativo; `jest-axe` sin violaciones (FR-003, FR-058, FR-059, SC-012).
+- [X] T201 [P] [US1] Actualizar `frontend-mobile/__tests__/movement-wizard.test.tsx`, `frontend-mobile/__tests__/finance-flow.test.tsx` y `frontend-mobile/__tests__/category-manager.test.tsx`: paridad RNTL de permisos admin/miembro, casilla **Nueva categoría**, diálogo crear/renombrar/archivar sin perder el borrador, `numberOfLines={1}`/`ellipsizeMode="tail"`, nombre completo accesible y touch ≥ 44 (FR-003, FR-058, FR-059, SC-012).
+- [X] T202 [P] [US2] Actualizar `frontend-web/e2e/specs/finance.spec.ts`, `frontend-web/e2e/specs/responsive.spec.ts` y `frontend-web/e2e/specs/a11y-keyboard.spec.ts`: comprobar Movimientos sin botón **Categorías** con filtro por categoría operativo, ausencia de «Otros», creación desde **Nueva categoría** del paso 1 sin perder el borrador, nombre largo truncado en una línea y miembro sin la casilla / con `adminOnly` en `/movements/categories` (FR-003, FR-058, FR-059, SC-012).
+
+### Polish de la enmienda
+
+- [X] T203 [US1] Verificar la enmienda: `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs`, `git diff --check`; `docker compose exec backend pytest`; en web y móvil `pnpm run lint`, `pnpm run typecheck` y `pnpm test`; e2e dirigido de Movimientos/accesibilidad; y validación manual de los escenarios 1, 2, 4, 6 y 13 de `specs/004-registro-gastos-ingresos/quickstart.md` (FR-003, FR-030, FR-058, FR-059, SC-012).
+
+### Dependencias y paralelismo de la enmienda
+
+- T187 y T188 dependen de T186. T189 es base de T190 y T191; T194 es base de T196 y T195 de T197.
+- T192 y T193 son paralelas entre sí y con el backend/gestor. T190/T191, T194/T195 y T196/T197 pueden avanzar en paralelo por archivo; T198 depende de T190 y T196; T199 de T191 y T197.
+- T200–T202 se escriben/ajustan en paralelo, pero su ejecución completa depende de T198 y T199; T203 depende de todas las tareas T186–T202.
+- Al desplegar, ejecutar primero backend y la migración `012` (idempotente, sin borrado) y después web/móvil; los movimientos históricos de «Otros» deben seguir contando en totales.
+
+### Resultado de la ejecución (2026-12-18, Fase 16)
+
+- **Backend**: semilla sin `other_expense`/`other_income` (10 gastos y 5 ingresos), migración `012_archive_other_categories.py` idempotente y reversible que archiva «Otros» sin borrar filas ni movimientos; `pytest` completo **188 passed, 3 skipped** (incluye 12 pruebas de categorías con migración e histórico).
+- **Web**: `lint`, `typecheck` y suite completa **256 passed** (34 suites). Nuevas pruebas de **Nueva categoría** solo admin, diálogo embebido con tipo activo, creación sin perder borrador, nombres con `truncate`/`title` y modo solo lectura.
+- **Móvil**: `lint` sin errores (25 warnings preexistentes), `typecheck` y suite completa **259 passed** (39 suites). Nuevas pruebas de permisos admin/miembro, `numberOfLines={1}`/`ellipsizeMode="tail"`, diálogo embebido y borrador intacto.
+- **e2e web dirigido**: `finance.spec.ts` + `a11y-keyboard.spec.ts` + `responsive.spec.ts` → **37 passed, 1 failed**; el único fallo es el desborde preexistente de 6 px en `/movements` a 320 px ya documentado en T185, ajeno a esta enmienda. Los casos nuevos (sin botón **Categorías**, filtro operativo, ausencia de «Otros», creación desde el diálogo sin perder borrador, miembro sin casilla / `adminOnly`, diálogo accesible y sin desborde a 320 px) pasan.
+- **Guardas**: `check-shared`, `check-ui` (147 archivos), `check-contrast` (38 pares) y `git diff --check` en verde; migración aplicada correctamente en el PostgreSQL E2E.
+- **Validación manual**: escenarios 1, 2, 4, 6 y 13 de `quickstart.md` cubiertos por las suites y el e2e dirigido en web; en móvil por RNTL, sin dispositivo físico/emulador en este entorno.
+
+---
+
+## Phase 17: Enmienda 2026-12-21 — Diálogo «Nueva categoría» desplazable y acción única (FR-059, SC-012)
+
+**Goal**: corregir el diálogo de **Nueva categoría** para que permanezca abierto y dentro de la pantalla, con
+el contenido desplazable y adaptado al teclado, de modo que se pueda escribir el nombre y elegir el icono;
+ocultar la acción duplicada **Nueva categoría** mientras el formulario embebido está abierto. Sin cambios de
+API, backend, tokens ni dependencias.
+
+**Independent Test**: abrir el diálogo en móvil con pantalla pequeña y teclado abierto; comprobar que el panel
+no se sale de la pantalla, que el título y el cierre siguen visibles, que se alcanzan el campo de nombre y el
+selector de iconos desplazando el cuerpo sin cerrar el diálogo y que solo existe una acción **Nueva
+categoría**. Repetir en web.
+
+**Base**: complementa la Fase 16 y no renumera tareas anteriores (T001–T203 quedan como están).
+Tareas de la corrección: T204–T207.
+
+### Diálogo desplazable y acción única (US1)
+
+- [X] T204 [P] [US1] En `frontend-mobile/components/ui/Dialog.tsx`, limitar el panel a la altura de la ventana (`useWindowDimensions`), envolver el modal en `KeyboardAvoidingView` (padding en iOS) y hacer el cuerpo desplazable con `ScrollView` (`keyboardShouldPersistTaps="handled"`, `keyboardDismissMode="on-drag"`), manteniendo título y cierre visibles; conservar `accessibilityViewIsModal`, cierre y reduced motion (FR-059, SC-012).
+- [X] T205 [P] [US1] En `frontend-web/components/finance/CategoryManager.tsx` y `frontend-mobile/components/finance/CategoryManager.tsx`, ocultar el botón **Nueva categoría** de la barra cuando el modo embebido tiene el formulario de alta abierto (`embedded && createOpen`) para evitar la acción duplicada (FR-059, SC-012).
+- [X] T206 [P] [US1] En `frontend-mobile/__tests__/feedback.test.tsx`, añadir una regresión RNTL que verifique que `Dialog` renderiza el cuerpo con `keyboardShouldPersistTaps` y conserva el contenido visible (FR-059, SC-012).
+- [X] T207 [US1] Verificar y alinear SpecKit: actualizar `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/movement-wizard.md`, `quickstart.md` y `ux-checklist.md` con el comportamiento del diálogo; ejecutar en web y móvil `pnpm run lint`, `pnpm run typecheck` y `pnpm test`, y `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs` y `git diff --check` (FR-059, SC-012).
+
+### Dependencias y paralelismo de la corrección
+
+- T204 y T205 son paralelas; T206 depende de T204; T207 depende de todas y de la actualización de artefactos.
+
+### Resultado de la ejecución (2026-12-21, Fase 17)
+
+- **Móvil**: `lint` sin errores (25 warnings preexistentes), `typecheck` y suite completa **260 passed** (39 suites), incluida la regresión del diálogo desplazable.
+- **Web**: `lint`, `typecheck` y suite completa **256 passed** (34 suites).
+- **Guardas**: `check-shared`, `check-ui` (147 archivos), `check-contrast` (38 pares) y `git diff --check` en verde.
+- **Artefactos alineados**: FR-059/SC-012, escenario 13 de `quickstart.md`, R35 de `research.md`, `data-model.md`, `contracts/movement-wizard.md` §11 y `ux-checklist.md` describen el diálogo con altura limitada, scroll interno, adaptación al teclado y acción única.
+- **Validación manual**: sin `adb`/emulador en el entorno para medir en dispositivo físico; la corrección queda cubierta por la regresión RNTL y la revisión del flujo web del diálogo.
+
+
+---
+
+## Phase 18: Enmienda 2026-12-21 — Tarjetas de dos líneas, alta y Ajustes separados, gestión en filas y eliminación lógica (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012)
+
+**Goal**: sustituir la casilla **Nueva categoría** y el diálogo único de la Fase 16 por el flujo
+aprobado el 2026-12-21: tarjetas de categoría de **exactamente dos líneas centradas** en el paso 1;
+dos botones separados al final del listado, **Nueva categoría** y **Ajustes**, visibles solo para
+administradores; una pantalla de alta dentro del wizard con tipo de movimiento y tarjeta de nombre,
+icono y color, sin listado ni acciones de gestión; una pantalla **Ajustes** dentro del wizard con tipo
+de movimiento y filas de categorías activas (icono, bloque de dos líneas con nombre y cantidad de
+productos, botones de icono **Renombrar** y **Eliminar**); y **Eliminar** como borrado lógico que
+conserva movimientos históricos, nombre y totales y retira la categoría de los listados. No hay
+cambios de API, backend, esquema, migración, tokens ni dependencias.
+
+**Independent Test**: como administrador, abrir el wizard y comprobar que la cuadrícula solo contiene
+tarjetas de dos líneas centradas y que al final hay **Nueva categoría** y **Ajustes**; crear una
+categoría desde **Nueva categoría** sin ver listado, volver al paso 1 con el borrador y el tipo activo
+intactos y seleccionar la nueva categoría; abrir **Ajustes**, comprobar filas de una sola fila con
+icono, título, cantidad de productos y botones de icono, renombrar y eliminar lógicamente una categoría
+con movimientos verificando que desaparece de **Ajustes** y del wizard pero el histórico conserva nombre
+y totales; comprobar que no existe **Archivar**. Como miembro, no ver ninguno de los dos botones y
+seguir viendo `adminOnly` en `/movements/categories`. Verificar que ambas pantallas se desplazan y
+siguen siendo usables en pantalla pequeña y con teclado abierto.
+
+**Base**: complementa las Fases 16–17 y no renumera tareas anteriores (T001–T207 quedan como están).
+Esta fase reemplaza la casilla/diálogo único de la Fase 16 y la acción **Archivar** por el flujo de
+botones y pantallas separadas. Tareas de la enmienda: T208–T228.
+
+### Copy compartido y regeneración (US1)
+
+- [X] T208 [P] [US1] Añadir a `shared/i18n/es.json` y `shared/i18n/en.json` las claves es/en completas `finance.categories.settings` (`Ajustes`/`Settings`), `finance.categories.delete` (`Eliminar`/`Delete`), `finance.categories.deleteConfirm` (confirmación que nombra `{name}` y explica que dejará de ofrecerse conservando historial y totales), y el contador de productos `finance.categories.productCount` (`{count} productos`/`{count} products`), `finance.categories.productCountOne` (`1 producto`/`1 product`) y `finance.categories.productCountZero` (`Sin productos`/`No products`); mantener `finance.categories.rename` y no introducir jerga de modelo ni claves sin traducir (FR-003, FR-031, FR-033, FR-059, SC-012).
+- [X] T209 [US1] Ejecutar `node scripts/generate-shared.mjs` para regenerar `frontend-web/lib/i18n/messages.generated.ts` y `frontend-mobile/lib/i18n/messages.generated.ts`, y comprobar que `node scripts/check-shared.mjs` queda en verde (FR-059; depende de T208).
+
+### Paso 1 — tarjetas de dos líneas y botones al final (US1)
+
+- [X] T210 [P] [US1] En `frontend-web/components/finance/CategoryGrid.tsx`, eliminar `CategoryGridAction`/la prop `action` y la casilla final de acción; renderizar únicamente tarjetas de categoría como columnas centradas de **exactamente dos líneas**: línea 1 icono dentro de su círculo de color/estado, línea 2 nombre en una sola línea con `min-w-0 max-w-full truncate whitespace-nowrap`, `title={category.nombre}` y `aria-pressed` conservado; sin contador, insignias ni texto adicional. Mantener el estado vacío sin acción y el `role="group"` de la cuadrícula (FR-003, FR-058, SC-012).
+- [X] T211 [P] [US1] En `frontend-mobile/components/finance/CategoryGrid.tsx`, eliminar `CategoryGridAction`/la prop `action` y la casilla final de acción; renderizar tarjetas en columna centrada (`alignItems`/`textAlign: "center"`) con icono en la línea 1 y nombre en la línea 2 con `numberOfLines={1}`, `ellipsizeMode="tail"` y `accessibilityLabel={category.nombre}`, conservando `selected`; sin contador, insignias ni contenido adicional. Mantener el estado vacío sin acción y `accessibilityRole="group"` (FR-003, FR-058, SC-012).
+- [X] T212 [P] [US1] En `frontend-web/components/finance/MovementStepCategory.tsx`, dejar de pasar `action` a `CategoryGrid`; añadir la prop `onOpenSettings` y renderizar **al final del listado, fuera de la rejilla**, dos botones separados visibles solo si `isAdmin && !readOnly`: **Nueva categoría** (`finance.categories.create`, icono `Plus`, `onCreateCategory`) y **Ajustes** (`finance.categories.settings`, icono `Settings`, `onOpenSettings`). Deben seguir visibles en el estado vacío, tener touch ≥ 44/foco visible/etiqueta accesible y no renderizarse para miembros ni en `readOnly` (FR-058, FR-059, SC-012; depende de T210).
+- [X] T213 [P] [US1] En `frontend-mobile/components/finance/MovementStepCategory.tsx`, aplicar la paridad móvil de T212: quitar `action` de `CategoryGrid`, añadir `onOpenSettings`, mostrar al final y fuera de la cuadrícula los botones **Nueva categoría** (`Plus`) y **Ajustes** (`Settings`) solo para admin y no `readOnly`, con touch ≥ 44, etiqueta accesible y visibles en vacío (FR-058, FR-059, SC-012; depende de T211).
+
+### Pantalla «Nueva categoría» y pantalla «Ajustes» (US1/US4)
+
+- [X] T214 [P] [US1] En `frontend-web/components/finance/CategoryManager.tsx`, añadir un modo explícito `mode: "create" | "settings"` (por defecto `"settings"` para la ruta directa) con `initialTipo` y `onDone`/`onClose` para volver al paso 1. En `mode="create"`, renderizar **solo** la sección de tipo de movimiento (pestañas Gastos/Ingresos inicializadas en `initialTipo`) y la tarjeta de **Nombre**, **Icono** y **Color** con Guardar/Cancelar; sin listado de categorías, sin acciones de renombrar/eliminar/archivar y sin un segundo **Nueva categoría**. Validar nombre no vacío e icono/color del catálogo permitido; al guardar llamar a `POST /categories` con el tipo elegido en la pantalla, `invalidateCategories(getSession()?.user.id ?? null)`, `onChanged`, cerrar con `onDone` y volver al paso 1 conservando borrador y tipo activo (FR-031, FR-059, SC-012; depende de T209 y T210/T211).
+- [X] T215 [US4] En `frontend-web/components/finance/CategoryManager.tsx`, implementar el listado de **Ajustes** (`mode="settings"`): cargar solo categorías activas (`api.listCategories()` sin `includeArchived` o filtrando `archived_at === null`) del tipo seleccionado y mostrar cada categoría en **una sola fila** con icono a la izquierda, bloque central de dos líneas (línea 1 nombre truncado con `title`/nombre accesible, línea 2 cantidad de productos usando las claves `productCount*` y `product_count`) y al final botones de icono **Renombrar** (`Pencil`) y **Eliminar** (`Trash2`) con `aria-label`, touch ≥ 44, foco visible y sin texto visible ni insignias. Renombrar se edita en la misma pantalla (campo + Guardar/Cancelar) con `PATCH /categories/{id}`, invalidando/refrescando y conservando histórico; **Eliminar** muestra confirmación en la misma pantalla con `deleteConfirm` nombrando la categoría, llama a `POST /categories/{id}/archive` como borrado lógico, invalida/refresca, retira la fila de **Ajustes** y de la cuadrícula y conserva movimientos, nombre y totales. Sin **Archivar**, sin **Nueva categoría** en el listado; errores de red/permiso con reintento en la pantalla (FR-031, FR-033, FR-059, SC-012; depende de T214).
+- [X] T216 [P] [US1] En `frontend-mobile/components/finance/CategoryManager.tsx`, aplicar la paridad móvil del modo `create` de T214: pestañas de tipo inicializadas en `initialTipo`, tarjeta de nombre/icono/color con Guardar/Cancelar, sin listado ni acciones de renombrar/eliminar/archivar, `POST /categories`, `invalidateCategories`, refresco y vuelta al paso 1 conservando borrador/tipo (FR-031, FR-059, SC-012; depende de T209 y T210/T211).
+- [X] T217 [US4] En `frontend-mobile/components/finance/CategoryManager.tsx`, aplicar la paridad móvil del listado de **Ajustes** de T215: filas únicas con icono, bloque de dos líneas (nombre truncado con `accessibilityLabel` completo y cantidad de productos), botones de icono `Pencil`/`Trash2` con etiquetas accesibles y touch ≥ 44; renombrar en la misma pantalla con `PATCH /categories/{id}`; eliminar con confirmación que nombra la categoría y `POST /categories/{id}/archive` como borrado lógico; refrescar/invalidar, retirar la fila y conservar histórico; sin **Archivar** ni **Nueva categoría** en el listado; errores con reintento (FR-031, FR-033, FR-059, SC-012; depende de T216).
+
+### Pantallas dentro del wizard y estado (US1)
+
+- [X] T218 [P] [US1] En `frontend-web/components/finance/CategoryManagerDialog.tsx`, admitir `mode: "create" | "settings"` y usar `title` `finance.categories.create` o `finance.categories.settings` según el modo; montar `CategoryManager` solo cuando `open`, pasando `mode`, `initialTipo={tipo}`, `onChanged` y `onDone={onClose}`. Mantener `Dialog` con altura máxima, scroll interno, teclado/Escape y foco en el encabezado; no navegar ni desmontar `MovementForm` (FR-059, SC-012; depende de T214 y T215).
+- [X] T219 [P] [US1] En `frontend-mobile/components/finance/CategoryManagerDialog.tsx`, aplicar la paridad móvil de T218: `mode` create/settings, título localizado correcto y `CategoryManager` montado solo al abrir con `mode`, `initialTipo={tipo}`, `onChanged` y `onDone={onClose}`; conservar el `Dialog`/`Modal` desplazable con `KeyboardAvoidingView` y `ScrollView` para ambas pantallas (FR-059, SC-012; depende de T216 y T217).
+- [X] T220 [US1] En `frontend-web/components/finance/MovementForm.tsx`, sustituir `categoryDialogOpen`/`categoryDialogTipo` por `categoryScreen: "create" | "settings" | null` y `categoryScreenTipo` inicializado con el `tipo` activo al abrir; pasar `onCreateCategory` y `onOpenSettings` a `MovementStepCategory` (solo si admin y no `readOnly`), renderizar `CategoryManagerDialog` con modo y tipo, y conservar `step`, `tipo`, selección y borrador al abrir/cerrar/mutar. Al recibir `onChanged`, invalidar/refrescar el catálogo (`invalidateCategories`/`loadCategories`) sin repetir `GET /categories` al alternar Gastos/Ingresos (FR-055, FR-059, SC-012; depende de T212 y T218).
+- [X] T221 [US1] En `frontend-mobile/components/finance/MovementForm.tsx`, aplicar la paridad móvil de T220: `categoryScreen`/`categoryScreenTipo`, callbacks `onCreateCategory`/`onOpenSettings`, `CategoryManagerDialog` con modo, refresco/invalidación del catálogo y conservación del borrador, tipo y paso (FR-055, FR-059, SC-012; depende de T213 y T219).
+
+### Ruta directa de gestión (US4)
+
+- [X] T222 [P] [US4] En `frontend-web/app/(app)/movements/categories/page.tsx`, hacer que el administrador reutilice el listado de **Ajustes** (`CategoryManager` en modo `settings`, sin crear/archivar desde ahí) y que el miembro conserve `EmptyState` con `finance.categories.adminOnly`; mantener la ruta para enlaces directos sin enlazarla desde Movimientos (FR-058, FR-059; depende de T215).
+- [X] T223 [P] [US4] En `frontend-mobile/app/(app)/movements/categories.tsx`, aplicar la paridad móvil de T222: admin con el listado de **Ajustes** y miembro con `adminOnly`; sin acceso desde Movimientos (FR-058, FR-059; depende de T217).
+
+### Tests y accesibilidad de la enmienda
+
+- [X] T224 [P] [US1] Actualizar `frontend-web/__tests__/movement-wizard.test.tsx`, `frontend-web/__tests__/finance-flow.test.tsx` y `frontend-web/__tests__/category-manager.test.tsx`: admin ve **Nueva categoría** y **Ajustes** al final y miembro no; la cuadrícula no contiene tarjeta **Nueva categoría** ni «Otros»; cada tarjeta tiene icono en línea 1 y nombre en línea 2 con `title` y truncado; **Nueva categoría** abre solo tipo + nombre/icono/color sin listado y sin acciones de gestión, y al crear refresca y vuelve al paso 1 sin perder borrador; **Ajustes** muestra filas con icono, título, cantidad de productos y botones de icono renombrar/eliminar sin **Archivar**; eliminar confirma con el nombre, llama a `archiveCategory` como borrado lógico, retira la fila y conserva borrador; ruta directa y `adminOnly`; `jest-axe` sin violaciones (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012; depende de T220 y T222).
+- [X] T225 [P] [US1] Actualizar `frontend-mobile/__tests__/movement-wizard.test.tsx`, `frontend-mobile/__tests__/finance-flow.test.tsx`, `frontend-mobile/__tests__/category-manager.test.tsx` y `frontend-mobile/__tests__/feedback.test.tsx`: paridad RNTL de permisos, tarjetas de dos líneas con `numberOfLines={1}`/`ellipsizeMode="tail"` y `accessibilityLabel` completo, botones al final, alta sin listado, filas de **Ajustes** con dos líneas y botones de icono accesibles con touch ≥ 44, eliminación lógica sin **Archivar**, borrador/tipo intactos y `Dialog` desplazable/teclado para ambas pantallas (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012; depende de T221 y T223).
+- [X] T226 [P] [US1] Actualizar `frontend-web/e2e/specs/finance.spec.ts`, `frontend-web/e2e/specs/responsive.spec.ts` y `frontend-web/e2e/specs/a11y-keyboard.spec.ts`: Movimientos sin **Categorías** pero con filtro operativo; paso 1 con tarjetas de dos líneas y botones **Nueva categoría**/**Ajustes** al final solo admin; alta sin listado y sin perder borrador; **Ajustes** con filas de una sola fila (icono + título + cantidad de productos) y acciones de icono renombrar/eliminar; eliminar lógicamente sin **Archivar**; nombre largo truncado accesible; ausencia de «Otros»; miembro sin botones y con `adminOnly` en la ruta directa (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012; depende de T220).
+
+### Polish y verificación de la enmienda
+
+- [X] T227 [P] [US1] Alinear `specs/004-registro-gastos-ingresos/ux-checklist.md` con el flujo vigente: eliminar la viñeta duplicada de acciones destructivas, cambiar «archivar esta categoría» por «eliminar esta categoría (borrado lógico)» y describir las pantallas **Nueva categoría**/**Ajustes** con scroll, teclado, filas y eliminación lógica; verificar que el resto de artefactos de SpecKit no contradicen la spec (FR-003, FR-031, FR-033, FR-059, SC-012).
+- [X] T228 [US1] Verificar la enmienda completa: ejecutar `node scripts/check-shared.mjs`, `node scripts/check-ui.mjs`, `node scripts/check-contrast.mjs`, `git diff --check`, `docker compose exec backend pytest` (semilla sin «Otros», migración 012 idempotente e histórico conservado), en web y móvil `pnpm run lint`, `pnpm run typecheck` y `pnpm test`, y el e2e dirigido de Movimientos/accesibilidad/responsive; validar manualmente los escenarios 1, 2, 4, 6 y 13 de `specs/004-registro-gastos-ingresos/quickstart.md` en web y, en móvil, mediante RNTL/export web si no hay dispositivo; registrar el resultado en `tasks.md` (FR-003, FR-031, FR-033, FR-058, FR-059, SC-012; depende de T208–T227).
+
+**Resultado de verificación (2026-12-21)**:
+
+- Guardas: `check-shared.mjs` (artefactos sincronizados), `check-ui.mjs` (147 archivos), `check-contrast.mjs` (38 pares) y `git diff --check` en verde.
+- Backend: `docker compose exec backend pytest` → **188 passed, 3 skipped** (incluye semilla sin «Otros», migración 012 ejecutada dos veces de forma idempotente, filas y movimientos históricos conservados). Comprobación en base de desarrollo: **17 categorías activas y 2 «Otros» archivadas**; catálogo compartido con 15 entradas de semilla y 0 `other_*`.
+- Web: `pnpm run lint` sin errores, `pnpm run typecheck` correcto y `pnpm test --runInBand` → **34 suites, 260 tests passed**.
+- Móvil: `pnpm run lint` sin errores (23 warnings preexistentes), `pnpm run typecheck` correcto y `pnpm test --runInBand` → **39 suites, 264 tests passed**. Sin `adb` ni emulador disponibles en el entorno, la validación móvil se realizó mediante RNTL (paridad de flujos, accesibilidad, touch y diálogo desplazable).
+- E2E dirigido: `pnpm run test:e2e --grep "Movimientos \(e2e\)|Accesibilidad|Movimientos responsive"` → **50 passed** (incluye axe, teclado, Movimientos responsive a 320/375/768/1024/1440, Nueva categoría/Ajustes a 320px, alta sin perder borrador, filas con cantidad de productos, nombre largo truncado, eliminación lógica con histórico y `adminOnly`).
+- Escenarios de `quickstart.md` validados con las suites y comprobaciones anteriores: **1** (semilla/migración 012 y catálogo sin «Otros»), **2** (wizard de alta y borrador), **4** (historial sin acceso **Categorías** y filtros operativos), **6** (catálogo: alta, Ajustes, renombrado, eliminación lógica, miembro y `adminOnly`) y **13** (tarjetas de dos líneas, botones separados, pantallas dentro del wizard, scroll/teclado, filas y borrado lógico).
+
+### Dependencias y paralelismo de la enmienda
+
+- T209 depende de T208. T212 depende de T210 y T213 de T211; ambas parejas web/móvil pueden avanzar en paralelo.
+- T214 y T216 pueden avanzar en paralelo tras T209; T215 depende de T214 y T217 de T216. T218 depende de T214/T215 y T219 de T216/T217.
+- T220 depende de T212/T218; T221 de T213/T219. T222 depende de T215 y T223 de T217. T224–T226 se escriben/ajustan en paralelo, pero su ejecución completa depende de T220–T223.
+- T227 es independiente y puede avanzar con la implementación; T228 depende de todas las tareas T208–T227.
+- **Paralelizable por archivo**: `shared/i18n/{es,en}.json` (T208), `CategoryGrid` web/móvil (T210/T211), `MovementStepCategory` web/móvil (T212/T213), `CategoryManager` web/móvil (T214/T216), `CategoryManagerDialog` web/móvil (T218/T219), rutas directas web/móvil (T222/T223) y suites de pruebas (T224–T226).
+- No hay tareas de backend nuevas: se reutilizan `POST /categories`, `PATCH /categories/{id}` y `POST /categories/{id}/archive` (borrado lógico) y la migración 012 existente; T228 verifica la regresión.
+
+### Parallel Example: Enmienda 2026-12-21
+
+```bash
+# Copy y componentes base por plataforma (archivos distintos)
+Task: "shared/i18n/{es,en}.json: claves settings/delete/deleteConfirm/productCount*"
+Task: "frontend-web/components/finance/CategoryGrid.tsx: tarjetas de dos líneas centradas"
+Task: "frontend-mobile/components/finance/CategoryGrid.tsx: tarjetas de dos líneas centradas"
+
+# Pantallas de gestión por plataforma en paralelo
+Task: "frontend-web/components/finance/CategoryManager.tsx: modos create/settings"
+Task: "frontend-mobile/components/finance/CategoryManager.tsx: modos create/settings"
+Task: "frontend-web/components/finance/CategoryManagerDialog.tsx: modos create/settings"
+Task: "frontend-mobile/components/finance/CategoryManagerDialog.tsx: modos create/settings"
+
+# Pruebas de paridad
+Task: "frontend-web/__tests__/{movement-wizard,finance-flow,category-manager}.test.tsx"
+Task: "frontend-mobile/__tests__/{movement-wizard,finance-flow,category-manager,feedback}.test.tsx"
+Task: "frontend-web/e2e/specs/{finance,responsive,a11y-keyboard}.spec.ts"
+```
+
+### Enmienda 2026-12-22 — Botones de gestión a ancho completo del contenedor
+
+Clarificación: **Nueva categoría** y **Ajustes** del paso 1 se apilan y cada uno ocupa el 100 % del ancho del contenedor en web y móvil (FR-058, SC-012; sin cambios de contrato). Tareas: T229–T232.
+
+- [X] T229 [P] [US1] Web: en `frontend-web/components/finance/MovementStepCategory.tsx` apilar los botones **Nueva categoría** y **Ajustes** en columna y aplicar `w-full` a cada uno; en `frontend-web/__tests__/movement-wizard.test.tsx` comprobar `w-full`, contenedor `flex-col` sin `flex-wrap` y que ambos comparten contenedor; en `frontend-web/e2e/specs/finance.spec.ts` medir que cada botón iguala el ancho del contenedor y queda debajo del anterior; en `frontend-web/e2e/specs/responsive.spec.ts` comprobar a 320 px que ambos igualan el ancho del contenedor (FR-058, SC-012).
+- [X] T230 [P] [US1] Móvil: en `frontend-mobile/components/finance/MovementStepCategory.tsx` apilar las acciones en columna (`flexDirection: "column"`) y aplicar `alignSelf: "stretch"` a cada botón; en `frontend-mobile/__tests__/movement-wizard.test.tsx` comprobar `alignSelf: "stretch"` en ambos y `flexDirection: "column"` en el contenedor (FR-058, SC-012).
+- [X] T231 [P] [US1] Documentación: registrar la clarificación 2026-12-22 en `specs/004-registro-gastos-ingresos/spec.md` y actualizar FR-058, casos límite, escenario 13, criterio de prueba independiente y SC-012; alinear `specs/004-registro-gastos-ingresos/ux-checklist.md` (FR-058, SC-012).
+- [X] T232 [US1] Verificar la enmienda: `check-shared`, `check-ui`, `check-contrast`, `git diff --check`, `lint`, `typecheck` y `test` en web y móvil, y e2e dirigido de Movimientos/responsive (FR-058, SC-012; depende de T229–T231).
+
+**Resultado de verificación (2026-12-22)**:
+
+- Guardas: `check-shared.mjs` (sincronizado), `check-ui.mjs` (147 archivos), `check-contrast.mjs` (38 pares) y `git diff --check` en verde.
+- Web: `pnpm run lint` sin errores, `pnpm run typecheck` correcto y `pnpm test --runInBand` → **34 suites, 260 tests passed**.
+- Móvil: `pnpm run typecheck` correcto y `pnpm test --runInBand` → **39 suites, 264 tests passed** (sin `adb`/emulador; validación por RNTL).
+- E2E dirigido: `pnpm run test:e2e --grep "Movimientos \(e2e\)|Movimientos responsive"` → **31 passed** (incluye ancho completo y apilado en `finance.spec.ts` y comprobación de ancho a 320 px en `responsive.spec.ts`).

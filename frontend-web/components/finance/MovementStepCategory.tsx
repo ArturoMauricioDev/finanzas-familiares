@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus, Settings } from "lucide-react";
 import type { RefObject } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
@@ -16,6 +17,9 @@ export interface MovementStepCategoryProps {
   selectedId: string | null;
   readOnly: boolean;
   showContinue: boolean;
+  isAdmin?: boolean;
+  onCreateCategory?: () => void;
+  onOpenSettings?: () => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
   onTipoChange: (next: string) => void;
   onSelect: (categoryId: string) => void;
@@ -35,6 +39,9 @@ export function MovementStepCategory({
   selectedId,
   readOnly,
   showContinue,
+  isAdmin = false,
+  onCreateCategory,
+  onOpenSettings,
   headingRef,
   onTipoChange,
   onSelect,
@@ -48,6 +55,7 @@ export function MovementStepCategory({
     { id: "income", label: t("finance.tabs.income") },
   ];
   const visibleCategories = categories.filter((category) => category.tipo === tipo);
+  const showAdminActions = isAdmin && !readOnly;
 
   return (
     <Card>
@@ -83,15 +91,34 @@ export function MovementStepCategory({
             {t("app.loading")}
           </p>
         ) : (
-          <div className={readOnly ? "pointer-events-none opacity-60" : undefined}>
-            <CategoryGrid
-              categories={visibleCategories}
-              selectedId={selectedId}
-              onSelect={readOnly ? () => undefined : onSelect}
-              label={t("finance.new.chooseCategory")}
-              emptyLabel={t("finance.categories.empty")}
-            />
-          </div>
+          <>
+            <div className={readOnly ? "pointer-events-none opacity-60" : undefined}>
+              <CategoryGrid
+                categories={visibleCategories}
+                selectedId={selectedId}
+                onSelect={readOnly ? () => undefined : onSelect}
+                label={t("finance.new.chooseCategory")}
+                emptyLabel={t("finance.categories.empty")}
+              />
+            </div>
+
+            {showAdminActions && (onCreateCategory || onOpenSettings) ? (
+              <div className="mt-4 flex flex-col gap-2">
+                {onCreateCategory ? (
+                  <Button variant="secondary" className="w-full" onClick={onCreateCategory}>
+                    <Plus aria-hidden="true" className="h-4 w-4" />
+                    {t("finance.categories.create")}
+                  </Button>
+                ) : null}
+                {onOpenSettings ? (
+                  <Button variant="secondary" className="w-full" onClick={onOpenSettings}>
+                    <Settings aria-hidden="true" className="h-4 w-4" />
+                    {t("finance.categories.settings")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </>
         )}
       </div>
 

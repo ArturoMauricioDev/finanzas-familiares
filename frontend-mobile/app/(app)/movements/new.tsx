@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "../../../components/providers/LocaleProvider";
 import { MovementForm } from "../../../components/finance/MovementForm";
@@ -13,8 +13,9 @@ import {
   type ErrorDescriptor,
 } from "../../../lib/errors";
 import { listEntries, removeEntry, type QueueEntry } from "../../../lib/finance/offline-queue";
+import { mark } from "../../../lib/perf";
 import { clearSession, getSession } from "../../../lib/session";
-import type { FamilyDetail } from "../../../lib/types";
+import type { Category, FamilyDetail } from "../../../lib/types";
 
 export default function NewMovementScreen() {
   const router = useRouter();
@@ -26,6 +27,12 @@ export default function NewMovementScreen() {
   const [error, setError] = useState<ErrorDescriptor | null>(null);
   const [loading, setLoading] = useState(true);
   const [orphan, setOrphan] = useState<QueueEntry | null>(null);
+  const [categoriesRequest, setCategoriesRequest] = useState<Promise<Category[]> | null>(null);
+  const categoriesUser = useRef<string | null>(null);
+
+  useEffect(() => {
+    mark("kitho:wizard:open");
+  }, []);
 
   const handleError = useCallback(
     async (err: unknown) => {
@@ -63,8 +70,14 @@ export default function NewMovementScreen() {
     }
     setError(null);
     // Prefetch the catalog in parallel so the first step does not wait for a
-    // second round trip once the family arrives.
-    if (userId) void refreshCategories(userId).catch(() => {});
+    // second round trip once the family arrives. The form receives the same
+    // promise to avoid a second GET /categories when it mounts.
+    if (userId && categoriesUser.current !== userId) {
+      categoriesUser.current = userId;
+      const request = refreshCategories(userId);
+      void request.catch(() => {});
+      setCategoriesRequest(request);
+    }
     try {
       const data = await refreshFamily(userId);
       setFamily(data);
@@ -134,6 +147,7 @@ export default function NewMovementScreen() {
       {family ? (
         <MovementForm
           currency={family.family.moneda_local}
+          prefetchedCategories={categoriesRequest}
           draft={
             orphan
               ? {

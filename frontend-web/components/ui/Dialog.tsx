@@ -21,6 +21,7 @@ export function Dialog({
   closeDisabled?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const { t } = useI18n();
   const resolvedCloseLabel = closeLabel ?? t("common.close");
@@ -36,6 +37,10 @@ export function Dialog({
       if (typeof dialog.close === "function") dialog.close();
       else dialog.removeAttribute("open");
     }
+  }, [open]);
+
+  useEffect(() => {
+    if (open) titleRef.current?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -60,7 +65,7 @@ export function Dialog({
     >
       <div className="p-6">
         <header className="mb-4 flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-title-large text-on-surface">
+          <h2 ref={titleRef} id={titleId} tabIndex={-1} className="text-title-large text-on-surface outline-none">
             {title}
           </h2>
           <Button variant="text" size="sm" disabled={closeDisabled} onClick={onClose}>

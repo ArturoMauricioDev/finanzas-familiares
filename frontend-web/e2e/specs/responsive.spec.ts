@@ -97,6 +97,36 @@ test.describe("Movimientos responsive", () => {
       });
     }
   }
+
+  test("los diálogos de Nueva categoría y Ajustes no desbordan a 320px", async ({ openAs }) => {
+    const page = await openAs("admin", {
+      path: "/movements/new",
+      context: { viewport: { width: 320, height: 640 } },
+    });
+
+    for (const label of ["Nueva categoría", "Ajustes"]) {
+      const trigger = page.getByRole("button", { name: label });
+      await expect(trigger).toBeVisible();
+      const fitsWidth = await trigger.evaluate((el) => {
+        const container = el.parentElement!;
+        return (
+          Math.abs(el.getBoundingClientRect().width - container.getBoundingClientRect().width) <= 1
+        );
+      });
+      expect(fitsWidth, `${label} debe ocupar el ancho del contenedor`).toBe(true);
+      await trigger.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: label })).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      const overflow = await dialog.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      );
+      expect(overflow, "el diálogo no debe tener scroll horizontal").toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  });
 });
 
 /**

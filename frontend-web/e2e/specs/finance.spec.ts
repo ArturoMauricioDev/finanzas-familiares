@@ -1,8 +1,15 @@
-import { expect, test } from "../fixtures/test";
+import { expect, expectNoHorizontalScroll, test } from "../fixtures/test";
 import { API_URL, loadSeed } from "../fixtures/seed";
 
 function authHeaders(token: string) {
   return { Authorization: `Bearer ${token}` };
+}
+
+async function expectNoHorizontalOverflow(container: import("@playwright/test").Locator) {
+  const overflow = await container.evaluate(
+    (element) => element.scrollWidth - element.clientWidth,
+  );
+  expect(overflow, "el contenido no debe tener scroll horizontal").toBeLessThanOrEqual(1);
 }
 
 async function seedExpense(
@@ -218,5 +225,223 @@ test.describe("Movimientos (e2e)", () => {
     } else {
       await expect(closeButton).toHaveCount(0);
     }
+  });
+
+  test("gestiona categorías desde el paso 1 sin perder el borrador y conserva el filtro", async ({
+    openAs,
+  }) => {
+    const page = await openAs("admin", { path: "/movements" });
+    await expect(page.getByRole("heading", { level: 1, name: "Movimientos" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Categorías" })).toHaveCount(0);
+    const categoryFilter = page.getByLabel("Categoría");
+    await expect(categoryFilter).toBeVisible();
+    await categoryFilter.selectOption({ label: "Alimentación" });
+    await expect(page.getByLabel("Producto", { exact: true })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Nuevo movimiento" }).click();
+    await expect(page.getByRole("button", { name: "Nueva categoría" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ajustes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Otros" })).toHaveCount(0);
+    const grid = page.getByRole("group", { name: "Elige una categoría" });
+    await expect(grid.getByRole("button", { name: "Nueva categoría" })).toHaveCount(0);
+    await expect(grid.getByRole("button", { name: "Ajustes" })).toHaveCount(0);
+
+    const createAction = page.getByRole("button", { name: "Nueva categoría" });
+    const settingsAction = page.getByRole("button", { name: "Ajustes" });
+    const actionsLayout = await createAction.evaluate((createEl) => {
+      const container = createEl.parentElement!;
+      const settingsEl = container.children[1] as HTMLElement | undefined;
+      const containerRect = container.getBoundingClientRect();
+      const createRect = createEl.getBoundingClientRect();
+      const settingsRect = settingsEl?.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(container).flexDirection,
+        containerWidth: containerRect.width,
+        createWidth: createRect.width,
+        createHeight: createRect.height,
+        createTop: createRect.top,
+        settingsWidth: settingsRect?.width ?? null,
+        settingsTop: settingsRect?.top ?? null,
+      };
+    });
+    expect(actionsLayout.direction).toBe("column");
+    expect(actionsLayout.createWidth).toBeGreaterThan(0);
+    expect(Math.abs(actionsLayout.createWidth - actionsLayout.containerWidth)).toBeLessThan(1);
+    expect(actionsLayout.settingsWidth).not.toBeNull();
+    expect(Math.abs(actionsLayout.settingsWidth! - actionsLayout.containerWidth)).toBeLessThan(1);
+    expect(actionsLayout.settingsTop).not.toBeNull();
+    expect(actionsLayout.settingsTop!).toBeGreaterThanOrEqual(
+      actionsLayout.createTop + actionsLayout.createHeight - 1,
+    );
+
+    const food = page.getByRole("button", { name: "Alimentación" });
+    await expect(food).toHaveAttribute("title", "Alimentación");
+    const lines = food.locator(":scope > span");
+    await expect(lines).toHaveCount(2);
+    await expect(lines.nth(1)).toHaveClass(/truncate/);
+    await expect(lines.nth(1)).toHaveText("Alimentación");
+    const iconBox = await lines.nth(0).boundingBox();
+    const nameBox = await lines.nth(1).boundingBox();
+    expect(iconBox).not.toBeNull();
+    expect(nameBox).not.toBeNull();
+    expect(nameBox!.y).toBeGreaterThan(iconBox!.y);
+
+    await food.click();
+    await page.getByRole("button", { name: "Mostrar descripción" }).click();
+    const note = `Borrador categorías ${Date.now()}`;
+    await page.getByPlaceholder("Ej. Compra semanal").fill(note);
+    await page.getByRole("button", { name: "Atrás" }).click();
+
+    await page.getByRole("button", { name: "Nueva categoría" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Nueva categoría" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Alimentación" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Renombrar" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Eliminar" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Archivar" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Nueva categoría" })).toHaveCount(0);
+    await expect(dialog.getByRole("tab", { name: "Gastos" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    const categoryName = `E2E Categoría ${Date.now()}`;
+    await dialog.getByLabel("Nombre").fill(categoryName);
+    await dialog.getByRole("button", { name: "Guardar categoría" }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect(page.getByRole("button", { name: categoryName })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Gastos" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await food.click();
+    await page.getByRole("button", { name: "Mostrar descripción" }).click();
+    await expect(page.getByPlaceholder("Ej. Compra semanal")).toHaveValue(note);
+  });
+
+  test("Ajustes muestra filas, trunca nombres largos y elimina lógicamente sin Archivar", async ({
+    openAs,
+    request,
+  }) => {
+    const admin = loadSeed().users.admin;
+    const suffix = Date.now().toString().slice(-6);
+    const categoryName = `Súper despensa familiar ${suffix}`;
+    const created = await request.post(`${API_URL}/api/v1/categories`, {
+      headers: authHeaders(admin.access_token),
+      data: {
+        tipo: "expense",
+        nombre: categoryName,
+        icono: "tag",
+        color_rol: "secondary",
+      },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const category = (await created.json()) as { id: string };
+    const note = `E2E histórico ${suffix}`;
+    const movementResponse = await request.post(`${API_URL}/api/v1/movements`, {
+      headers: authHeaders(admin.access_token),
+      data: {
+        tipo: "expense",
+        monto: "199.50",
+        category_id: category.id,
+        fecha: new Date().toISOString().slice(0, 10),
+        nota: note,
+        allow_duplicate: true,
+      },
+    });
+    expect(movementResponse.status(), await movementResponse.text()).toBe(201);
+    const movement = (await movementResponse.json()) as { id: string };
+
+    const page = await openAs("admin", {
+      path: "/movements/new",
+      context: { viewport: { width: 320, height: 640 } },
+    });
+    const card = page.getByRole("button", { name: categoryName });
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("title", categoryName);
+    const cardName = card.locator(":scope > span").last();
+    await expect(cardName).toHaveClass(/truncate/);
+    expect(await cardName.evaluate((element) => getComputedStyle(element).textOverflow)).toBe(
+      "ellipsis",
+    );
+    expect(
+      await cardName.evaluate((element) => element.scrollWidth > element.clientWidth),
+    ).toBe(true);
+
+    await page.getByRole("button", { name: "Ajustes" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Ajustes" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoHorizontalOverflow(dialog);
+    await expect(dialog.getByRole("button", { name: "Archivar" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Nueva categoría" })).toHaveCount(0);
+
+    const row = dialog.locator("li").filter({ hasText: categoryName });
+    await expect(row).toBeVisible();
+    await expect(row.getByText(categoryName, { exact: true })).toHaveAttribute(
+      "title",
+      categoryName,
+    );
+    await expect(row.getByText("Sin productos")).toBeVisible();
+    await expect(row.getByRole("button", { name: "Renombrar" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Eliminar" })).toBeVisible();
+
+    await row.getByRole("button", { name: "Renombrar" }).click();
+    const renameForm = dialog.locator("li form");
+    await expect(renameForm.getByLabel("Nombre")).toHaveValue(categoryName);
+    await renameForm.getByRole("button", { name: "Cancelar" }).click();
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: "Eliminar" }).click();
+
+    const confirmation = dialog
+      .locator("section")
+      .filter({ hasText: `¿Eliminar «${categoryName}»?` });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText(
+      "Dejará de ofrecerse para nuevos registros; su historial y sus totales se conservan.",
+    );
+    await confirmation.getByRole("button", { name: "Eliminar" }).click();
+    await expect(row).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect(page.getByRole("button", { name: categoryName })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Otros" })).toHaveCount(0);
+
+    const preserved = await request.get(`${API_URL}/api/v1/movements/${movement.id}`, {
+      headers: authHeaders(admin.access_token),
+    });
+    expect(preserved.status(), await preserved.text()).toBe(200);
+    const stored = (await preserved.json()) as {
+      monto: string;
+      category: { nombre: string };
+    };
+    expect(stored.category.nombre).toBe(categoryName);
+    expect(stored.monto).toBe("199.50");
+
+    await page.goto("/movements");
+    await expect(page.getByText(note)).toBeVisible();
+    await expect(page.getByText(categoryName)).toBeVisible();
+  });
+
+  test("un miembro no ve Nueva categoría ni Ajustes y el gestor directo explica adminOnly", async ({
+    openAs,
+  }) => {
+    const page = await openAs("member", { path: "/movements" });
+    await expect(page.getByRole("heading", { level: 1, name: "Movimientos" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Categorías" })).toHaveCount(0);
+    await expect(page.getByLabel("Categoría")).toBeVisible();
+
+    await page.getByRole("button", { name: "Nuevo movimiento" }).click();
+    await expect(page.getByRole("button", { name: "Alimentación" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Nueva categoría" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ajustes" })).toHaveCount(0);
+
+    await page.goto("/movements/categories");
+    await expect(
+      page.getByText("Solo quien administra la familia puede gestionar el catálogo."),
+    ).toBeVisible();
   });
 });

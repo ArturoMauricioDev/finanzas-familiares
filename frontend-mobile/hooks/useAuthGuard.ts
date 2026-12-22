@@ -76,7 +76,23 @@ export function useAuthGuard(requireFamily = false) {
         return;
       }
 
-      setSession(current);
+      setSession((previous) => {
+        if (
+          previous &&
+          previous.access_token === current.access_token &&
+          previous.refresh_token === current.refresh_token &&
+          previous.user.id === current.user.id &&
+          previous.user.family_id === current.user.family_id &&
+          previous.user.role === current.user.role &&
+          previous.needs_profile_setup === current.needs_profile_setup &&
+          previous.needs_family_setup === current.needs_family_setup
+        ) {
+          // Keep the same reference so mounted screens do not re-run their
+          // data effects when another route pushes on top of the stack.
+          return previous;
+        }
+        return current;
+      });
       setReady(true);
     };
 

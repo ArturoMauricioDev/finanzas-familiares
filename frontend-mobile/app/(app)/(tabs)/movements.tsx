@@ -133,19 +133,19 @@ export default function MovementsScreen() {
   }, [authorUserId, categoryId, handleAuthError, period, productId, query]);
 
   useEffect(() => {
-    if (ready && session) {
+    if (ready && userId) {
       void loadFamily();
       void loadCategories();
     }
-  }, [ready, session, loadFamily, loadCategories]);
+  }, [ready, userId, loadFamily, loadCategories]);
 
   const { pending, orphans, syncing, flush } = useOfflineSync(loadMovements);
 
   useEffect(() => {
-    if (ready && session) {
+    if (ready && userId) {
       void loadMovements();
     }
-  }, [ready, session, loadMovements]);
+  }, [ready, userId, loadMovements]);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(searchInput.trim()), 300);
@@ -228,13 +228,6 @@ export default function MovementsScreen() {
           </View>
 
           <View style={styles.links}>
-            {isAdmin ? (
-              <Button
-                title={t("finance.categories.title")}
-                variant="text"
-                onPress={() => router.push("/movements/categories")}
-              />
-            ) : null}
             <Button
               title={t("nav.notifications")}
               variant="text"

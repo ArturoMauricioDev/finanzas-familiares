@@ -3,6 +3,16 @@ import { axe } from "jest-axe";
 
 import { CategoryManager } from "../components/finance/CategoryManager";
 import { api } from "../lib/api";
+import { useAuthGuard } from "@/hooks/useAuthGuard";
+import CategoriesPage from "@/app/(app)/movements/categories/page";
+
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+jest.mock("@/hooks/useAuthGuard", () => ({
+  useAuthGuard: jest.fn(),
+}));
 
 jest.mock("../lib/api", () => {
   class MockApiError extends Error {
@@ -21,6 +31,7 @@ jest.mock("../lib/api", () => {
 });
 
 const mockedApi = api as unknown as Record<string, jest.Mock>;
+const mockedUseAuthGuard = useAuthGuard as jest.Mock;
 
 const food = {
   id: "cat-food",
@@ -46,6 +57,16 @@ const salary = {
   product_count: 0,
 };
 
+const singleProduct = {
+  ...food,
+  id: "cat-transport",
+  nombre: "Transporte",
+  icono: "car",
+  color_rol: "secondary",
+  seed_key: null,
+  product_count: 1,
+};
+
 const old = {
   id: "cat-old",
   tipo: "expense",
@@ -58,66 +79,105 @@ const old = {
   product_count: 0,
 };
 
-function dialogs(): HTMLElement[] {
-  return Array.from(document.querySelectorAll("dialog")) as HTMLElement[];
-}
-
 describe("web category manager", () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    mockedApi.listCategories.mockResolvedValue({ items: [food, salary, old] });
+    mockedApi.listCategories.mockResolvedValue({
+      items: [food, singleProduct, salary, old],
+    });
   });
 
-  it("lists the family catalog, including archived categories", async () => {
+  it("lists only active categories in settings with product counts and icon actions", async () => {
     const { container } = render(<CategoryManager />);
 
     await screen.findByText("Alimentación");
-    expect(screen.getByText("Antigua")).toBeInTheDocument();
-    expect(screen.getByText("Archivada")).toBeInTheDocument();
+    expect(screen.getByText("4 productos")).toBeInTheDocument();
+    expect(screen.getByText("1 producto")).toBeInTheDocument();
+    expect(screen.queryByText("Antigua")).not.toBeInTheDocument();
     expect(screen.queryByText("Salario")).not.toBeInTheDocument();
-    expect(mockedApi.listCategories).toHaveBeenCalledWith({ includeArchived: true });
+    expect(mockedApi.listCategories).toHaveBeenCalledWith();
+
+    expect(screen.queryByRole("button", { name: "Nueva categoría" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archivar" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Renombrar" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Eliminar" })).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("tab", { name: "Ingresos" }));
     expect(screen.getByText("Salario")).toBeInTheDocument();
+    expect(screen.getByText("Sin productos")).toBeInTheDocument();
+    expect(screen.queryByText("Alimentación")).not.toBeInTheDocument();
 
     const accessibility = await axe(container);
     expect(accessibility.violations).toHaveLength(0);
   });
 
-  it("creates a category with the closed icon and color catalogs", async () => {
+  it("renders the create screen with type, name, icon and color only", async () => {
     mockedApi.createCategory.mockResolvedValue({
-      ...food,
-      id: "cat-cafe",
-      nombre: "Café",
+      ...salary,
+      id: "cat-bonus",
+      nombre: "Bono",
       seed_key: null,
       product_count: 0,
     });
+    const onChanged = jest.fn();
+    const onDone = jest.fn();
 
-    render(<CategoryManager />);
-    await screen.findByText("Alimentación");
+    const { container } = render(
+      <CategoryManager
+        mode="create"
+        initialTipo="income"
+        onChanged={onChanged}
+        onDone={onDone}
+      />,
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: "Nueva categoría" }));
-    const createDialog = within(dialogs()[0]);
-    fireEvent.change(createDialog.getByLabelText("Nombre"), { target: { value: "Café" } });
-    fireEvent.click(createDialog.getByRole("button", { name: "Comida" }));
-    fireEvent.click(createDialog.getByRole("button", { name: "Éxito" }));
-    fireEvent.click(createDialog.getByRole("button", { name: "Guardar categoría" }));
+    expect(mockedApi.listCategories).not.toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: "Ingresos" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByText("Salario")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Renombrar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archivar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva categoría" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Bono" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comida" }));
+    fireEvent.click(screen.getByRole("button", { name: "Éxito" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar categoría" }));
 
     await waitFor(() =>
       expect(mockedApi.createCategory).toHaveBeenCalledWith({
-        tipo: "expense",
-        nombre: "Café",
+        tipo: "income",
+        nombre: "Bono",
         icono: "utensils",
         color_rol: "success",
       }),
     );
-    await screen.findByText("Categoría creada.");
+    expect(onChanged).toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalled();
+
+    const accessibility = await axe(container);
+    expect(accessibility.violations).toHaveLength(0);
   });
 
-  it("renames a category in place", async () => {
-    mockedApi.updateCategory.mockResolvedValue({ ...food, nombre: "Súper" });
+  it("validates the category name before creating", async () => {
+    const onDone = jest.fn();
+    render(<CategoryManager mode="create" onDone={onDone} />);
 
-    render(<CategoryManager />);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar categoría" }));
+
+    expect(await screen.findByText("Elige una categoría.")).toBeInTheDocument();
+    expect(mockedApi.createCategory).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("renames a category in place and refreshes the row", async () => {
+    mockedApi.updateCategory.mockResolvedValue({ ...food, nombre: "Súper" });
+    const onChanged = jest.fn();
+
+    render(<CategoryManager onChanged={onChanged} />);
     const name = await screen.findByText("Alimentación");
     const row = name.closest("li") as HTMLElement;
 
@@ -129,21 +189,62 @@ describe("web category manager", () => {
       expect(mockedApi.updateCategory).toHaveBeenCalledWith("cat-food", { nombre: "Súper" }),
     );
     await screen.findByText("Categoría actualizada.");
+    expect(screen.getByText("Súper")).toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalled();
   });
 
-  it("archives only after a confirmation that names the category", async () => {
+  it("deletes logically after an inline confirmation that names the category", async () => {
     mockedApi.archiveCategory.mockResolvedValue({ ...food, archived_at: "2026-11-30T10:00:00Z" });
+    const onChanged = jest.fn();
 
-    render(<CategoryManager />);
+    render(<CategoryManager onChanged={onChanged} />);
     const name = await screen.findByText("Alimentación");
     const row = name.closest("li") as HTMLElement;
 
-    fireEvent.click(within(row).getByRole("button", { name: "Archivar" }));
-    expect(screen.getByText(/¿Archivar «Alimentación»\?/)).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Eliminar" }));
+    const confirmation = screen.getByText(/¿Eliminar «Alimentación»\?/);
+    expect(confirmation).toBeInTheDocument();
 
-    const confirmDialog = within(dialogs()[1]);
-    fireEvent.click(confirmDialog.getByRole("button", { name: "Archivar" }));
+    const confirmCard = confirmation.closest("section") as HTMLElement;
+    fireEvent.click(within(confirmCard).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => expect(mockedApi.archiveCategory).toHaveBeenCalledWith("cat-food"));
+    await waitFor(() => expect(screen.queryByText("Alimentación")).not.toBeInTheDocument());
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("shows a retry action when loading fails and recovers", async () => {
+    mockedApi.listCategories
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ items: [food] });
+
+    render(<CategoryManager />);
+
+    expect(await screen.findByText("offline")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("Alimentación")).toBeInTheDocument();
+  });
+
+  it("reuses settings for admins on the direct route and explains adminOnly to members", async () => {
+    mockedUseAuthGuard.mockReturnValue({
+      session: { user: { id: "user-1", role: "admin" } },
+      ready: true,
+    });
+    const { unmount } = render(<CategoriesPage />);
+    expect(await screen.findByText("4 productos")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva categoría" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archivar" })).not.toBeInTheDocument();
+    unmount();
+
+    mockedApi.listCategories.mockClear();
+    mockedUseAuthGuard.mockReturnValue({
+      session: { user: { id: "user-1", role: "member" } },
+      ready: true,
+    });
+    render(<CategoriesPage />);
+    expect(
+      screen.getByText("Solo quien administra la familia puede gestionar el catálogo."),
+    ).toBeInTheDocument();
+    expect(mockedApi.listCategories).not.toHaveBeenCalled();
   });
 });

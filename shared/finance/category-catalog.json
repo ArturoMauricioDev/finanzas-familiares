@@ -29,12 +29,10 @@
     { "seedKey": "shopping", "tipo": "expense", "nombre": "Compras", "icono": "shopping-bag", "colorRol": "primary", "orden": 7 },
     { "seedKey": "subscriptions", "tipo": "expense", "nombre": "Suscripciones", "icono": "repeat", "colorRol": "secondary", "orden": 8 },
     { "seedKey": "pets", "tipo": "expense", "nombre": "Mascotas", "icono": "paw-print", "colorRol": "tertiary", "orden": 9 },
-    { "seedKey": "other_expense", "tipo": "expense", "nombre": "Otros", "icono": "more-horizontal", "colorRol": "secondary", "orden": 10 },
     { "seedKey": "salary", "tipo": "income", "nombre": "Salario", "icono": "briefcase", "colorRol": "success", "orden": 0 },
     { "seedKey": "freelance", "tipo": "income", "nombre": "Freelance/Extra", "icono": "sparkles", "colorRol": "success", "orden": 1 },
     { "seedKey": "sales", "tipo": "income", "nombre": "Ventas", "icono": "tag", "colorRol": "success", "orden": 2 },
     { "seedKey": "refunds", "tipo": "income", "nombre": "Reembolsos", "icono": "rotate-ccw", "colorRol": "success", "orden": 3 },
-    { "seedKey": "gifts", "tipo": "income", "nombre": "Regalos", "icono": "gift", "colorRol": "success", "orden": 4 },
-    { "seedKey": "other_income", "tipo": "income", "nombre": "Otros", "icono": "more-horizontal", "colorRol": "success", "orden": 5 }
+    { "seedKey": "gifts", "tipo": "income", "nombre": "Regalos", "icono": "gift", "colorRol": "success", "orden": 4 }
   ]
 }

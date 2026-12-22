@@ -27,7 +27,7 @@ export default function CategoriesPage() {
       }
     >
       {isAdmin ? (
-        <CategoryManager />
+        <CategoryManager mode="settings" />
       ) : (
         <EmptyState
           title={t("finance.categories.title")}
