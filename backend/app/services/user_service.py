@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from app.models.family import Family, FamilyStatusEnum
 from app.models.membership import Membership, StatusEnum
 from app.models.user import User, UserStatusEnum
-from app.schemas.user import ProfileUpdateRequest, UserResponse
 from app.realtime.events import publish_family_changed
+from app.schemas.user import ProfileUpdateRequest, UserResponse
 from app.services.family_service import (
     _rearm_setup_card_if_needed,
     _reassign_admin_if_needed,

@@ -90,8 +90,7 @@ def test_migration_012_archives_legacy_otros_without_deleting_history(client, db
     movement_id = movement.json()["id"]
 
     migration_path = (
-        Path(__file__).resolve().parents[1]
-        / "alembic/versions/012_archive_other_categories.py"
+        Path(__file__).resolve().parents[1] / "alembic/versions/012_archive_other_categories.py"
     )
     spec = importlib.util.spec_from_file_location("migration_012", migration_path)
     migration = importlib.util.module_from_spec(spec)
@@ -112,7 +111,10 @@ def test_migration_012_archives_legacy_otros_without_deleting_history(client, db
     assert other_income.archived_at is not None
     assert (
         db.query(Category)
-        .filter(Category.family_id == family_id, Category.seed_key.in_(["other_expense", "other_income"]))
+        .filter(
+            Category.family_id == family_id,
+            Category.seed_key.in_(["other_expense", "other_income"]),
+        )
         .count()
         == 2
     )

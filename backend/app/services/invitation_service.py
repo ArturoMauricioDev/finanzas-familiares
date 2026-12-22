@@ -97,12 +97,7 @@ def create_invitation(db: Session, user_id, request):
             detail="Only admins can create invitations",
         )
 
-    family = (
-        db.query(Family)
-        .filter(Family.id == membership.family_id)
-        .with_for_update()
-        .first()
-    )
+    family = db.query(Family).filter(Family.id == membership.family_id).with_for_update().first()
     if not family or family.estado != FamilyStatusEnum.activo:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -5,8 +5,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import settings
-from app.core.security import create_access_token
-from app.core.security import create_refresh_token
+from app.core.security import create_access_token, create_refresh_token
 from app.models.membership import FamilyRoleEnum, Membership, RoleEnum, StatusEnum
 from app.realtime.manager import ConnectionManager, manager
 from tests.conftest import auth_headers, create_user
@@ -23,9 +22,7 @@ def _create_family(client, user, nombre="Familia Test"):
 
 
 def _token(user):
-    return create_access_token(
-        {"user_id": str(user.id), "family_id": None, "role": None}
-    )
+    return create_access_token({"user_id": str(user.id), "family_id": None, "role": None})
 
 
 def _add_member(db, family_id, user, role=RoleEnum.member, rol_familiar=FamilyRoleEnum.hijo):
