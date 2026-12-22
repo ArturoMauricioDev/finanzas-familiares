@@ -152,13 +152,13 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
   seleccionarla.
 - Admin pulsa **Ajustes** al final del paso 1: se abre dentro del wizard la pantalla con tipo de
   movimiento y el listado de categorías activas de ese tipo. Cada fila muestra icono, título, cantidad
-  de productos y botones de icono **Renombrar** y **Eliminar**; no hay **Archivar** ni **Nueva
+  de productos y botones compactos de icono **Editar** y **Eliminar**; no hay **Archivar** ni **Nueva
   categoría** dentro del listado.
-- Admin renombra una categoría desde su fila: edición en la misma pantalla, cambia el nombre visible y
-  la cuadrícula sin alterar movimientos históricos.
+- Admin edita una categoría desde su fila: se abre un modal con nombre, icono y color; al guardar
+  cambian la fila y la cuadrícula sin alterar movimientos históricos; cancelar no guarda.
 - Admin elimina lógicamente una categoría con movimientos: la confirmación nombra la categoría, deja
-  de ofrecerse en el alta y desaparece de **Ajustes** y del wizard; los movimientos históricos
-  conservan su nombre y siguen contando en los totales.
+  de ofrecerse en el alta y desaparece de **Ajustes** y del wizard; los movimientos siguen visibles en
+  Movimientos, conservan su nombre y siguen contando en los totales.
 - Miembro: no ve **Nueva categoría** ni **Ajustes**; si llega a `/movements/categories` por enlace
   directo, se le explica que solo el administrador gestiona el catálogo.
 - Miembro escribe un producto nuevo: se sugieren existentes y no se crea duplicado por
@@ -225,7 +225,7 @@ Resultado esperado: alta en ≤ 15 s y ≤ 4 toques; el movimiento aparece agrup
   las peticiones en vuelo: no se repiten `GET /family` ni `GET /categories` por navegar entre ambos.
 - En el paso 1, alternar **Gastos** / **Ingresos** varias veces: no se repite `GET /categories`; el
   catálogo completo se pidió una vez sin `tipo`.
-- Como administrador, crear, renombrar o eliminar lógicamente una categoría desde las pantallas del
+- Como administrador, crear, editar o eliminar lógicamente una categoría desde las pantallas del
   paso 1 y volver a abrir el alta: el catálogo revalida y refleja el cambio (la categoría eliminada
   deja de ofrecerse; la nueva aparece).
 - Con caché disponible y sin red: el paso 1 sigue mostrando el catálogo cacheado y el alta offline
@@ -286,24 +286,28 @@ del borrador y copy **Atrás** solo en el wizard.
 - **Pantalla Nueva categoría**: pulsar **Nueva categoría** abre dentro del wizard una pantalla titulada
   **Nueva categoría** con la sección de tipo de movimiento (inicializada en el tipo activo) y la
   tarjeta de nombre, icono y color con guardar/cancelar. No muestra listado de categorías ni acciones de
-  renombrar/eliminar/archivar. Crear actualiza la cuadrícula, vuelve al paso 1 con el borrador y el
+  editar/eliminar/archivar. Crear actualiza la cuadrícula, vuelve al paso 1 con el borrador y el
   tipo activo intactos y permite seleccionar la nueva categoría; cancelar/cerrar vuelve al paso 1 sin
   cambios.
 - **Pantalla Ajustes**: pulsar **Ajustes** abre dentro del wizard una pantalla titulada **Ajustes** con
   la sección de tipo de movimiento (inicializada en el tipo activo) y el listado de categorías activas
   de ese tipo. Cada categoría ocupa una sola fila: icono, bloque de texto de dos líneas (título y
-  cantidad de productos) y botones de icono **Renombrar** (`Pencil`) y **Eliminar** (`Trash2`) con
-  nombre accesible, sin texto visible. No hay **Archivar** ni **Nueva categoría** dentro del listado.
-- **Renombrar**: pulsar **Renombrar** abre la edición en la misma pantalla; guardar actualiza la fila y
-  la cuadrícula sin alterar movimientos históricos. Cancelar no guarda.
+  cantidad de productos) y botones compactos de icono **Editar** (`Pencil`) y **Eliminar** (`Trash2`),
+  más pequeños (icono 18 en contenedor visual 32), sin texto visible, con nombre accesible y área táctil
+  ≥ 44. No hay **Archivar** ni **Nueva categoría** dentro del listado.
+- **Editar**: pulsar **Editar** abre un modal titulado **Editar categoría** con nombre, icono y color
+  actuales; guardar actualiza la fila y la cuadrícula sin alterar movimientos históricos. Cancelar o
+  cerrar no guarda y devuelve el foco al botón **Editar**; un error se muestra dentro del modal con
+  reintento y no cierra el modal.
 - **Eliminar = borrado lógico**: pulsar **Eliminar** pide confirmación nombrando la categoría y
   explicando que el historial se conserva; al confirmar la categoría desaparece de **Ajustes** y de la
-  cuadrícula, pero los movimientos históricos mantienen su nombre y los totales del mes no cambian.
+  cuadrícula, pero los movimientos siguen visibles en Movimientos y mantienen su nombre y los totales
+  del mes no cambian.
 - **Pantallas usables en pantalla pequeña / con teclado**: en móvil con teclado abierto o pantalla
   reducida ambas pantallas permanecen abiertas y dentro de la pantalla; título y cierre siguen visibles
   y el cuerpo se desplaza hasta tipo, campos, iconos, filas y acciones, que responden sin cerrar la
   pantalla. En web ambas pantallas también desplazan su contenido y permanecen dentro del viewport.
-- **Borrador intacto**: en edición, abrir **Nueva categoría** o **Ajustes**, crear/renombrar/eliminar o
+- **Borrador intacto**: en edición, abrir **Nueva categoría** o **Ajustes**, crear/editar/eliminar o
   cerrarlas y volver no pierde los valores capturados, el paso ni el tipo activo del wizard.
 - **Miembro**: no ve **Nueva categoría** ni **Ajustes**; si abre `/movements/categories` directamente,
   ve la explicación de que solo el administrador gestiona el catálogo.
@@ -311,8 +315,9 @@ del borrador y copy **Atrás** solo en el wizard.
 
 Resultado esperado: el catálogo se gestiona desde el paso 1 sin perder el borrador; **Nueva
 categoría** solo muestra el alta y **Ajustes** solo el listado en filas con icono, título, cantidad de
-productos y acciones de icono; **Eliminar** conserva el histórico y no existe **Archivar**; «Otros» deja
-de ofrecerse y los nombres largos no rompen las tarjetas ni las filas.
+productos y acciones compactas de icono **Editar**/**Eliminar**; **Editar** abre un modal con nombre,
+icono y color; **Eliminar** conserva visibles los movimientos y no existe **Archivar**; «Otros» deja de
+ofrecerse y los nombres largos no rompen las tarjetas ni las filas.
 
 ## Criterios de salida
 

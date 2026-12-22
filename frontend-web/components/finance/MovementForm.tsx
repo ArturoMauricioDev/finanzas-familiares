@@ -114,7 +114,7 @@ export function MovementForm({
 
   const loadCategories = useCallback(async () => {
     const userId = getSession()?.user.id ?? null;
-    const cached = (userId ? peekCategories(userId) : null) ?? cachedCategories;
+    const cached = userId ? peekCategories(userId) : null;
     if (cached && cached.length > 0) {
       setCategories(cached);
       setLoadingCategories(false);
@@ -129,7 +129,7 @@ export function MovementForm({
       setCategories(items);
     } catch (error) {
       const authFailure = error instanceof ApiError && (error.status === 401 || error.status === 403);
-      const fallback = !authFailure ? ((userId ? peekCategories(userId) : null) ?? cached) : null;
+      const fallback = !authFailure && userId ? peekCategories(userId) : null;
       if (fallback && fallback.length > 0) {
         setCategories(fallback);
       } else {
@@ -138,7 +138,7 @@ export function MovementForm({
     } finally {
       setLoadingCategories(false);
     }
-  }, [cachedCategories, t]);
+  }, [t]);
 
   useEffect(() => {
     void loadCategories();

@@ -61,9 +61,13 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
   icono, filas y cierre sigan siendo alcanzables, y no se duplica la acción **Nueva categoría** mientras
   el alta está abierta. Los botones **Nueva categoría** y **Ajustes** del paso 1 se apilan y cada uno ocupa
   el 100 % del ancho del contenedor en web y móvil, con el texto completo visible. Las filas de **Ajustes**
-  muestran icono, título truncado con nombre accesible,
-  cantidad de productos y botones de icono **Renombrar**/**Eliminar** con eliminación lógica confirmada
-  por el nombre de la categoría, sin **Archivar** ni alta en el listado (FR-059/SC-012).
+  muestran icono, título truncado con nombre accesible, cantidad de productos y botones compactos de icono
+  **Editar**/**Eliminar** (contenedor visual 32 e icono 18 dentro de un área táctil ≥ 44 con nombre
+  accesible), sin **Archivar** ni alta en el listado. **Editar** abre un modal titulado **Editar
+  categoría** con nombre, icono y color; atrapa y devuelve el foco al botón **Editar**, cancela sin llamar
+  a la API y muestra errores con reintento dentro del modal. **Eliminar** confirma nombrando la categoría,
+  aplica borrado lógico y conserva los movimientos visibles en Movimientos y en los totales con su nombre
+  histórico (FR-031, FR-059, SC-012).
 - [x] Notificaciones en **Perfil**: bloque de identidad (avatar, nombre, email, rol) arriba y pestañas
   **Perfil** / **Notificaciones** debajo, en ese orden, sin alterar la pestaña inicial; abrir
   **Notificaciones** no marca avisos como leídos y el icono de **Perfil** muestra el número de no leídas
@@ -104,10 +108,12 @@ Referencia: `docs/ux-playbook.md` y `.opencode/skills/kitho-ux/SKILL.md`.
   inmediato del borrador local fue aprobado en la clarificación 2026-12-18. La gestión de categorías en
   el paso 1 (FR-003, FR-030, FR-058, FR-059, SC-012) conserva los 8 estados, reutiliza `CategoryManager`
   y tokens existentes; **Nueva categoría** (tipo + nombre/icono/color) y **Ajustes** (filas con icono,
-  título, cantidad de productos y acciones de icono) se abren dentro del wizard sin desmontarlo, acotan
-  su altura y se desplazan, se adaptan al teclado en móvil y comparten paridad web/móvil; sus botones de
-  acceso se apilan a todo el ancho del contenedor (clarificación 2026-12-22). **Eliminar**
-  realiza el borrado lógico conservando historial y totales, sin acción **Archivar** separada. La
+  título, cantidad de productos y acciones compactas de icono **Editar**/**Eliminar** con touch ≥ 44) se
+  abren dentro del wizard sin desmontarlo, acotan su altura y se desplazan, se adaptan al teclado en
+  móvil y comparten paridad web/móvil; sus botones de acceso se apilan a todo el ancho del contenedor
+  (clarificación 2026-12-22). **Editar** abre un modal con nombre, icono y color y devuelve el foco al
+  cerrar; **Eliminar** realiza el borrado lógico conservando los movimientos visibles y los totales, sin
+  acción **Archivar** separada. La
   enmienda 2026-12-22 mueve las notificaciones a la pestaña **Notificaciones** de **Perfil** (orden
   **Perfil** y luego **Notificaciones**, conservando la pestaña inicial) con el contador de no leídas en
   el icono de **Perfil**, retira accesos duplicados y los botones **Ver familia**, **Editar perfil** y

@@ -99,8 +99,15 @@ describe("web category manager", () => {
 
     expect(screen.queryByRole("button", { name: "Nueva categoría" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Archivar" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Renombrar" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Eliminar" })).toHaveLength(2);
+
+    const foodRow = screen.getByText("Alimentación").closest("li") as HTMLElement;
+    const editButton = within(foodRow).getByRole("button", { name: "Editar" });
+    expect(editButton).toHaveClass("min-h-12", "min-w-12");
+    const visual = editButton.querySelector("span");
+    expect(visual).toHaveClass("h-8", "w-8");
+    expect(editButton.querySelector("svg")).toHaveStyle({ width: "18px", height: "18px" });
 
     fireEvent.click(screen.getByRole("tab", { name: "Ingresos" }));
     expect(screen.getByText("Salario")).toBeInTheDocument();
@@ -137,7 +144,7 @@ describe("web category manager", () => {
       "true",
     );
     expect(screen.queryByText("Salario")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Renombrar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Archivar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Nueva categoría" })).not.toBeInTheDocument();
@@ -173,24 +180,92 @@ describe("web category manager", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("renames a category in place and refreshes the row", async () => {
-    mockedApi.updateCategory.mockResolvedValue({ ...food, nombre: "Súper" });
+  it("opens the edit modal with name, icon and color, saves all three fields and returns focus", async () => {
+    mockedApi.updateCategory.mockResolvedValue({
+      ...food,
+      nombre: "Súper",
+      icono: "car",
+      color_rol: "secondary",
+    });
     const onChanged = jest.fn();
 
     render(<CategoryManager onChanged={onChanged} />);
     const name = await screen.findByText("Alimentación");
     const row = name.closest("li") as HTMLElement;
+    const editButton = within(row).getByRole("button", { name: "Editar" });
 
-    fireEvent.click(within(row).getByRole("button", { name: "Renombrar" }));
-    fireEvent.change(within(row).getByLabelText("Nombre"), { target: { value: "Súper" } });
-    fireEvent.click(within(row).getByRole("button", { name: "Guardar" }));
+    fireEvent.click(editButton);
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(within(dialog).getByRole("heading", { name: "Editar categoría" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Nombre")).toHaveValue("Alimentación");
+    expect(within(dialog).getByLabelText("Nombre")).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Comida" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(dialog).getByRole("button", { name: "Principal" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.change(within(dialog).getByLabelText("Nombre"), { target: { value: "Súper" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Coche" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Secundario" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
 
     await waitFor(() =>
-      expect(mockedApi.updateCategory).toHaveBeenCalledWith("cat-food", { nombre: "Súper" }),
+      expect(mockedApi.updateCategory).toHaveBeenCalledWith("cat-food", {
+        nombre: "Súper",
+        icono: "car",
+        color_rol: "secondary",
+      }),
     );
     await screen.findByText("Categoría actualizada.");
     expect(screen.getByText("Súper")).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalled();
+    await waitFor(() => expect(editButton).toHaveFocus());
+  });
+
+  it("cancels the edit modal without calling the API and returns focus", async () => {
+    render(<CategoryManager />);
+    const name = await screen.findByText("Alimentación");
+    const row = name.closest("li") as HTMLElement;
+    const editButton = within(row).getByRole("button", { name: "Editar" });
+
+    fireEvent.click(editButton);
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Nombre"), { target: { value: "Súper" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => expect(dialog.open).toBe(false));
+    expect(mockedApi.updateCategory).not.toHaveBeenCalled();
+    expect(screen.getByText("Alimentación")).toBeInTheDocument();
+    await waitFor(() => expect(editButton).toHaveFocus());
+  });
+
+  it("shows an error inside the edit modal and retries without closing it", async () => {
+    mockedApi.updateCategory
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ...food, nombre: "Súper" });
+
+    render(<CategoryManager />);
+    const name = await screen.findByText("Alimentación");
+    const row = name.closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Editar" }));
+
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Nombre"), { target: { value: "Súper" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+
+    expect(await within(dialog).findByText("offline")).toBeInTheDocument();
+    expect(dialog.open).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reintentar" }));
+
+    await waitFor(() => expect(mockedApi.updateCategory).toHaveBeenCalledTimes(2));
+    await screen.findByText("Categoría actualizada.");
   });
 
   it("deletes logically after an inline confirmation that names the category", async () => {
@@ -205,7 +280,7 @@ describe("web category manager", () => {
     const confirmation = screen.getByText(/¿Eliminar «Alimentación»\?/);
     expect(confirmation).toBeInTheDocument();
 
-    const confirmCard = confirmation.closest("section") as HTMLElement;
+    const confirmCard = confirmation.closest("li") as HTMLElement;
     fireEvent.click(within(confirmCard).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => expect(mockedApi.archiveCategory).toHaveBeenCalledWith("cat-food"));

@@ -1,12 +1,13 @@
 "use client";
 
 import { Check, Pencil, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useI18n } from "@/components/providers/LocaleProvider";
 import {
   Button,
   Card,
+  Dialog,
   ErrorMessage,
   IconButton,
   Loading,
@@ -21,6 +22,7 @@ import {
   getCategoryIcon,
 } from "@/lib/finance/categories";
 import { invalidateCategories } from "@/lib/finance/context";
+import { iconSize } from "@/lib/generated/tokens";
 import { getSession } from "@/lib/session";
 import type { Category, MovementType } from "@/lib/types";
 
@@ -32,11 +34,13 @@ function IconPicker({
   onChange,
   label,
   labels,
+  disabled,
 }: {
   value: string;
   onChange: (icon: string) => void;
   label: string;
   labels: Record<string, string>;
+  disabled?: boolean;
 }) {
   return (
     <div>
@@ -51,8 +55,9 @@ function IconPicker({
               type="button"
               aria-label={labels[icon] ?? icon}
               aria-pressed={selected}
+              disabled={disabled}
               onClick={() => onChange(icon)}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-sm border transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 selected
                   ? "border-primary bg-primary-container text-on-primary-container"
                   : "border-outline-variant bg-surface text-on-surface-variant hover:bg-surface-container-high"
@@ -72,11 +77,13 @@ function ColorPicker({
   onChange,
   label,
   labels,
+  disabled,
 }: {
   value: string;
   onChange: (color: string) => void;
   label: string;
   labels: Record<string, string>;
+  disabled?: boolean;
 }) {
   return (
     <div>
@@ -89,8 +96,9 @@ function ColorPicker({
               key={color}
               type="button"
               aria-pressed={selected}
+              disabled={disabled}
               onClick={() => onChange(color)}
-              className={`inline-flex min-h-11 items-center gap-2 rounded-sm border px-3 text-label-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`inline-flex min-h-11 items-center gap-2 rounded-sm border px-3 text-label-medium transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 selected ? "border-primary" : "border-outline-variant"
               }`}
             >
@@ -140,9 +148,13 @@ export function CategoryManager({
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const [renameId, setRenameId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [savingRename, setSavingRename] = useState(false);
+  const [editTarget, setEditTarget] = useState<Category | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editIcon, setEditIcon] = useState("tag");
+  const [editColor, setEditColor] = useState("primary");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const editTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -171,6 +183,11 @@ export function CategoryManager({
     if (isCreate) return;
     void load();
   }, [isCreate, load]);
+
+  useEffect(() => {
+    if (!editTarget) return;
+    document.getElementById("edit-category-name")?.focus();
+  }, [editTarget]);
 
   const iconLabels = useMemo(
     () =>
@@ -236,27 +253,53 @@ export function CategoryManager({
     }
   };
 
-  const rename = async (category: Category) => {
-    const nombre = renameValue.trim();
-    if (!nombre) return;
-    setSavingRename(true);
+  const focusEditTrigger = () => {
+    window.setTimeout(() => editTriggerRef.current?.focus(), 0);
+  };
+
+  const closeEdit = () => {
+    if (savingEdit) return;
+    setEditTarget(null);
+    setEditError(null);
+    focusEditTrigger();
+  };
+
+  const saveEdit = async () => {
+    if (!editTarget) return;
+    const nombre = editName.trim();
+    if (!nombre) {
+      setEditError(t("finance.new.validation.category"));
+      return;
+    }
+    if (!ICON_KEYS.includes(editIcon) || !COLOR_KEYS.includes(editColor)) {
+      setEditError(t("common.errorUnexpected"));
+      return;
+    }
+    const target = editTarget;
+    setSavingEdit(true);
+    setEditError(null);
     setError(null);
     setRetryFn(null);
     setMessage(null);
     try {
-      const updated = await api.updateCategory(category.id, { nombre });
+      const updated = await api.updateCategory(target.id, {
+        nombre,
+        icono: editIcon,
+        color_rol: editColor,
+      });
       invalidateCategories(getSession()?.user.id ?? null);
       setCategories((current) =>
-        current.map((item) => (item.id === category.id ? { ...item, ...updated } : item)),
+        current.map((item) => (item.id === target.id ? { ...item, ...updated } : item)),
       );
-      setRenameId(null);
+      setEditTarget(null);
+      setEditError(null);
       setMessage(t("finance.categories.updated"));
       onChanged?.();
+      focusEditTrigger();
     } catch (err) {
-      setError(errorText(err, t, t("common.errorUnexpected")));
-      setRetryFn(() => () => void rename(category));
+      setEditError(errorText(err, t, t("common.errorUnexpected")));
     } finally {
-      setSavingRename(false);
+      setSavingEdit(false);
     }
   };
 
@@ -353,22 +396,6 @@ export function CategoryManager({
         </p>
       ) : null}
 
-      {deleteTarget ? (
-        <Card>
-          <p className="mb-4 text-body-medium text-on-surface-variant">
-            {t("finance.categories.deleteConfirm", { name: deleteTarget.nombre })}
-          </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="text" disabled={deleting} onClick={() => setDeleteTarget(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="danger" loading={deleting} onClick={() => void remove()}>
-              {t("finance.categories.delete")}
-            </Button>
-          </div>
-        </Card>
-      ) : null}
-
       {loading ? <Loading message={t("app.loading")} /> : null}
 
       {!loading && visible.length === 0 ? (
@@ -382,7 +409,7 @@ export function CategoryManager({
           <ul className="divide-y divide-outline-variant">
             {visible.map((category) => {
               const Icon = getCategoryIcon(category.icono);
-              const renaming = renameId === category.id;
+              const confirmingDelete = deleteTarget?.id === category.id;
               return (
                 <li key={category.id} className="flex items-center gap-3 py-3">
                   <span
@@ -393,67 +420,81 @@ export function CategoryManager({
                   >
                     <Icon className="h-5 w-5" />
                   </span>
-
-                  {renaming ? (
-                    <form
-                      className="flex min-w-0 flex-1 flex-wrap items-end gap-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void rename(category);
-                      }}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <TextField
-                          label={t("finance.categories.name")}
-                          value={renameValue}
-                          maxLength={40}
-                          onChange={(event) => setRenameValue(event.target.value)}
-                        />
+                  {confirmingDelete ? (
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+                      <p className="min-w-0 flex-1 text-body-medium text-on-surface-variant">
+                        {t("finance.categories.deleteConfirm", { name: category.nombre })}
+                      </p>
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="text"
+                          disabled={deleting}
+                          onClick={() => setDeleteTarget(null)}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          loading={deleting}
+                          onClick={() => void remove()}
+                        >
+                          {t("finance.categories.delete")}
+                        </Button>
                       </div>
-                      <Button size="sm" type="submit" loading={savingRename}>
-                        {t("common.save")}
-                      </Button>
-                      <Button size="sm" variant="text" onClick={() => setRenameId(null)}>
-                        {t("common.cancel")}
-                      </Button>
-                    </form>
+                    </div>
                   ) : (
                     <>
-                      <div className="min-w-0 flex-1">
-                        <span
-                          title={category.nombre}
-                          className="block truncate text-body-large text-on-surface"
-                        >
-                          {category.nombre}
-                        </span>
-                        <span className="block text-body-small text-on-surface-variant">
-                          {productCountLabel(category.product_count)}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center">
-                        <IconButton
-                          label={t("finance.categories.rename")}
-                          onClick={() => {
-                            setRenameId(category.id);
-                            setRenameValue(category.nombre);
-                            setError(null);
-                            setRetryFn(null);
-                          }}
-                        >
-                          <Pencil aria-hidden="true" className="h-5 w-5" />
-                        </IconButton>
-                        <IconButton
-                          label={t("finance.categories.delete")}
-                          tone="danger"
-                          onClick={() => {
-                            setDeleteTarget(category);
-                            setError(null);
-                            setRetryFn(null);
-                          }}
-                        >
-                          <Trash2 aria-hidden="true" className="h-5 w-5" />
-                        </IconButton>
-                      </div>
+                  <div className="min-w-0 flex-1">
+                    <span
+                      title={category.nombre}
+                      className="block truncate text-body-large text-on-surface"
+                    >
+                      {category.nombre}
+                    </span>
+                    <span className="block text-body-small text-on-surface-variant">
+                      {productCountLabel(category.product_count)}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center">
+                    <IconButton
+                      label={t("finance.categories.edit")}
+                      onClick={(event) => {
+                        editTriggerRef.current = event.currentTarget;
+                        setEditTarget(category);
+                        setEditName(category.nombre);
+                        setEditIcon(category.icono);
+                        setEditColor(category.color_rol);
+                        setEditError(null);
+                        setError(null);
+                        setRetryFn(null);
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-container-high"
+                      >
+                        <Pencil style={{ width: iconSize.sm, height: iconSize.sm }} />
+                      </span>
+                    </IconButton>
+                    <IconButton
+                      label={t("finance.categories.delete")}
+                      tone="danger"
+                      onClick={() => {
+                        setDeleteTarget(category);
+                        setError(null);
+                        setRetryFn(null);
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-container-high"
+                      >
+                        <Trash2 style={{ width: iconSize.sm, height: iconSize.sm }} />
+                      </span>
+                    </IconButton>
+                  </div>
                     </>
                   )}
                 </li>
@@ -462,6 +503,59 @@ export function CategoryManager({
           </ul>
         </Card>
       ) : null}
+
+      <Dialog
+        open={editTarget !== null}
+        title={t("finance.categories.editTitle")}
+        onClose={closeEdit}
+        closeLabel={t("common.close")}
+        closeDisabled={savingEdit}
+      >
+        {editTarget ? (
+          <div className="space-y-4">
+            <ErrorMessage
+              message={editError}
+              action={
+                editError ? (
+                  <Button size="sm" variant="text" onClick={() => void saveEdit()}>
+                    {t("common.retry")}
+                  </Button>
+                ) : null
+              }
+            />
+            <TextField
+              id="edit-category-name"
+              label={t("finance.categories.name")}
+              value={editName}
+              maxLength={40}
+              disabled={savingEdit}
+              onChange={(event) => setEditName(event.target.value)}
+            />
+            <IconPicker
+              value={editIcon}
+              onChange={setEditIcon}
+              label={t("finance.categories.icon")}
+              labels={iconLabels}
+              disabled={savingEdit}
+            />
+            <ColorPicker
+              value={editColor}
+              onChange={setEditColor}
+              label={t("finance.categories.color")}
+              labels={colorLabels}
+              disabled={savingEdit}
+            />
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="text" disabled={savingEdit} onClick={closeEdit}>
+                {t("common.cancel")}
+              </Button>
+              <Button loading={savingEdit} onClick={() => void saveEdit()}>
+                {t("common.save")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

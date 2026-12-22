@@ -537,6 +537,8 @@
       "create": "New category",
       "settings": "Settings",
       "rename": "Rename",
+      "edit": "Edit",
+      "editTitle": "Edit category",
       "delete": "Delete",
       "deleteConfirm": "Delete \"{name}\"? It will no longer be offered for new records; its history and totals are kept.",
       "archive": "Archive",

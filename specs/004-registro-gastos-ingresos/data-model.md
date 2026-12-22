@@ -48,7 +48,8 @@ Clasificación del catálogo familiar.
 - `icono` y `color_rol` se validan contra `shared/finance/category-catalog.json`.
 - Las categorías eliminadas lógicamente (`archived_at` no nulo) no se ofrecen para nuevas altas ni
   aparecen en **Ajustes**, pero siguen existiendo para los movimientos históricos. No existe una acción
-  de UI **Archivar** separada: **Eliminar** aplica este borrado lógico.
+  de UI **Archivar** separada: **Eliminar** aplica este borrado lógico y deja los movimientos visibles
+  en Movimientos y en los totales con su nombre histórico (actualizado el 2026-12-22).
 
 **Seed** (`seed_key`):
 - Gastos: `food` (Alimentación, `utensils`), `home` (Hogar, `home`), `transport` (Transporte, `car`),
@@ -200,7 +201,7 @@ can_close(period) =
 | Crear movimiento | ✅ | ✅ |
 | Editar/borrar movimiento propio | ✅ | ✅ (si el período es editable) |
 | Editar/borrar movimiento ajeno | ✅ | ❌ |
-| Crear/renombrar/eliminar lógicamente categoría | ✅ | ❌ |
+| Crear/editar/eliminar lógicamente categoría | ✅ | ❌ |
 | Crear producto al vuelo | ✅ | ✅ |
 | Cerrar mes | ✅ | ❌ |
 | Recibir avisos de cierre / push | ✅ | ❌ |
@@ -225,7 +226,7 @@ active ──delete (logical, archived_at)──> deleted
 ```
 
 - `deleted` (`archived_at` no nulo) no se ofrece en el alta ni aparece en **Ajustes**; los movimientos
-  existentes la conservan con nombre y totales.
+  existentes siguen visibles en Movimientos y la conservan con nombre y totales.
 - La UI llama **Eliminar** a esta transición (no existe **Archivar** en la UI); el backend reutiliza
   `POST /categories/{id}/archive` como operación de borrado lógico.
 - No hay restauración/desarchivado en esta spec (se puede añadir después sin migración).
@@ -278,12 +279,14 @@ step 1 (categorías) ──tap categoría──> step 2 (fecha · producto · de
 |--------------|------|-------|
 | `categoryScreen` | `"create" \| "settings" \| null` | Local; abre la pantalla de alta o **Ajustes** dentro del wizard sin cambiar `step` ni el borrador. |
 | `categoryScreenTipo` | `expense \| income` | Tipo local de la pantalla abierta; se inicializa con el `tipo` activo del paso 1. Cambiarlo dentro de la pantalla no altera el `tipo` activo del wizard al cerrar. |
-| `categories` | `Category[]` | Revalidada tras crear/renombrar/eliminar lógicamente con `invalidateCategories(userId)` y `refreshCategories`; incluye solo activas o se filtra `archived_at === null` para **Ajustes**. |
+| `categories` | `Category[]` | Revalidada tras crear/editar/eliminar lógicamente con `invalidateCategories(userId)` y `refreshCategories`; incluye solo activas o se filtra `archived_at === null` para **Ajustes**. |
 | `categoryGrid` | UI | Cada tarjeta muestra exactamente dos líneas centradas: icono en línea 1 y nombre en línea 2; el nombre se trunca con elipsis en esa línea y conserva el nombre completo accesible (`title`/`accessibilityLabel`). Sin más contenido. |
 | Botones del paso 1 | UI | Al final del listado, fuera de la rejilla, **Nueva categoría** y **Ajustes**; visibles solo para administradores y ocultos en `readOnly`. No existe tarjeta **Nueva categoría** ni «Otros» dentro de la rejilla. |
-| Pantalla `Nueva categoría` | UI | Contiene solo la sección de tipo de movimiento y la tarjeta de nombre, icono y color con guardar/cancelar/cerrar; sin listado ni acciones de renombrar/eliminar/archivar ni alta duplicada. Al crear: `POST /categories`, refresco, cierre y vuelta al paso 1 con borrador y tipo activos intactos. |
-| Pantalla `Ajustes` | UI | Contiene la sección de tipo de movimiento y el listado de categorías activas de ese tipo. Cada categoría ocupa una fila: icono, bloque de texto de dos líneas (título y cantidad de productos desde `product_count`) y botones de icono **Renombrar** (`Pencil`) y **Eliminar** (`Trash2`). Sin **Archivar** ni **Nueva categoría** en el listado. |
-| `Eliminar` | Acción | Confirmación dentro de la pantalla que nombra la categoría y explica que el histórico se conserva; llama al borrado lógico existente (`POST /categories/{id}/archive` → `archived_at`), invalida/refresca el catálogo y retira la categoría de **Ajustes** y del wizard. |
+| Pantalla `Nueva categoría` | UI | Contiene solo la sección de tipo de movimiento y la tarjeta de nombre, icono y color con guardar/cancelar/cerrar; sin listado ni acciones de editar/eliminar/archivar ni alta duplicada. Al crear: `POST /categories`, refresco, cierre y vuelta al paso 1 con borrador y tipo activos intactos. |
+| Pantalla `Ajustes` | UI | Contiene la sección de tipo de movimiento y el listado de categorías activas de ese tipo. Cada categoría ocupa una fila: icono, bloque de texto de dos líneas (título y cantidad de productos desde `product_count`) y botones compactos de icono **Editar** (`Pencil`) y **Eliminar** (`Trash2`), con contenedor visual 32/icono 18 y área táctil 48. Sin **Archivar** ni **Nueva categoría** en el listado. |
+| `editCategory` / `editForm` | UI | `Category` seleccionada y campos locales de edición (`nombre`, `icono`, `color_rol`) en el modal **Editar categoría**; se inicializan con los valores actuales. Guardar llama a `PATCH /categories/{id}` con los tres campos; cancelar/cerrar descarta sin API. Error local en el modal con reintento. |
+| `Editar` | Acción | Abre el modal **Editar categoría** en web y móvil con nombre, icono y color; al guardar invalida/refresca la caché, actualiza la fila y la cuadrícula y conserva los movimientos históricos; devuelve el foco al botón **Editar**. |
+| `Eliminar` | Acción | Confirmación dentro de la pantalla que nombra la categoría y explica que el histórico se conserva; llama al borrado lógico existente (`POST /categories/{id}/archive` → `archived_at`), invalida/refresca el catálogo y retira la categoría de **Ajustes** y del wizard; los movimientos no se modifican y siguen visibles en Movimientos y en los totales con su nombre histórico. |
 | `categoryScreen` contenedor | UI | Panel modal limitado a la altura visible con cuerpo desplazable y adaptación al teclado (web: `max-height` + scroll; móvil: `KeyboardAvoidingView` + `ScrollView`); título y cierre permanecen visibles. Aplica a ambas pantallas. |
 
 Las pantallas reutilizan `CategoryManager`/`CategoryManagerDialog` y las operaciones existentes
@@ -330,9 +333,14 @@ bandeja y en el contador; no se persisten en `Notification`.
   nombre se trunca en la segunda línea conservando el nombre completo accesible (FR-003/SC-012).
 - La pantalla de **Nueva categoría** solo muestra tipo, nombre, icono y color, sin listado (FR-059).
 - **Ajustes** muestra solo categorías activas, una por fila, con icono, título y cantidad de productos
-  en dos líneas de texto y botones de icono **Renombrar**/**Eliminar** (FR-031/FR-059/SC-012).
-- **Eliminar** aplica borrado lógico y retira la categoría del wizard y de **Ajustes** conservando
-  movimientos históricos, nombre y totales; no existe acción **Archivar** (FR-031/FR-033/FR-059).
+  en dos líneas de texto y botones compactos de icono **Editar**/**Eliminar** (contenedor visual 32,
+  icono 18, área táctil 48, nombre accesible) (FR-031/FR-059/SC-012).
+- **Editar** abre un modal con nombre, icono y color y guarda con `PATCH /categories/{id}` (ya admite
+  `nombre`, `icono` y `color_rol`); conserva movimientos históricos y el borrador del wizard
+  (FR-031/FR-059/SC-012).
+- **Eliminar** aplica borrado lógico a la categoría y la retira del wizard y de **Ajustes**; los
+  movimientos no se modifican y siguen visibles en Movimientos y en los totales con su nombre histórico;
+  no existe acción **Archivar** (FR-031/FR-033/FR-059).
 - Ambas pantallas permanecen dentro del área visible con desplazamiento interno y se adaptan al teclado
   (FR-059/SC-012).
 - Las escrituras fuera de la ventana se rechazan aunque no vengan de la UI (FR-026).

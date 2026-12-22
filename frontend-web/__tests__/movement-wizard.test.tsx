@@ -379,7 +379,7 @@ describe("web movement wizard", () => {
     expect(dialog.open).toBe(true);
     expect(within(dialog).getByRole("heading", { name: "Nueva categoría" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Alimentación" })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Renombrar" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Archivar" })).not.toBeInTheDocument();
 
@@ -421,7 +421,7 @@ describe("web movement wizard", () => {
     expect(within(dialog).queryByRole("button", { name: "Nueva categoría" })).not.toBeInTheDocument();
 
     const row = within(dialog).getByText("Alimentación").closest("li") as HTMLElement;
-    expect(within(row).getByRole("button", { name: "Renombrar" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Editar" })).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
   });
 
@@ -461,7 +461,7 @@ describe("web movement wizard", () => {
     const row = (await within(dialog).findByText("Transporte")).closest("li") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Eliminar" }));
     const confirmation = within(dialog).getByText(/¿Eliminar «Transporte»\?/);
-    const confirmCard = confirmation.closest("section") as HTMLElement;
+    const confirmCard = confirmation.closest("li") as HTMLElement;
     fireEvent.click(within(confirmCard).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => expect(mockedApi.archiveCategory).toHaveBeenCalledWith("cat-transport"));

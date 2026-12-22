@@ -537,6 +537,8 @@
       "create": "Nueva categoría",
       "settings": "Ajustes",
       "rename": "Renombrar",
+      "edit": "Editar",
+      "editTitle": "Editar categoría",
       "delete": "Eliminar",
       "deleteConfirm": "¿Eliminar «{name}»? Dejará de ofrecerse para nuevos registros; su historial y sus totales se conservan.",
       "archive": "Archivar",

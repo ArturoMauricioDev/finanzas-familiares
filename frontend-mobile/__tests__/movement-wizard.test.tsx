@@ -369,7 +369,7 @@ describe("mobile movement wizard", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Nueva categoría" }));
     expect(await screen.findByRole("header", { name: "Nueva categoría" })).toBeTruthy();
     expect(screen.getAllByText("Alimentación")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Renombrar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Archivar" })).toBeNull();
     expect(screen.queryByText("Guardar categoría")).toBeTruthy();
@@ -411,7 +411,7 @@ describe("mobile movement wizard", () => {
     expect(await screen.findByRole("header", { name: "Ajustes" })).toBeTruthy();
     await waitFor(() => expect(screen.getByText("4 productos")).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Archivar" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Renombrar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Eliminar" })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Cerrar" }));

@@ -315,7 +315,7 @@ test.describe("Movimientos (e2e)", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "Nueva categoría" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Alimentación" })).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Renombrar" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Editar" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Eliminar" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Archivar" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Nueva categoría" })).toHaveCount(0);
@@ -403,30 +403,79 @@ test.describe("Movimientos (e2e)", () => {
       categoryName,
     );
     await expect(row.getByText("Sin productos")).toBeVisible();
-    await expect(row.getByRole("button", { name: "Renombrar" })).toBeVisible();
+    const editButton = row.getByRole("button", { name: "Editar" });
+    await expect(editButton).toBeVisible();
     await expect(row.getByRole("button", { name: "Eliminar" })).toBeVisible();
+    const editBox = await editButton.boundingBox();
+    expect(editBox).not.toBeNull();
+    expect(editBox!.width).toBeGreaterThanOrEqual(44);
+    expect(editBox!.height).toBeGreaterThanOrEqual(44);
+    const visualBox = await editButton.locator("span").boundingBox();
+    expect(visualBox).not.toBeNull();
+    expect(visualBox!.width).toBeLessThanOrEqual(32);
+    expect(visualBox!.height).toBeLessThanOrEqual(32);
+    const iconBox = await editButton.locator("svg").boundingBox();
+    expect(iconBox).not.toBeNull();
+    expect(iconBox!.width).toBeLessThanOrEqual(18);
 
-    await row.getByRole("button", { name: "Renombrar" }).click();
-    const renameForm = dialog.locator("li form");
-    await expect(renameForm.getByLabel("Nombre")).toHaveValue(categoryName);
-    await renameForm.getByRole("button", { name: "Cancelar" }).click();
-    await expect(row).toBeVisible();
-    await row.getByRole("button", { name: "Eliminar" }).click();
+    await editButton.click();
+    const editDialog = page.getByRole("dialog", { name: "Editar categoría" });
+    await expect(editDialog).toBeVisible();
+    await expect(editDialog.getByRole("heading", { name: "Editar categoría" })).toBeVisible();
+    const editName = editDialog.getByLabel("Nombre");
+    await expect(editName).toHaveValue(categoryName);
+    await expect(editName).toBeFocused();
+    await editName.fill("No guardar");
+    await editDialog.getByRole("button", { name: "Cancelar" }).click();
+    await expect(editDialog).toBeHidden();
+    await expect(row).toContainText(categoryName);
+    await expect(editButton).toBeFocused();
 
-    const confirmation = dialog
-      .locator("section")
-      .filter({ hasText: `¿Eliminar «${categoryName}»?` });
+    const editedName = `Editada ${suffix}`;
+    await editButton.click();
+    await expect(editDialog).toBeVisible();
+    await editDialog.getByLabel("Nombre").fill(editedName);
+    await editDialog.getByRole("button", { name: "Coche" }).click();
+    await editDialog.getByRole("button", { name: "Principal" }).click();
+    await editDialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(editDialog).toBeHidden();
+    await expect(dialog.locator("li").filter({ hasText: editedName })).toBeVisible();
+
+    const categoriesResponse = await request.get(`${API_URL}/api/v1/categories?tipo=expense`, {
+      headers: authHeaders(admin.access_token),
+    });
+    expect(categoriesResponse.status(), await categoriesResponse.text()).toBe(200);
+    const updatedCategory = (await categoriesResponse.json()).items.find(
+      (item: { id: string }) => item.id === category.id,
+    ) as { nombre: string; icono: string; color_rol: string };
+    expect(updatedCategory).toMatchObject({
+      nombre: editedName,
+      icono: "car",
+      color_rol: "primary",
+    });
+
+    const editedRow = dialog.locator("li").filter({ hasText: editedName });
+    await editedRow.getByRole("button", { name: "Eliminar" }).click();
+
+    const confirmation = editedRow.filter({ hasText: `¿Eliminar «${editedName}»?` });
     await expect(confirmation).toBeVisible();
     await expect(confirmation).toContainText(
       "Dejará de ofrecerse para nuevos registros; su historial y sus totales se conservan.",
     );
     await confirmation.getByRole("button", { name: "Eliminar" }).click();
-    await expect(row).toHaveCount(0);
+    await expect(editedRow).toHaveCount(0);
     await dialog.getByRole("button", { name: "Cerrar" }).click();
     await expect(dialog).toBeHidden();
 
-    await expect(page.getByRole("button", { name: categoryName })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: editedName })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Otros" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Ajustes" }).click();
+    const reopened = page.getByRole("dialog", { name: "Ajustes" });
+    await expect(reopened).toBeVisible();
+    await expect(reopened.locator("li").filter({ hasText: editedName })).toHaveCount(0);
+    await reopened.getByRole("button", { name: "Cerrar" }).click();
+    await expect(reopened).toBeHidden();
 
     const preserved = await request.get(`${API_URL}/api/v1/movements/${movement.id}`, {
       headers: authHeaders(admin.access_token),
@@ -436,12 +485,16 @@ test.describe("Movimientos (e2e)", () => {
       monto: string;
       category: { nombre: string };
     };
-    expect(stored.category.nombre).toBe(categoryName);
+    expect(stored.category.nombre).toBe(editedName);
     expect(stored.monto).toBe("199.50");
 
     await page.goto("/movements");
     await expect(page.getByText(note)).toBeVisible();
-    await expect(page.getByText(categoryName)).toBeVisible();
+    await expect(page.getByText(editedName)).toBeVisible();
+    await page.getByRole("button", { name: "Filtros" }).click();
+    await expect(
+      page.getByLabel("Categoría").locator("option").filter({ hasText: editedName }),
+    ).toHaveCount(0);
   });
 
   test("un miembro no ve Nueva categoría ni Ajustes y el gestor directo explica adminOnly", async ({

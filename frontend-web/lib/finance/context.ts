@@ -61,17 +61,20 @@ export function refreshCategories(userId: UserKey): Promise<Category[]> {
   if (pending) return pending;
 
   const version = categoriesVersion.get(userId) ?? 0;
-  const request = api
+  const request: Promise<Category[]> = api
     .listCategories()
     .then((response) => {
-      if ((categoriesVersion.get(userId) ?? 0) === version) {
-        categoriesMemory.set(userId, response.items);
-        writeCategoriesCache(userId, response.items);
+      if ((categoriesVersion.get(userId) ?? 0) !== version) {
+        // A mutation invalidated the catalog while this request was in flight:
+        // fetch again instead of returning the stale list to the caller.
+        return refreshCategories(userId);
       }
+      categoriesMemory.set(userId, response.items);
+      writeCategoriesCache(userId, response.items);
       return response.items;
     })
     .finally(() => {
-      categoriesInflight.delete(userId);
+      if (categoriesInflight.get(userId) === request) categoriesInflight.delete(userId);
     });
   categoriesInflight.set(userId, request);
   return request;
@@ -83,6 +86,7 @@ export function invalidateCategories(userId: UserKey): void {
   categoriesVersion.set(userId, (categoriesVersion.get(userId) ?? 0) + 1);
   categoriesMemory.delete(userId);
   clearCategoriesCache(userId);
+  categoriesInflight.delete(userId);
 }
 
 /** Resets in-memory state between tests. */

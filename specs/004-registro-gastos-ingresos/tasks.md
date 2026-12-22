@@ -1117,3 +1117,79 @@ Task: "specs/004-registro-gastos-ingresos/ux-checklist.md: veredicto de accesibi
 - Móvil: `pnpm run lint` sin errores (24 warnings preexistentes), `pnpm run typecheck` correcto y `pnpm test --runInBand` → **41 suites, 276 tests passed** (validación por RNTL; sin `adb`/emulador).
 - E2E dirigido: `pnpm test:e2e --grep "Inicio|Notificaciones en Perfil|Navegación responsive|Ajustes y Perfil"` → **14 passed** (Home sin botones retirados, orden **Perfil** / **Notificaciones**, a11y y responsive).
 - Documentación: `ux-checklist.md` actualizado con el orden de pestañas y el retiro de botones de Home; `quickstart.md`, `contracts/movement-wizard.md`, `data-model.md`, `research.md` y `plan.md` alineados.
+
+---
+
+## Phase 21: Enmienda 2026-12-22 — Ajustes: edición en modal y acciones compactas (FR-031, FR-033, FR-059, SC-012)
+
+**Goal**: en el listado de **Ajustes** (web y móvil), reducir visualmente los botones **Editar** y
+**Eliminar** de cada fila manteniendo un área táctil ≥ 44; hacer que **Editar** abra un modal con
+nombre, icono y color de la categoría; y conservar **Eliminar** como borrado lógico de la categoría que
+retira la fila de **Ajustes** y del wizard sin ocultar ni modificar los movimientos históricos. Sin
+cambios de backend, API, datos, dependencias ni tokens.
+
+**Independent Test**: como administrador, abrir **Ajustes** en web y móvil, comprobar que cada fila
+muestra botones compactos **Editar**/**Eliminar** con nombre accesible y touch ≥ 44; pulsar **Editar**,
+ver el modal con nombre, icono y color actuales, cambiar los tres valores, guardar y comprobar fila y
+cuadrícula actualizadas y movimientos intactos; cancelar sin cambios; pulsar **Eliminar**, confirmar y
+comprobar que la categoría desaparece de **Ajustes** y del wizard mientras sus movimientos siguen
+visibles en Movimientos y en los totales.
+
+**Base**: complementa las fases 9, 19 y 20 sin renumerar tareas anteriores (T001–T257 quedan como están).
+Tareas de la enmienda: T258–T263. Referencias: `specs/004-registro-gastos-ingresos/plan.md`
+(Enmienda 2026-12-22 — Ajustes y Fase L), `spec.md` (FR-031, FR-033, FR-059, SC-012), `research.md`
+R34/R35/R38 y R49–R52, `data-model.md` (Catálogo en el paso 1, Nueva categoría y Ajustes) y
+`contracts/movement-wizard.md` §9/§11, y `quickstart.md` escenarios 6 y 13.
+
+### Copy compartido (US4)
+
+- [X] T258 [P] [US4] Añadir a `shared/i18n/es.json` y `shared/i18n/en.json` las claves `finance.categories.edit` (**Editar**/Edit) y `finance.categories.editTitle` (**Editar categoría**/Edit category); retirar el uso de `finance.categories.rename` en la UI (mantener la clave si otras pruebas la referencian o actualizarlas); ejecutar `node scripts/generate-shared.mjs` y comprobar `node scripts/check-shared.mjs` (FR-031, FR-059, SC-012).
+
+### Web: modal de edición y botones compactos (US4)
+
+- [X] T259 [P] [US4] En `frontend-web/components/finance/CategoryManager.tsx` (modo `settings`) sustituir la edición inline por un modal `Dialog` titulado `finance.categories.editTitle` con `TextField` de **Nombre** (`maxLength={40}`, validación de no vacío) y los selectores `IconPicker`/`ColorPicker` existentes con los valores actuales; **Guardar** llama a `api.updateCategory(category.id, { nombre, icono, color_rol })` (icono/color del catálogo cerrado), invalida la caché, actualiza fila y cuadrícula, cierra el modal, devuelve el foco al botón **Editar** y muestra `finance.categories.updated`; **Cancelar**/cerrar/Escape no llama a la API; error con **Reintentar** dentro del modal sin cerrarlo; conservar movimientos y borrador del wizard. Reducir los botones de fila a un contenedor visual de 32 con icono de 18 dentro de un área táctil `min-h-12 min-w-12` (≥ 44), sin texto visible, con `aria-label` **Editar**/**Eliminar** (`finance.categories.edit`/`delete`). Actualizar `frontend-web/__tests__/category-manager.test.tsx`: botones **Editar**/**Eliminar** compactos y accesibles, abrir modal, valores iniciales, guardar con los tres campos, cancelar sin API, error con reintento y foco, eliminar conserva movimientos (FR-031, FR-033, FR-059, SC-012; depende de T258).
+- [X] T260 [P] [US4] En `frontend-mobile/components/finance/CategoryManager.tsx` (modo `settings`) sustituir la edición inline por un `Dialog` titulado `finance.categories.editTitle` con `Field` de **Nombre** (`maxLength={40}`, validación de no vacío) y los selectores `IconPicker`/`ColorPicker` existentes con los valores actuales; **Guardar** llama a `api.updateCategory(category.id, { nombre, icono, color_rol })`, invalida la caché, actualiza fila y cuadrícula, cierra el modal, devuelve el foco al botón **Editar** y muestra `finance.categories.updated`; **Cancelar**/cerrar no llama a la API; error con **Reintentar** dentro del modal sin cerrarlo; conservar movimientos y borrador del wizard. Reducir los botones de fila a un contenedor visual circular de 32 (`spacing[8]`) con icono `iconSize.sm` (18) dentro de un `Pressable` de 48 (`touchTarget.min`) con `hitSlop`, sin texto visible, con `accessibilityLabel` **Editar**/**Eliminar**. Actualizar `frontend-mobile/__tests__/category-manager.test.tsx`: botones compactos con touch ≥ 44 y nombres accesibles, modal de edición con campos actuales, guardar/cancelar/error y conservación de movimientos (FR-031, FR-033, FR-059, SC-012; depende de T258).
+
+### E2E, documentación y verificación (US4)
+
+- [X] T261 [P] [US4] Actualizar `frontend-web/e2e/specs/finance.spec.ts` y `frontend-web/e2e/specs/a11y-keyboard.spec.ts`: sustituir expectativas de **Renombrar** por **Editar**; comprobar botones compactos **Editar**/**Eliminar** con nombre accesible y área táctil ≥ 44; abrir **Ajustes**, pulsar **Editar**, verificar el modal con nombre/icono/color, guardar y ver los cambios en la fila y la cuadrícula; cancelar/Escape no guarda y devuelve el foco; confirmar que **Eliminar** deja de mostrar la categoría pero sus movimientos siguen visibles en Movimientos y en los totales; comprobar que no hay desbordes a 320 px (FR-031, FR-033, FR-059, SC-012; depende de T259–T260).
+- [X] T262 [P] [US4] Actualizar `specs/004-registro-gastos-ingresos/ux-checklist.md` con el veredicto de accesibilidad de los botones compactos (touch ≥ 44, nombre accesible) y del modal **Editar categoría** (foco, teclado, error, retorno de foco), y comprobar la alineación de `quickstart.md` escenarios 6 y 13, `contracts/movement-wizard.md` §9/§11 y `data-model.md` (FR-031, FR-033, FR-059, SC-012; depende de T258).
+- [X] T263 [US4] Verificar la enmienda: guardas (`check-shared`, `check-ui`, `check-contrast`, `git diff --check`), `lint`, `typecheck` y `test` en web y móvil, y e2e dirigido de Categorías/Ajustes/Accesibilidad/responsive; registrar resultados en `specs/004-registro-gastos-ingresos/tasks.md` y marcar T258–T263 como completadas (FR-031, FR-033, FR-059, SC-012; depende de T258–T262).
+
+### Dependencias y paralelismo de la enmienda
+
+- T258 es la base de copy para web y móvil; T259 y T260 pueden ejecutarse en paralelo tras T258.
+- T261 depende de T259–T260; T262 es documentación independiente tras T258; T263 es la verificación final y depende de T258–T262.
+- **Paralelizable por archivo**: `shared/i18n/{es,en}.json` + artefactos (T258), `frontend-web/components/finance/CategoryManager.tsx` + `frontend-web/__tests__/category-manager.test.tsx` (T259), `frontend-mobile/components/finance/CategoryManager.tsx` + `frontend-mobile/__tests__/category-manager.test.tsx` (T260), e2e web (T261), `ux-checklist.md` (T262).
+- No hay tareas de backend, contrato de API, datos ni tokens: `PATCH /categories/{id}` ya admite `nombre`, `icono` y `color_rol`, y **Eliminar** sigue usando `POST /categories/{id}/archive` sin modificar movimientos.
+
+### Parallel Example: Enmienda 2026-12-22 (Ajustes: edición y acciones compactas)
+
+```bash
+# Copy compartido (base)
+Task: "shared/i18n/{es,en}.json + node scripts/generate-shared.mjs: claves edit/editTitle"
+
+# Modal y botones compactos por plataforma (archivos distintos)
+Task: "frontend-web/components/finance/CategoryManager.tsx + __tests__/category-manager.test.tsx"
+Task: "frontend-mobile/components/finance/CategoryManager.tsx + __tests__/category-manager.test.tsx"
+
+# E2E, documentación y verificación
+Task: "frontend-web/e2e/specs/{finance,a11y-keyboard}.spec.ts: modal Editar y botones compactos"
+Task: "specs/004-registro-gastos-ingresos/ux-checklist.md: accesibilidad del modal y botones"
+```
+
+### Implementation Strategy (enmienda 2026-12-22, Ajustes)
+
+1. **MVP de la enmienda**: T258–T260 (copy, modal **Editar** y botones compactos en web y móvil) para
+   cumplir FR-031/FR-059/SC-012 en paridad.
+2. **E2E y documentación**: T261–T262 (flujo real de edición/eliminación y checklist UX).
+3. **Calidad**: T263 (guardas, lint, typecheck, suites, e2e dirigido y registro de resultados); no
+   cerrar hasta que todo quede en verde.
+
+**Resultado de verificación de la Fase 21 (2026-12-22)**:
+
+- Copy y guardas: `shared/i18n/{es,en}.json` con `finance.categories.edit`/`editTitle`, artefactos regenerados; `check-shared` sincronizado, `check-ui` (149 archivos), `check-contrast` (38 pares) y `git diff --check` en verde.
+- Web: `pnpm run lint` sin errores ni warnings, `pnpm run typecheck` correcto y `pnpm test --runInBand` → **37 suites, 275 tests passed**.
+- Móvil: `pnpm run lint` sin errores (24 warnings preexistentes), `pnpm run typecheck` correcto y `pnpm test --runInBand` → **41 suites, 278 tests passed** (validación por RNTL; sin `adb`/emulador).
+- E2E dirigido: `pnpm test:e2e --grep "Ajustes|Nueva categoría y Ajustes"` → **8 passed** (modal **Editar categoría** con nombre/icono/color, cancelar y devolver foco, botones compactos con touch ≥ 44, eliminación conserva movimientos visibles, a11y y 320 px).
+- Documentación: `ux-checklist.md` actualizado con el modal y los botones compactos; `quickstart.md`, `contracts/movement-wizard.md`, `data-model.md`, `research.md` y `plan.md` alineados.

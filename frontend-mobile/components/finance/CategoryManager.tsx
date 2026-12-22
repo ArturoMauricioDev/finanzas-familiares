@@ -7,6 +7,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import {
   Button,
   Card,
+  Dialog,
   ErrorMessage,
   Field,
   IconButton,
@@ -164,9 +165,12 @@ export function CategoryManager({
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const [renameId, setRenameId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [savingRename, setSavingRename] = useState(false);
+  const [editTarget, setEditTarget] = useState<Category | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editIcon, setEditIcon] = useState("tag");
+  const [editColor, setEditColor] = useState("primary");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -260,28 +264,48 @@ export function CategoryManager({
     }
   };
 
-  const rename = async (category: Category) => {
-    const nombre = renameValue.trim();
-    if (!nombre) return;
-    setSavingRename(true);
+  const closeEdit = () => {
+    if (savingEdit) return;
+    setEditTarget(null);
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editTarget) return;
+    const nombre = editName.trim();
+    if (!nombre) {
+      setEditError(t("finance.new.validation.category"));
+      return;
+    }
+    if (!ICON_KEYS.includes(editIcon) || !COLOR_KEYS.includes(editColor)) {
+      setEditError(t("common.errorUnexpected"));
+      return;
+    }
+    const target = editTarget;
+    setSavingEdit(true);
+    setEditError(null);
     setError(null);
     setRetryFn(null);
     setMessage(null);
     try {
-      const updated = await api.updateCategory(category.id, { nombre });
+      const updated = await api.updateCategory(target.id, {
+        nombre,
+        icono: editIcon,
+        color_rol: editColor,
+      });
       const userId = (await getSession())?.user.id ?? null;
       await invalidateCategories(userId);
       setCategories((current) =>
-        current.map((item) => (item.id === category.id ? { ...item, ...updated } : item)),
+        current.map((item) => (item.id === target.id ? { ...item, ...updated } : item)),
       );
-      setRenameId(null);
+      setEditTarget(null);
+      setEditError(null);
       setMessage(t("finance.categories.updated"));
       onChanged?.();
     } catch (err) {
-      setError(toErrorDescriptor(err));
-      setRetryFn(() => () => void rename(category));
+      setEditError(errorDescriptorText(toErrorDescriptor(err), t, ""));
     } finally {
-      setSavingRename(false);
+      setSavingEdit(false);
     }
   };
 
@@ -382,30 +406,6 @@ export function CategoryManager({
 
       <SuccessMessage message={message} />
 
-      {deleteTarget ? (
-        <Card>
-          <Text style={[typeStyle("titleMedium"), { color: colors.onSurface }]}>
-            {t("finance.categories.delete")}
-          </Text>
-          <Text style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}>
-            {t("finance.categories.deleteConfirm", { name: deleteTarget.nombre })}
-          </Text>
-          <Button
-            title={t("finance.categories.delete")}
-            variant="danger"
-            loading={deleting}
-            disabled={deleting}
-            onPress={() => void remove()}
-          />
-          <Button
-            title={t("common.cancel")}
-            variant="text"
-            disabled={deleting}
-            onPress={() => setDeleteTarget(null)}
-          />
-        </Card>
-      ) : null}
-
       {loading ? <Loading message={t("app.loading")} /> : null}
 
       {!loading && visible.length === 0 ? (
@@ -420,75 +420,91 @@ export function CategoryManager({
             {visible.map((category) => {
               const Icon = getCategoryIcon(category.icono);
               const role = getColorRoleTokens(category.color_rol);
-              const renaming = renameId === category.id;
+              const confirmingDelete = deleteTarget?.id === category.id;
               return (
                 <View key={category.id} style={[styles.row, { borderColor: colors.outlineVariant }]}>
                   <View style={[styles.iconWrap, { backgroundColor: colors[role.background] }]}>
                     <Icon color={colors[role.foreground]} size={iconSize.sm} />
                   </View>
-
-                  {renaming ? (
-                    <View style={styles.renameWrap}>
-                      <Field
-                        label={t("finance.categories.name")}
-                        value={renameValue}
-                        maxLength={40}
-                        onChangeText={setRenameValue}
-                      />
-                      <View style={styles.inlineActions}>
+                  {confirmingDelete ? (
+                    <View style={styles.rowConfirm}>
+                      <Text
+                        style={[typeStyle("bodyMedium"), { color: colors.onSurfaceVariant }]}
+                      >
+                        {t("finance.categories.deleteConfirm", { name: category.nombre })}
+                      </Text>
+                      <View style={styles.deleteActions}>
                         <Button
-                          title={t("common.save")}
-                          loading={savingRename}
-                          disabled={savingRename || !renameValue.trim()}
-                          onPress={() => void rename(category)}
+                          title={t("finance.categories.delete")}
+                          variant="danger"
+                          loading={deleting}
+                          disabled={deleting}
+                          onPress={() => void remove()}
                         />
                         <Button
                           title={t("common.cancel")}
                           variant="text"
-                          disabled={savingRename}
-                          onPress={() => setRenameId(null)}
+                          disabled={deleting}
+                          onPress={() => setDeleteTarget(null)}
                         />
                       </View>
                     </View>
                   ) : (
                     <>
-                      <View style={styles.rowCopy}>
-                        <Text
-                          numberOfLines={1}
-                          ellipsizeMode="tail"
-                          accessibilityLabel={category.nombre}
-                          style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}
-                        >
-                          {category.nombre}
-                        </Text>
-                        <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
-                          {productCountLabel(category.product_count)}
-                        </Text>
+                  <View style={styles.rowCopy}>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      accessibilityLabel={category.nombre}
+                      style={[typeStyle("bodyLarge"), { color: colors.onSurface }]}
+                    >
+                      {category.nombre}
+                    </Text>
+                    <Text style={[typeStyle("bodySmall"), { color: colors.onSurfaceVariant }]}>
+                      {productCountLabel(category.product_count)}
+                    </Text>
+                  </View>
+                  <View style={styles.rowActions}>
+                    <IconButton
+                      label={t("finance.categories.edit")}
+                      onPress={() => {
+                        setEditTarget(category);
+                        setEditName(category.nombre);
+                        setEditIcon(category.icono);
+                        setEditColor(category.color_rol);
+                        setEditError(null);
+                        setError(null);
+                        setRetryFn(null);
+                      }}
+                    >
+                      <View
+                        style={[
+                          styles.actionCircle,
+                          { backgroundColor: colors.surfaceContainerHigh },
+                        ]}
+                      >
+                        <Pencil color={colors.onSurfaceVariant} size={iconSize.sm} />
                       </View>
-                      <View style={styles.rowActions}>
-                        <IconButton
-                          label={t("finance.categories.rename")}
-                          onPress={() => {
-                            setRenameId(category.id);
-                            setRenameValue(category.nombre);
-                            setError(null);
-                            setRetryFn(null);
-                          }}
-                        >
-                          <Pencil color={colors.onSurfaceVariant} size={iconSize.md} />
-                        </IconButton>
-                        <IconButton
-                          label={t("finance.categories.delete")}
-                          tone="danger"
-                          onPress={() => {
-                            setDeleteTarget(category);
-                            setError(null);
-                            setRetryFn(null);
-                          }}
-                        >
-                          <Trash2 color={colors.error} size={iconSize.md} />
-                        </IconButton>
+                    </IconButton>
+                    <IconButton
+                      label={t("finance.categories.delete")}
+                      tone="danger"
+                      onPress={() => {
+                        setDeleteTarget(category);
+                        setError(null);
+                        setRetryFn(null);
+                      }}
+                    >
+                      <View
+                        style={[
+                          styles.actionCircle,
+                          { backgroundColor: colors.surfaceContainerHigh },
+                        ]}
+                      >
+                        <Trash2 color={colors.error} size={iconSize.sm} />
                       </View>
+                    </IconButton>
+                  </View>
                     </>
                   )}
                 </View>
@@ -497,6 +513,63 @@ export function CategoryManager({
           </View>
         </Card>
       ) : null}
+
+      <Dialog
+        open={editTarget !== null}
+        title={t("finance.categories.editTitle")}
+        onClose={closeEdit}
+        closeLabel={t("common.close")}
+      >
+        {editTarget ? (
+          <View style={styles.editForm}>
+            <ErrorMessage
+              message={editError}
+              action={
+                editError ? (
+                  <Button
+                    title={t("common.retry")}
+                    variant="text"
+                    onPress={() => void saveEdit()}
+                  />
+                ) : null
+              }
+            />
+            <Field
+              label={t("finance.categories.name")}
+              value={editName}
+              maxLength={40}
+              editable={!savingEdit}
+              onChangeText={setEditName}
+            />
+            <IconPicker
+              value={editIcon}
+              onChange={setEditIcon}
+              label={t("finance.categories.icon")}
+              labels={iconLabels}
+              disabled={savingEdit}
+            />
+            <ColorPicker
+              value={editColor}
+              onChange={setEditColor}
+              label={t("finance.categories.color")}
+              labels={colorLabels}
+              disabled={savingEdit}
+            />
+            <Button
+              title={t("common.save")}
+              loading={savingEdit}
+              disabled={savingEdit}
+              onPress={() => void saveEdit()}
+            />
+            <Button
+              title={t("common.cancel")}
+              variant="text"
+              disabled={savingEdit}
+              onPress={closeEdit}
+            />
+          </View>
+        ) : null}
+      </Dialog>
     </View>
   );
 }
@@ -524,6 +597,26 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     flexShrink: 0,
+  },
+  rowConfirm: {
+    flex: 1,
+    minWidth: 0,
+    gap: spacing[2],
+  },
+  deleteActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing[2],
+  },
+  actionCircle: {
+    width: spacing[8],
+    height: spacing[8],
+    borderRadius: shape.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  editForm: {
+    gap: spacing[4],
   },
   renameWrap: {
     flex: 1,

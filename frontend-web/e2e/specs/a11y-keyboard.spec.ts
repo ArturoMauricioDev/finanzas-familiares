@@ -95,8 +95,19 @@ test.describe("Accesibilidad (teclado)", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "Ajustes" })).toBeFocused();
     await expect(dialog.getByRole("button", { name: "Archivar" })).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Renombrar" }).first()).toBeVisible();
+    const editTrigger = dialog.getByRole("button", { name: "Editar" }).first();
+    await expect(editTrigger).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Eliminar" }).first()).toBeVisible();
+
+    await editTrigger.click();
+    const editDialog = page.getByRole("dialog", { name: "Editar categoría" });
+    await expect(editDialog).toBeVisible();
+    await expect(editDialog.getByRole("heading", { name: "Editar categoría" })).toBeVisible();
+    await expect(editDialog.getByLabel("Nombre")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(editDialog).toBeHidden();
+    await expect(editTrigger).toBeFocused();
+
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(settingsTrigger).toBeFocused();

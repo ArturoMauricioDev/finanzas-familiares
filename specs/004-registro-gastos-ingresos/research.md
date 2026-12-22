@@ -48,7 +48,7 @@
   evita duplicados si la migración se reintenta y permite distinguir semilla de categorías creadas
   por el usuario.
 - **Alternatives considered**: seed solo en creación de familia (deja sin catálogo a las familias
-  existentes); seed global compartido entre familias (impide renombrar/eliminar por familia).
+  existentes); seed global compartido entre familias (impide editar/eliminar por familia).
 
 ### 5. Productos y anti-duplicados
 
@@ -302,13 +302,13 @@
 ### 26. Invalidación del catálogo tras mutaciones
 
 - **Decision**: `CategoryManager`/`MovementForm` de web y móvil llaman a `invalidateCategories(userId)`
-  después de crear, renombrar o eliminar lógicamente una categoría; la caché de familia no se invalida.
+  después de crear, editar o eliminar lógicamente una categoría; la caché de familia no se invalida.
   La siguiente apertura
   del wizard revalida con `GET /categories`.
 - **Rationale**: FR-055 y US4. Sin invalidación, el wizard podría ofrecer una categoría recién
   eliminada o no mostrar la nueva durante el resto de la sesión.
 - **Alternatives considered**: actualizar la caché local con la respuesta de la mutación (más complejo
-  para eliminar/renombrar y fácil de desincronizar con productos); TTL corto (sigue mostrando datos
+  para eliminar/editar y fácil de desincronizar con productos); TTL corto (sigue mostrando datos
   obsoletos tras la mutación).
 
 ### 27. Medición y verificación
@@ -400,7 +400,7 @@
 - **Decision**: pulsar **Nueva categoría** abre un `Dialog`/`Modal` dentro del wizard (sin navegar ni
   desmontar `MovementForm`) con dos secciones: tipo de movimiento (Gastos/Ingresos, inicializado en el
   tipo activo) y tarjeta de **Nombre, Icono y Color** con Guardar/Cancelar. No muestra listado de
-  categorías ni acciones de renombrar/eliminar/archivar ni un segundo botón de alta. Al guardar:
+  categorías ni acciones de editar/eliminar/archivar ni un segundo botón de alta. Al guardar:
   `POST /categories` con el tipo elegido, `invalidateCategories(userId)`, refresco del catálogo, cierre
   de la pantalla y vuelta al paso 1 conservando borrador y tipo activo del wizard; la categoría creada
   queda disponible y seleccionable en su tipo. Cancelar/cerrar vuelve al paso 1 sin cambios.
@@ -415,15 +415,17 @@
 - **Decision**: pulsar **Ajustes** abre una pantalla dentro del wizard con la sección de tipo de
   movimiento (inicializada en el tipo activo) y el listado de categorías activas de ese tipo. Cada
   categoría ocupa una sola fila: icono a la izquierda; bloque central de dos líneas (línea 1 título,
-  línea 2 cantidad de productos desde `product_count`); al final, botones de icono para **Renombrar**
-  (`Pencil`) y **Eliminar** (`Trash2`), con etiquetas accesibles, touch ≥ 44 y foco visible. No muestra
-  **Archivar** ni **Nueva categoría** ni insignias que añadan líneas. Renombrar se edita en la misma
-  pantalla con `PATCH /categories/{id}`; eliminar pide confirmación nombrando la categoría y llama al
-  borrado lógico. Al cerrar se vuelve al paso 1 con borrador y tipo activos intactos.
+  línea 2 cantidad de productos desde `product_count`); al final, botones compactos de icono para
+  **Editar** (`Pencil`) y **Eliminar** (`Trash2`), con etiquetas accesibles, touch ≥ 44 y foco visible
+  (actualizado el 2026-12-22: ver R49–R52). No muestra **Archivar** ni **Nueva categoría** ni insignias
+  que añadan líneas. Editar abre un modal con nombre, icono y color y guarda con
+  `PATCH /categories/{id}`; eliminar pide confirmación nombrando la categoría y llama al borrado lógico
+  (los movimientos siguen visibles en Movimientos y en los totales). Al cerrar se vuelve al paso 1 con
+  borrador y tipo activos intactos.
 - **Rationale**: FR-031/FR-033/FR-059/SC-012. Ofrece una gestión compacta, escaneable y accesible en
   web y móvil, y reutiliza el `product_count` ya presente en `GET /categories` sin cambios de API.
 - **Alternatives considered**: lista con botones de texto y badges (más alto y ruidoso, no cumple la
-  fila compacta); abrir renombrar/eliminar en diálogos anidados (complica teclado/foco dentro del
+  fila compacta); abrir editar/eliminar en diálogos anidados (complica teclado/foco dentro del
   wizard); mostrar categorías eliminadas en ajustes (el usuario pidió que dejen de aparecer).
 
 ### 35. «Eliminar» reemplaza a «Archivar» sin cambios de API
@@ -437,7 +439,9 @@
   migración nuevos.
 - **Rationale**: FR-031/FR-033/FR-059; la spec define **Eliminar** como borrado lógico y pide quitar
   **Archivar** como acción separada. Reutilizar el endpoint evita cambios de contrato y riesgos de
-  despliegue, manteniendo la autoridad de permisos en el backend.
+  despliegue, manteniendo la autoridad de permisos en el backend. Actualizado el 2026-12-22: los
+  movimientos de la categoría no se archivan ni ocultan; siguen visibles en Movimientos y en los totales
+  con su nombre histórico (R51).
 - **Alternatives considered**: añadir `DELETE /categories/{id}` físico (rompe histórico y viola
   FR-033); añadir otro endpoint de borrado lógico duplicado (contrato y backend innecesarios); mantener
   **Archivar** oculto o como alias (contradice la UI solicitada).
@@ -459,7 +463,7 @@
 
 - **Decision**: `MovementForm` mantiene `categoryScreen` (`create`/`settings`/`null`),
   `categoryScreenTipo` local y `categories`; abrir/cerrar o cambiar el tipo dentro de una pantalla no
-  cambia el `tipo` ni el `step` del wizard ni su borrador. Crear, renombrar o eliminar lógicamente
+  cambia el `tipo` ni el `step` del wizard ni su borrador. Crear, editar o eliminar lógicamente
   invalida la caché de categorías del usuario (`invalidateCategories`) y refresca la cuadrícula; el
   alta no repite `GET /categories` al alternar pestañas. Los botones y pantallas solo se ofrecen a
   administradores; el miembro no los ve y la ruta directa muestra `adminOnly`; el backend mantiene
@@ -473,13 +477,15 @@
 ### 38. Copy, accesibilidad y tokens
 
 - **Decision**: se añaden claves i18n es/en para **Ajustes** (`finance.categories.settings`),
+  **Editar** (`finance.categories.edit`), título del modal (`finance.categories.editTitle`),
   **Eliminar** (`finance.categories.delete`), confirmación de borrado lógico con nombre y conservación
   del histórico (`finance.categories.deleteConfirm`) y cantidad de productos
-  (`finance.categories.productCount`, incluyendo cero/plural); se retiran del uso UI `archive`,
-  `archived`, `archiveConfirm` y `seedBadge`. Las tarjetas y filas usan truncado con nombre completo
-  accesible, iconos decorativos con `aria-hidden` y botones de icono con
+  (`finance.categories.productCount`, incluyendo cero/plural); se retiran del uso UI `rename`,
+  `archive`, `archived`, `archiveConfirm` y `seedBadge`. Las tarjetas y filas usan truncado con nombre
+  completo accesible, iconos decorativos con `aria-hidden` y botones de icono con
   `aria-label`/`accessibilityLabel`. Se usan exclusivamente tokens y componentes existentes; el
-  encabezado de cada pantalla recibe foco al abrir y los estados usan live regions.
+  encabezado de cada pantalla recibe foco al abrir y los estados usan live regions. Actualizado el
+  2026-12-22 con R49–R52.
 - **Rationale**: FR-003/FR-059/SC-012, accesibilidad AA y sistema visual único. Evita jerga de modelo y
   mantiene etiquetas claras para acciones sin texto visible.
 - **Alternatives considered**: dejar copy «Archivar» en inglés/es (contradice la acción pedida); iconos
@@ -491,7 +497,7 @@
   de movimientos/totales; pruebas web y móvil para permisos, botones al final, ausencia de tarjeta
   **Nueva categoría** y de «Otros» en la rejilla, tarjetas de dos líneas centradas con truncado y
   nombre completo accesible, pantalla de alta sin listado ni acciones de gestión, **Ajustes** con filas
-  de una fila (icono + título/productos en dos líneas + iconos renombrar/eliminar), eliminación lógica
+  de una fila (icono + título/productos en dos líneas + iconos compactos editar/eliminar), eliminación lógica
   sin **Archivar**, borrador/tipo intactos, errores con reintento y `Dialog` desplazable con teclado
   abierto; e2e web actualizado y `jest-axe`; `check-shared`, `check-ui`, `check-contrast`, `lint`,
   `typecheck`, suites y e2e.
@@ -642,6 +648,59 @@ endpoints ni cambios de API.
   pendientes y contradicho la clarificación, que pidió solo cambiar el orden); cambiar el orden solo en
   una plataforma (rompe paridad).
 
+### 49. Edición de categoría en modal con nombre, icono y color
+
+- **Decision**: el botón **Editar** de cada fila de **Ajustes** abre un modal (`Dialog` existente) en
+  web y móvil titulado **Editar categoría** con los valores actuales de nombre, icono y color. Guardar
+  valida los mismos límites del backend (nombre no vacío, icono/color del catálogo cerrado), llama a
+  `PATCH /categories/{id}` con `{ nombre, icono, color_rol }`, invalida la caché y actualiza la fila y
+  la cuadrícula sin alterar movimientos; cancelar/cerrar no llama a la API. El modal atrapa el foco en
+  web, devuelve el foco al botón **Editar** al cerrar y muestra el error con **Reintentar** dentro del
+  modal sin cerrarlo.
+- **Rationale**: FR-031/FR-059/SC-012 y clarificación 2026-12-22; permite editar los tres atributos de
+  la categoría con el backend existente y sin perder el borrador del wizard.
+- **Alternatives considered**: mantener la edición inline solo de nombre (no cumple el modal ni la
+  edición de icono/color); navegar a otra ruta (pierde borrador y tipo activo); crear un endpoint nuevo
+  (innecesario: `CategoryUpdate` ya admite los tres campos).
+
+### 50. Botones compactos de Editar y Eliminar en Ajustes
+
+- **Decision**: los dos botones de acción de cada fila se reducen visualmente a un contenedor circular
+  de 32 (`spacing[8]`) con icono de 18 (`iconSize.sm`), sin texto visible, dentro de un área táctil de
+  48 (`touchTarget.min`/`min-h-12 min-w-12`) para cumplir el mínimo de 44 sin solaparse. Mantienen
+  nombre accesible **Editar**/**Eliminar** (`aria-label`/`accessibilityLabel`), foco visible, estados
+  deshabilitado/cargando y contraste por tokens.
+- **Rationale**: FR-059/SC-012 y petición 2026-12-22; reduce el peso visual de la fila sin sacrificar
+  accesibilidad táctil ni introducir valores fuera de tokens.
+- **Alternatives considered**: reducir el propio `Pressable`/botón por debajo de 44 (incumple
+  accesibilidad); dejar botones de 48 visuales (no responde a «más pequeños»); usar botones de texto
+  (vuelve a filas más altas y ruidosas).
+
+### 51. Eliminar categoría conserva los movimientos visibles
+
+- **Decision**: **Eliminar** sigue llamando a `POST /categories/{id}/archive` para marcar
+  `archived_at` en la categoría; la fila desaparece de **Ajustes** y del wizard. No se modifica
+  `Movement` ni se marca `deleted_at` en los movimientos: siguen visibles en Movimientos y en los
+  totales con su nombre histórico. La confirmación nombra la categoría y explica que el historial se
+  conserva. No existe acción separada **Archivar**.
+- **Rationale**: clarificación 2026-12-22 (elección «conservar visibles en historial»), FR-031/FR-033 y
+  SC-012; evita pérdida de histórico y mantiene el contrato y la autoridad del backend.
+- **Alternatives considered**: archivar/ocultar movimientos con `deleted_at` (elegido no, alteraría
+  totales e historial y exigiría cambios de backend); eliminar físicamente la categoría o movimientos
+  (rompe histórico); mantener la categoría en listados (contradice la petición).
+
+### 52. Verificación de la enmienda de Ajustes
+
+- **Decision**: pruebas web (Jest/RTL + `jest-axe` + e2e) y móvil (Jest/RNTL) para: modal de edición
+  con campos actuales, guardar con `PATCH /categories/{id}` y actualización de fila/cuadrícula,
+  cancelar sin API y retorno de foco, error dentro del modal con reintento, botones compactos con
+  nombre accesible y touch ≥ 44, **Eliminar** conserva movimientos visibles y totales, y borrador del
+  wizard intacto. Guardas `check-shared`, `check-ui`, `check-contrast`, `lint`, `typecheck` y suites/e2e.
+- **Rationale**: FR-031/FR-033/FR-059 y SC-012; cubre accesibilidad, paridad, persistencia y
+  regresiones del wizard.
+- **Alternatives considered**: probar solo componentes (no detecta foco/teclado ni flujo e2e); omitir
+  la prueba de movimientos visibles tras eliminar (riesgo de archivado accidental).
+
 ## Open Questions Resolved
 
 No quedan `NEEDS CLARIFICATION`: las decisiones de producto se resolvieron en la spec y las técnicas
@@ -657,4 +716,6 @@ filas (2026-12-21) se resuelven en R30–R40, `data-model.md` (estados de UI y m
 endpoints ni cambios de API. La enmienda 2026-12-22 (filtros plegables, notificaciones en Perfil y Home
 limpio) se resuelve en R41–R48, `data-model.md` (estado de UI de filtros, pestañas y contador, y Home
 sin botones retirados) y `contracts/movement-wizard.md` §13–§14 y Home; sin cambios de backend, API,
-datos ni tokens.
+datos ni tokens. La enmienda 2026-12-22 de **Ajustes** (modal de edición y acciones compactas) se
+resuelve en R49–R52, `data-model.md` (estado del modal y filas de Ajustes) y
+`contracts/movement-wizard.md` §9/§11; sin cambios de backend, API, datos ni tokens.

@@ -19,9 +19,9 @@ provocaría retrabajo.
   presupuesto, alerta de exceso ni flujo de reajuste (se difieren a la spec de presupuesto).
 - **Plataformas**: web y móvil en paridad.
 - **Tipos**: gastos e ingresos con catálogos **separados**; los ingresos **no** tienen segundo nivel.
-- **Categorías**: semilla por defecto; el administrador crea, renombra, elige icono y color y elimina
-  lógicamente (conservando los movimientos históricos). Son de la familia (compartidas). Dos niveles:
-  **categoría > producto**.
+- **Categorías**: semilla por defecto; el administrador crea, edita nombre, icono y color en un modal y
+  elimina lógicamente (conservando los movimientos visibles en el historial y los totales). Son de la
+  familia (compartidas). Dos niveles: **categoría > producto**.
 - **Producto**: catálogo vivo, pertenece a una sola categoría, lo crean los integrantes al escribir con
   sugerencia anti-duplicados; es filtrable y reutilizable. No se archiva en esta spec.
 - **Campos del movimiento**: monto, tipo, categoría, fecha, descripción/nota y autor (automático). El producto
@@ -87,7 +87,7 @@ Decisiones sobre el arranque rápido y el catálogo del wizard de movimiento en 
 - **Precalentamiento**: en web, la lista de Movimientos precarga la ruta `/movements/new` y calienta el
   contexto compartido; en móvil, la pestaña de Movimientos calienta el mismo contexto antes de abrir el
   wizard.
-- **Invalidación**: crear, renombrar o eliminar una categoría limpia la caché de categorías del usuario
+- **Invalidación**: crear, editar o eliminar una categoría limpia la caché de categorías del usuario
   para que la siguiente apertura revalide; la caché de familia se conserva.
 - **Fallos**: si la revalidación falla con datos cacheados disponibles, el wizard conserva el catálogo
   cacheado (comportamiento offline de la spec); si no hay caché, mantiene los estados de carga, error
@@ -113,13 +113,13 @@ Decisiones sobre la disposición en tarjetas de las categorías del paso 1 (sin 
 - Q: ¿El layout de dos líneas se aplica también a la casilla «Nueva categoría»? → A: Actualizado el 2026-12-21: la casilla «Nueva categoría» se retira de la cuadrícula; el layout de dos líneas aplica solo a las tarjetas de categoría, mientras que **Nueva categoría** y **Ajustes** son botones al final del listado.
 - Q: ¿Cómo deben alinearse el icono y el texto dentro de la tarjeta? → A: Centrados horizontalmente, en web y móvil.
 - Q: ¿Qué debe ocurrir al pulsar eliminar en una categoría que ya tiene movimientos? → A: Se retira la acción **Archivar**; **Eliminar** hace el borrado lógico de la categoría conservando los movimientos históricos, su nombre y los totales, y la categoría deja de aparecer en el listado del wizard.
-- Q: ¿Qué debe mostrar la segunda línea de cada fila de categoría en **Ajustes**? → A: La cantidad de productos; cada categoría ocupa una sola fila con el icono, un bloque de texto de dos líneas (título y cantidad de productos) y los botones de renombrar y eliminar.
+- Q: ¿Qué debe mostrar la segunda línea de cada fila de categoría en **Ajustes**? → A: La cantidad de productos; cada categoría ocupa una sola fila con el icono, un bloque de texto de dos líneas (título y cantidad de productos) y los botones compactos de editar y eliminar (actualizado el 2026-12-22).
 - Q: ¿Dónde se abren las pantallas de agregar categoría y **Ajustes**? → A: Dentro del wizard, como vistas/diálogos de pantalla completa, sin perder el borrador ni el tipo activo; al cerrar o crear se vuelve al paso 1.
 
 ### Session 2026-12-22
 
-Decisiones sobre el ancho de los botones de gestión del paso 1, la sección de filtros de Movimientos y las
-notificaciones en Perfil (sin cambios de contrato).
+Decisiones sobre el ancho de los botones de gestión del paso 1, la gestión de categorías en **Ajustes**,
+la sección de filtros de Movimientos y las notificaciones en Perfil (sin cambios de contrato).
 
 - Q: ¿Cómo deben ocupar el ancho del contenedor los botones **Nueva categoría** y **Ajustes** en el paso 1? → A: Apilados y cada uno al 100 % del ancho del contenedor, en web y móvil; uno debajo del otro, con el texto completo visible y área táctil ≥ 44.
 - Q: ¿La sección de filtros que se muestra y oculta con el botón incluye también el campo de búsqueda o solo los filtros de categoría, producto e integrante? → A: Todos los filtros y la búsqueda: la sección plegable agrupa categoría, producto, integrante y búsqueda; al ocultarla desaparecen todos los controles de filtrado y la búsqueda.
@@ -132,6 +132,9 @@ notificaciones en Perfil (sin cambios de contrato).
 - Q: ¿Abrir la pestaña Notificaciones debe marcar automáticamente las notificaciones como leídas o conservar el marcado manual actual? → A: Conservar el marcado manual: abrir la pestaña no cambia el contador; cada aviso se marca al abrirse o con **Marcar todas como leídas**.
 - Q: ¿En qué plataformas debe dejar de mostrarse en la pantalla de inicio los botones **Ver familia**, **Editar perfil** y **Abrir ajustes**? → A: En web y móvil, en paridad; esos accesos siguen disponibles desde la navegación y desde **Perfil**.
 - Q: En la pantalla Perfil, ¿en qué orden deben aparecer las pestañas **Perfil** y **Notificaciones** y eso cambia la pestaña inicial? → A: Primero **Perfil** y luego **Notificaciones**; la selección inicial se conserva: **Notificaciones** si hay no leídas o se llega con `?tab=notifications`, y **Perfil** si no hay ninguna.
+- Q: En **Ajustes**, ¿qué debe hacer el botón de editar de cada categoría? → A: Abre un modal en web y móvil para editar nombre, icono y color de esa categoría; al guardar actualiza la fila y la cuadrícula sin alterar los movimientos históricos. La acción se etiqueta **Editar**.
+- Q: ¿Cómo de pequeños deben ser los botones de editar y eliminar de cada fila de **Ajustes**? → A: Botones de icono compactos, más pequeños que los actuales y sin texto visible, con icono reducido, nombre accesible **Editar** / **Eliminar** y área táctil ≥ 44.
+- Q: Al eliminar una categoría, ¿qué debe pasar exactamente con los movimientos que pertenecen a esa categoría? → A: Se conservan visibles en Movimientos y en los totales con su nombre histórico; solo la categoría se elimina lógicamente y desaparece de **Ajustes** y del listado del wizard.
 
 ## Nota de gobierno (enmienda constitucional v1.2.0 aprobada)
 
@@ -202,15 +205,17 @@ esos botones no aparecen.
     dos botones separados, **Nueva categoría** y **Ajustes**, apilados y cada uno al 100 % del ancho del
     contenedor. **When** pulsa **Nueva categoría**, **Then**
     se abre dentro del wizard la pantalla de alta con la sección de tipo de movimiento y la tarjeta de
-    nombre, icono y color, sin listado de categorías ni acciones de renombrar, archivar o eliminar; al
+    nombre, icono y color, sin listado de categorías ni acciones de editar, archivar o eliminar; al
     crearla, la cuadrícula se actualiza, la nueva categoría puede seleccionarse y se vuelve al paso 1 sin
     perder el borrador del movimiento.
 14. **Given** un administrador en el paso 1, **When** pulsa **Ajustes**, **Then** se abre dentro del wizard
     la pantalla con la sección de tipo de movimiento y luego el listado de categorías del tipo activo; cada
     categoría ocupa una sola fila con el icono primero, un bloque de texto de dos líneas (título y cantidad
-    de productos) y al final los botones de renombrar y eliminar, sin acción de archivar. Al eliminar una
-    categoría con movimientos, estos conservan su nombre y totales y la categoría deja de aparecer en el
-    listado del wizard.
+    de productos) y al final los botones compactos de icono para editar y eliminar, con área táctil ≥ 44 y
+    sin acción separada de archivar. **When** pulsa editar, **Then** se abre un modal para cambiar nombre,
+    icono y color de esa categoría. Al eliminar una categoría con movimientos, estos siguen visibles en
+    Movimientos y en los totales con su nombre histórico, y la categoría deja de aparecer en el listado del
+    wizard y de **Ajustes**.
 15. **Given** un integrante no administrador en el paso 1, **When** consulta el final del listado, **Then**
     no ve los botones **Nueva categoría** ni **Ajustes**; si llega al gestor de categorías por un enlace
     directo, se le explica que solo el administrador administra el catálogo.
@@ -301,10 +306,11 @@ familia use nombres claros y consistentes.
 futuras mejoras.
 
 **Independent Test**: Como admin, crear una categoría desde el botón **Nueva categoría** del paso 1 y
-gestionar el listado desde **Ajustes** (renombrar y eliminar lógicamente); comprobar que el alta no muestra
-el listado y que cada fila de **Ajustes** muestra icono, título, cantidad de productos, renombrar y
-eliminar; verificar que la semilla existe en familias nuevas y existentes sin «Otros»; verificar que un
-integrante puede crear un producto al vuelo con sugerencia anti-duplicados.
+gestionar el listado desde **Ajustes** (editar nombre, icono y color en un modal; eliminar lógicamente);
+comprobar que el alta no muestra el listado y que cada fila de **Ajustes** muestra icono, título, cantidad
+de productos y botones compactos de editar y eliminar con área táctil ≥ 44; verificar que la semilla existe
+en familias nuevas y existentes sin «Otros»; verificar que un integrante puede crear un producto al vuelo
+con sugerencia anti-duplicados.
 
 **Acceptance Scenarios**:
 
@@ -316,12 +322,14 @@ integrante puede crear un producto al vuelo con sugerencia anti-duplicados.
 3. **Given** un administrador en la pestaña Gastos o Ingresos del paso 1, **When** pulsa **Nueva categoría**
    y crea una categoría con nombre, icono y color, **Then** la categoría queda disponible para registrar en
    toda la familia y aparece en la cuadrícula del tipo activo; la pantalla de alta no muestra el listado de
-   categorías ni acciones de renombrar, archivar o eliminar.
-4. **Given** un administrador, **When** renombra una categoría, **Then** cambia el nombre visible sin alterar
+   categorías ni acciones de editar, archivar o eliminar.
+4. **Given** un administrador, **When** pulsa editar en una categoría, **Then** se abre un modal con su
+   nombre, icono y color; al guardar cambia lo visible en la fila y en la cuadrícula sin alterar los
    movimientos históricos.
 5. **Given** una categoría con movimientos, **When** el administrador pulsa eliminar, **Then** la categoría
-   deja de ofrecerse para nuevos registros y de aparecer en el listado del wizard, mientras los movimientos
-   conservan el nombre histórico y los totales; no existe una acción separada de archivar.
+   deja de ofrecerse para nuevos registros y de aparecer en el listado del wizard y de **Ajustes**, mientras
+   los movimientos siguen visibles en Movimientos y en los totales con su nombre histórico; no existe una
+   acción separada de archivar.
 6. **Given** un integrante que se equivoca de categoría al registrar, **When** intenta gestionar el catálogo,
    **Then** no ve los botones **Nueva categoría** ni **Ajustes** y, si llega al gestor por un enlace directo,
    se le explica que solo el administrador administra categorías.
@@ -335,7 +343,8 @@ integrante puede crear un producto al vuelo con sugerencia anti-duplicados.
    accesibles.
 10. **Given** un administrador abre **Ajustes** en el paso 1, **When** revisa una categoría, **Then** la ve
     en una sola fila con icono, título y cantidad de productos en dos líneas de texto, y al final los
-    botones de renombrar y eliminar; no existe botón de archivar.
+    botones compactos de icono para editar y eliminar, con área táctil ≥ 44 y nombre accesible; no existe
+    botón de archivar.
 
 ---
 
@@ -468,18 +477,24 @@ el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios
 - **Botones retirados de Inicio**: en Home (web y móvil) no aparecen **Ver familia**, **Editar perfil** ni
   **Abrir ajustes**; la familia, el perfil y los ajustes siguen accesibles desde la navegación principal o
   desde la pestaña **Perfil** de Perfil.
-- **Pantallas de Nueva categoría y Ajustes durante una edición**: abrir, crear, renombrar, eliminar, cerrar
-  o volver no descarta el borrador del movimiento ni cambia el paso o el tipo activo.
+- **Pantallas de Nueva categoría y Ajustes durante una edición**: abrir, crear, editar, eliminar, cerrar o
+  volver no descarta el borrador del movimiento ni cambia el paso o el tipo activo.
 - **Pantallas de Nueva categoría y Ajustes en pantalla pequeña o con teclado abierto**: el contenido se
   mantiene dentro del área visible con desplazamiento interno y se adapta al teclado; título, cierre y
   acciones siguen siendo accesibles.
 - **Alta sin listado**: la pantalla de **Nueva categoría** solo muestra la sección de tipo de movimiento y
-  la tarjeta de nombre, icono y color; no incluye el listado de categorías ni acciones de renombrar,
-  archivar o eliminar.
+  la tarjeta de nombre, icono y color; no incluye el listado de categorías ni acciones de editar, archivar
+  o eliminar.
 - **Listado de Ajustes**: cada categoría ocupa una sola fila con icono, bloque de texto de dos líneas
-  (título y cantidad de productos) y botones de renombrar y eliminar; no existe acción de archivar.
-- **Eliminar una categoría**: equivale al borrado lógico; los movimientos históricos se conservan y la
-  categoría desaparece del listado del wizard y de **Ajustes**.
+  (título y cantidad de productos) y botones compactos de icono para editar y eliminar (sin texto visible,
+  con área táctil ≥ 44 y nombre accesible); no existe acción de archivar.
+- **Editar una categoría**: el botón de editar abre un modal con nombre, icono y color de esa categoría; al
+  guardar se actualizan la fila, la cuadrícula y la caché sin cambiar el tipo ni alterar movimientos
+  históricos. Cancelar o cerrar no guarda cambios y devuelve el foco al botón de editar. Un error de
+  guardado se muestra dentro del modal con reintento y no cierra el modal.
+- **Eliminar una categoría**: equivale al borrado lógico de la categoría; los movimientos se conservan
+  visibles en Movimientos y en los totales con su nombre histórico, y la categoría desaparece del listado
+  del wizard y de **Ajustes**.
 - **Producto duplicado**: al escribir se sugiere el existente; no se crea duplicado por diferencias de
   mayúsculas/acentos.
 - **Producto en ingresos**: los ingresos no tienen segundo nivel; el campo no se muestra.
@@ -558,7 +573,7 @@ el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios
   usuario para renderizar el paso 1 sin esperar a la red, revalidar en segundo plano con familia y
   catálogo solicitados en paralelo y peticiones en vuelo deduplicadas con el historial, obtener el
   catálogo completo una sola vez para las pestañas Gastos/Ingresos y refrescar la caché de categorías
-  tras crear, renombrar o eliminar una categoría. La caché DEBE estar aislada por usuario y un error de
+  tras crear, editar o eliminar una categoría. La caché DEBE estar aislada por usuario y un error de
   autenticación no DEBE resolverse con datos cacheados.
 - **FR-056**: En el wizard de movimientos, el botón para retroceder DEBE mostrar **Atrás** / **Back**
   en lugar de «Volver»; el cambio DEBE limitarse al wizard y no alterar el copy común de otras
@@ -575,17 +590,22 @@ el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios
   en web y en móvil, con el texto completo visible y área táctil ≥ 44.
 - **FR-059**: Al pulsar **Nueva categoría**, el wizard DEBE abrir dentro del wizard una pantalla de alta con
   la sección de tipo de movimiento (Gastos o Ingresos) y la tarjeta de nombre, icono y color, sin el listado
-  de categorías ni acciones de renombrar, archivar o eliminar; al crearla, la cuadrícula DEBE actualizarse,
+  de categorías ni acciones de editar, archivar o eliminar; al crearla, la cuadrícula DEBE actualizarse,
   la nueva categoría DEBE poder seleccionarse y se DEBE volver al paso 1 sin perder el borrador ni el tipo
   activo. Al pulsar **Ajustes**, el wizard DEBE abrir dentro del wizard una pantalla con la sección de tipo
   de movimiento y luego el listado de categorías del tipo activo; cada categoría DEBE ocupar una sola fila
   con el icono primero, un bloque de texto de dos líneas (título y cantidad de productos) y al final los
-  botones de renombrar y eliminar. **Eliminar** DEBE realizar el borrado lógico de la categoría conservando
-  los movimientos históricos, su nombre y los totales, y la categoría DEBE dejar de aparecer en el listado
-  del wizard; NO DEBE existir una acción separada de archivar. Ambas pantallas DEBEN permanecer dentro del
-  área visible con desplazamiento interno y adaptarse al teclado para que campos, iconos y cierre sigan
-  siendo alcanzables en pantallas pequeñas. Un miembro que llegue al gestor por un enlace directo DEBE ver
-  la explicación de que solo el administrador gestiona el catálogo.
+  botones compactos de icono para editar y eliminar, más pequeños que los actuales y sin texto visible, con
+  icono reducido, nombre accesible **Editar** / **Eliminar** y área táctil ≥ 44. **Editar** DEBE abrir un
+  modal en web y móvil con nombre, icono y color de la categoría; al guardar DEBE actualizar la fila y la
+  cuadrícula, invalidar la caché y conservar los movimientos históricos. **Eliminar** DEBE realizar el
+  borrado lógico de la categoría, conservar los movimientos visibles en Movimientos y en los totales con su
+  nombre histórico, y la categoría DEBE dejar de aparecer en el listado del wizard y de **Ajustes**; NO
+  DEBE existir una acción separada de archivar. Ambas pantallas DEBEN permanecer dentro del área visible con
+  desplazamiento interno y adaptarse al teclado para que campos, iconos y cierre sigan siendo alcanzables
+  en pantallas pequeñas; el modal de edición DEBE atrapar el foco en web, devolverlo al botón de editar al
+  cerrar y mostrar errores de guardado dentro del propio modal. Un miembro que llegue al gestor por un
+  enlace directo DEBE ver la explicación de que solo el administrador gestiona el catálogo.
 
 #### Historial y totales
 - **FR-015**: El historial DEBE mostrar el mes completo agrupado por día, con subtotal en cada día.
@@ -625,12 +645,13 @@ el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios
 - **FR-030**: El sistema DEBE sembrar categorías por defecto de gasto e ingreso en familias nuevas y
   existentes, sin incluir la categoría «Otros». Las categorías «Otros» ya existentes DEBEN quedar
   eliminadas lógicamente sin borrar movimientos ni alterar su nombre histórico y sus totales.
-- **FR-031**: Un administrador DEBE poder crear, renombrar, asignar icono y color y eliminar lógicamente
-  categorías de su familia.
+- **FR-031**: Un administrador DEBE poder crear, editar nombre, icono y color en un modal y eliminar
+  lógicamente categorías de su familia.
 - **FR-032**: Las categorías DEBEN ser compartidas por toda la familia.
 - **FR-033**: Al eliminar una categoría con movimientos, la categoría DEBE dejar de ofrecerse y de aparecer
-  en el listado del wizard, y los movimientos DEBEN conservar el nombre histórico y seguir contando en
-  totales; NO DEBE existir una acción separada de archivar.
+  en el listado del wizard y de **Ajustes**, y los movimientos DEBEN seguir visibles en Movimientos y
+  conservar el nombre histórico y seguir contando en totales; NO DEBE existir una acción separada de
+  archivar.
 - **FR-034**: El catálogo DEBE tener dos niveles: **categoría > producto**; un producto pertenece a una sola
   categoría.
 - **FR-035**: Cualquier integrante DEBE poder crear un producto al escribir, con sugerencia de productos
@@ -730,7 +751,7 @@ el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios
   automáticas de accesibilidad, y operan sin recorte a 200 % de zoom y con texto grande.
 - **SC-011**: Con contexto cacheado de un usuario, el **100 %** de las aperturas del wizard muestra el
   paso 1 sin indicador bloqueante y revalida sin duplicar peticiones; cambiar entre Gastos e Ingresos
-  no repite `GET /categories`; tras crear, renombrar o eliminar una categoría, el siguiente listado
+  no repite `GET /categories`; tras crear, editar o eliminar una categoría, el siguiente listado
   revalida y refleja el cambio en el **100 %** de las comprobaciones.
 - **SC-012**: El **100 %** de las tarjetas de categoría del paso 1 muestra una tarjeta de dos líneas exactas
   y centradas (icono en la línea 1 y nombre en la línea 2) sin desbordamiento y conserva el nombre completo
@@ -739,9 +760,11 @@ el número de no leídas y que pulsar "Cierre de mes" silencia los recordatorios
   del contenedor; **Nueva categoría** abre dentro del
   wizard el alta con tipo de movimiento y nombre, icono y color sin listado, actualiza la cuadrícula y no
   pierde el borrador; **Ajustes** abre dentro del wizard el tipo de movimiento y el listado en filas con
-  icono, título, cantidad de productos y botones de renombrar y eliminar; eliminar conserva movimientos
-  históricos y retira la categoría del listado; ambas pantallas permanecen usables en pantallas pequeñas y
-  con el teclado visible.
+  icono, título, cantidad de productos y botones compactos de icono para editar y eliminar (con nombre
+  accesible y área táctil ≥ 44); editar abre un modal con nombre, icono y color y actualiza fila y
+  cuadrícula; eliminar conserva los movimientos visibles en Movimientos y en los totales con su nombre
+  histórico y retira la categoría de **Ajustes** y del listado; ambas pantallas permanecen usables en
+  pantallas pequeñas y con el teclado visible.
 - **SC-013**: En el **100 %** de las aperturas de Movimientos (web y móvil), la sección de filtros está
   oculta por defecto; el botón de icono **Filtros** de la fila superior la muestra al primer clic y la
   oculta al segundo; los filtros aplicados siguen filtrando el historial cuando la sección está oculta y el

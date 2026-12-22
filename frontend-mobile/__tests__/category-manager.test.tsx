@@ -101,10 +101,14 @@ describe("mobile category manager (US4)", () => {
     expect(screen.queryByRole("button", { name: "Nueva categoría" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Archivar" })).toBeNull();
 
-    const rename = screen.getByRole("button", { name: "Renombrar" });
+    const edit = screen.getByRole("button", { name: "Editar" });
     const remove = screen.getByRole("button", { name: "Eliminar" });
-    expect(rename).toHaveStyle({ minHeight: 48, minWidth: 48 });
+    expect(edit).toHaveStyle({ minHeight: 48, minWidth: 48 });
     expect(remove).toHaveStyle({ minHeight: 48, minWidth: 48 });
+    const visual = edit.children[0] as { props: { style?: unknown } };
+    expect(visual.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ width: 32, height: 32 })]),
+    );
 
     await fireEvent.press(screen.getByRole("tab", { name: "Ingresos" }));
 
@@ -138,7 +142,7 @@ describe("mobile category manager (US4)", () => {
       selected: true,
     });
     expect(screen.queryByText("Salario")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Renombrar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Archivar" })).toBeNull();
 
@@ -159,19 +163,74 @@ describe("mobile category manager (US4)", () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it("renames a category in place", async () => {
-    await renderWithProviders(<CategoryManager />);
+  it("opens the edit modal, saves name, icon and color", async () => {
+    mockedApi.updateCategory.mockResolvedValue({
+      ...food,
+      nombre: "Comida",
+      icono: "car",
+      color_rol: "secondary",
+    });
+    const onChanged = jest.fn();
+    await renderWithProviders(<CategoryManager onChanged={onChanged} />);
     await waitFor(() => expect(screen.getByText("Alimentación")).toBeTruthy());
 
-    await fireEvent.press(screen.getByRole("button", { name: "Renombrar" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Editar" }));
+    expect(screen.getByText("Editar categoría")).toBeTruthy();
+    expect(screen.getByLabelText("Nombre").props.value).toBe("Alimentación");
+    expect(screen.getByRole("button", { name: "Comida" }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(screen.getByRole("button", { name: "Principal" }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
     await fireEvent.changeText(screen.getByLabelText("Nombre"), "Comida");
+    await fireEvent.press(screen.getByRole("button", { name: "Coche" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Secundario" }));
     await fireEvent.press(screen.getByRole("button", { name: "Guardar" }));
 
     await waitFor(() =>
-      expect(mockedApi.updateCategory).toHaveBeenCalledWith("cat-food", { nombre: "Comida" }),
+      expect(mockedApi.updateCategory).toHaveBeenCalledWith("cat-food", {
+        nombre: "Comida",
+        icono: "car",
+        color_rol: "secondary",
+      }),
     );
     await waitFor(() => expect(screen.getByText("Categoría actualizada.")).toBeTruthy());
     expect(screen.getByText("Comida")).toBeTruthy();
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("cancels the edit modal without calling the API", async () => {
+    await renderWithProviders(<CategoryManager />);
+    await waitFor(() => expect(screen.getByText("Alimentación")).toBeTruthy());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Editar" }));
+    await fireEvent.changeText(screen.getByLabelText("Nombre"), "Comida");
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(mockedApi.updateCategory).not.toHaveBeenCalled();
+    expect(screen.queryByText("Editar categoría")).toBeNull();
+    expect(screen.getByText("Alimentación")).toBeTruthy();
+  });
+
+  it("shows the edit error inside the modal and retries", async () => {
+    mockedApi.updateCategory
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ...food, nombre: "Comida" });
+    await renderWithProviders(<CategoryManager />);
+    await waitFor(() => expect(screen.getByText("Alimentación")).toBeTruthy());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Editar" }));
+    await fireEvent.changeText(screen.getByLabelText("Nombre"), "Comida");
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(screen.getByText("offline")).toBeTruthy());
+    expect(screen.getByText("Editar categoría")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
+
+    await waitFor(() => expect(mockedApi.updateCategory).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("Categoría actualizada.")).toBeTruthy());
   });
 
   it("deletes logically after confirming with the category name", async () => {
